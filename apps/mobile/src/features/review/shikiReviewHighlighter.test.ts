@@ -17,6 +17,7 @@ function makeRenderableFile(
     additionLines: [],
     deletionLines: [],
     rows: [],
+    loaded: true,
     ...input,
   };
 }

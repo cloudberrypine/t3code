@@ -258,6 +258,10 @@
     "./nodeSqliteClient": {
       "types": "./src/nodeSqliteClient.ts",
       "import": "./src/nodeSqliteClient.ts"
+    },
+    "./angelscript": {
+      "types": "./src/angelscript.ts",
+      "import": "./src/angelscript.ts"
     }
   },
   "scripts": {

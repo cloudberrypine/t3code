@@ -22,6 +22,7 @@ function makeFile(id: string): ReviewRenderableFile {
     additionLines: [],
     deletionLines: [],
     rows: [],
+    loaded: true,
   };
 }
 
@@ -31,6 +32,15 @@ describe("review file visibility", () => {
   it("defaults expanded files to every renderable file", () => {
     expect(getDefaultReviewExpandedFileIds(files)).toEqual(["a.ts", "b.ts"]);
     expect(getValidReviewFileIds(files, undefined)).toEqual(["a.ts", "b.ts"]);
+  });
+
+  it("keeps unloaded manifest placeholders collapsed by default", () => {
+    expect(
+      getDefaultReviewExpandedFileIds([
+        makeFile("loaded.ts"),
+        { ...makeFile("unloaded.ts"), loaded: false },
+      ]),
+    ).toEqual(["loaded.ts"]);
   });
 
   it("filters stale cached file ids", () => {

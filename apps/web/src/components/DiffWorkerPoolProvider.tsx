@@ -16,7 +16,7 @@ export class DiffWorkerError extends Schema.TaggedErrorClass<DiffWorkerError>()(
   }
 }
 
-function DiffWorkerThemeSync({ themeName }: { themeName: DiffThemeName }) {
+function DiffWorkerRenderOptionsSync({ themeName }: { themeName: DiffThemeName }) {
   const workerPool = useWorkerPool();
 
   useEffect(() => {
@@ -28,7 +28,7 @@ function DiffWorkerThemeSync({ themeName }: { themeName: DiffThemeName }) {
     void (async () => {
       try {
         const current = workerPool.getDiffRenderOptions();
-        if (current.theme === themeName) {
+        if (current.theme === themeName && current.lineDiffType === "none") {
           return;
         }
 
@@ -36,6 +36,7 @@ function DiffWorkerThemeSync({ themeName }: { themeName: DiffThemeName }) {
         await workerPool.setRenderOptions({
           ...current,
           theme: themeName,
+          lineDiffType: "none",
         });
       } catch (cause) {
         console.error(new DiffWorkerError({ operation, themeName, cause }));
@@ -75,11 +76,12 @@ export function DiffWorkerPoolProvider({ children }: { children?: ReactNode }) {
       highlighterOptions={{
         theme: diffThemeName,
         preferredHighlighter: PREFERRED_HIGHLIGHTER,
+        lineDiffType: "none",
         tokenizeMaxLineLength: 1_000,
         useTokenTransformer: true,
       }}
     >
-      <DiffWorkerThemeSync themeName={diffThemeName} />
+      <DiffWorkerRenderOptionsSync themeName={diffThemeName} />
       {children}
     </WorkerPoolContextProvider>
   );

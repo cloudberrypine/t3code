@@ -32,6 +32,15 @@ This document covers the unified release workflow for stable and nightly desktop
   - nightly releases are aliased to the `nightly` hosted app channel
 - Signing is optional and auto-detected per platform from secrets.
 
+## Local preview artifacts
+
+Build a desktop artifact that can run beside an installed Alpha or Nightly app by assigning a pull
+request-style version, for example `--build-version 0.0.38-pr.local.1`. Preview builds use the
+distinct **T3 Code (Preview)** app identity, Electron profile, and `~/.t3/preview` server state. This
+prevents two desktop processes from opening the same browser profile or SQLite database. Projects
+and provider settings are intentionally separate; pair the preview client to another environment
+when it needs to inspect that environment's projects.
+
 ## Required release credentials
 
 Stable releases require these GitHub Actions secrets in addition to the platform and deployment

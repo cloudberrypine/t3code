@@ -41,7 +41,7 @@ describe("StyledDiffCodeView", () => {
     expect(testState.codeViewOptions).toMatchObject({
       theme: "pierre-dark",
       stickyHeaders: true,
-      loadDiffFiles,
+      loadDiffFiles: expect.any(Function),
       itemMetrics: {
         diffHeaderHeight: 32,
         hunkSeparatorHeight: 24,
@@ -54,7 +54,7 @@ describe("StyledDiffCodeView", () => {
       expect.stringContaining("[data-unmodified-lines]::before"),
     );
     expect(testState.codeViewOptions?.unsafeCSS).toEqual(
-      expect.stringContaining(")[data-expand-index]\n  [data-unmodified-lines]"),
+      expect.stringContaining("[data-context-controls] button:focus-visible"),
     );
   });
 });

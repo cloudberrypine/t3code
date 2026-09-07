@@ -63,6 +63,7 @@ import { DiffCommentAnnotation } from "../diffs/DiffCommentAnnotation";
 import { DiffFileTree } from "../diffs/DiffFileTree";
 import { diffFileTreeEntries } from "../diffs/diffFileTree.logic";
 import { StyledDiffCodeView } from "../diffs/StyledDiffCodeView";
+import { FileBrowserPane } from "../files/FileBrowserPane";
 import { Button } from "../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import {
@@ -113,17 +114,6 @@ interface DiffSlice {
   readonly nextCursor: string | null;
   readonly omittedFileStats: ReadonlyArray<PullRequestOmittedFileStat>;
 }
-
-/**
- * The viewer's own per-file counts are hidden and drawn from this side of its shadow root
- * instead: its counts are hunk sums, and a file whose hunks the host withheld would read as
- * an empty change rather than as the counts the host did report.
- */
-const REPLACE_FILE_COUNTS_CSS = `
-[data-diffs-header] [data-additions-count],
-[data-diffs-header] [data-deletions-count] {
-  display: none !important;
-}`;
 
 /** Nothing loaded yet, as one identity, so the memos below do not see a new array every render. */
 const NO_SLICES: ReadonlyArray<DiffSlice> = [];
@@ -606,6 +596,7 @@ export function PullRequestCodeTab({
   // Held as state so the scroll runs after a folded file has been drawn open; scrolling in the
   // same tick would land on the folded header's position.
   const [treeReveal, setTreeReveal] = useState<{ fileKey: string; id: number } | null>(null);
+  const [activeDiffFilePath, setActiveDiffFilePath] = useState<string | null>(null);
   useEffect(() => {
     if (treeReveal === null) return;
     viewerRef.current?.scrollTo({ type: "item", id: treeReveal.fileKey, align: "start" });
@@ -1390,12 +1381,15 @@ export function PullRequestCodeTab({
               rows absolutely, so it has to own that element — the thread diff panel hands it the
               same one. Scrolling from a parent instead leaves it painting over its neighbours. */}
             <StyledDiffCodeView<ReviewAnnotationGroup>
+              workspace={{ environmentId, cwd: detail.workspaceRoot, revision: refreshToken }}
               // Keep scrollbar space stable so file metadata and line numbers do not shift as a
               // diff crosses the overflow boundary. The viewer is itself focusable for keyboard
               // interaction, but its native host outline clips and competes with the focus
               // indicators on its actual controls.
               className="h-full overflow-auto [scrollbar-gutter:stable]"
               viewerRef={viewerRef}
+              onActiveFileChange={setActiveDiffFilePath}
+              onRevealItem={toggleFile}
               items={items}
               selectedLines={selectedLines}
               onSelectedLinesChange={setSelectedLines}
@@ -1407,16 +1401,20 @@ export function PullRequestCodeTab({
               renderHeaderPrefix={renderHeaderPrefix}
               renderHeaderMetadata={renderHeaderMetadata}
               renderAnnotation={renderAnnotation}
-              unsafeCSSExtra={REPLACE_FILE_COUNTS_CSS}
             />
             {reviewOverlay}
           </div>
           {fileTreeOpen ? (
-            <aside className="flex w-[min(20rem,40%)] min-w-48 shrink-0 border-l border-border/60">
+            <FileBrowserPane
+              besidePreview
+              storageKey="t3code.diffFileExplorerWidth"
+              defaultWidth={320}
+            >
               <DiffFileTree
                 ariaLabel={`Pull request #${detail.number} files`}
                 entries={fileTreeEntries}
                 onSelectFile={revealFile}
+                selectedPath={activeDiffFilePath}
                 // The tree lists only what has arrived; a footer says so while the diff is still
                 // paging, and lets the reader pull the rest in without scrolling for it.
                 footer={
@@ -1442,7 +1440,7 @@ export function PullRequestCodeTab({
                   )
                 }
               />
-            </aside>
+            </FileBrowserPane>
           ) : null}
         </div>
         {unstructured}
