@@ -1,3 +1,4 @@
+import { PERMISSION_UPDATE_RECOVERY_MESSAGE } from "@t3tools/shared/authScopeOptions";
 import { useAtomValue } from "@effect/atom-react";
 import { sessionHasLegacyPermissions, type EnvironmentId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
@@ -49,8 +50,7 @@ function EnvironmentPermissionNotice({
     };
     const id = toastManager.add({
       title: `Permissions have changed for ${label}`,
-      description:
-        "This connection still uses the old permissions, so some actions may no longer be available. Pair again using a new link with the permissions you need.",
+      description: PERMISSION_UPDATE_RECOVERY_MESSAGE,
       timeout: 0,
       onClose: persistDismissal,
       actionProps: {

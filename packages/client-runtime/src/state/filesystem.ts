@@ -1,11 +1,11 @@
 import {
   AuthFilesystemReadScope,
-  type AuthSessionState,
   type FilesystemBrowseEntry,
   WS_METHODS,
   sessionGrantsScope,
   type SessionGrantInput,
 } from "@t3tools/contracts";
+import { FILESYSTEM_READ_ACCESS_DENIED_MESSAGE } from "@t3tools/shared/authScopeOptions";
 import { Atom } from "effect/reactivity";
 
 import type {
@@ -46,10 +46,15 @@ export function resolveFilesystemReadAccess(input: {
       error: isPending ? null : (input.connection?.error ?? "This environment is not connected."),
     };
   }
+  const canReadFiles = sessionGrantsScope(input.session, AuthFilesystemReadScope);
   return {
-    canReadFiles: sessionGrantsScope(input.session, AuthFilesystemReadScope),
+    canReadFiles,
     isPending: false,
-    error: null,
+    error: canReadFiles
+      ? null
+      : input.session.authenticated
+        ? FILESYSTEM_READ_ACCESS_DENIED_MESSAGE
+        : "Sign in or pair with this environment to read files.",
   };
 }
 

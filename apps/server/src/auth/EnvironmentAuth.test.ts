@@ -1,12 +1,19 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
   authScopeResponse,
+  AuthFilesystemReadScope,
+  AuthGrantScope,
+  WS_METHODS,
+  WsRpcGroup,
   AuthAdministrativeScopes,
   AuthStandardClientScopes,
 } from "@t3tools/contracts";
 import { expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
+import * as RpcTest from "effect/rpc/RpcTest";
 import * as Redacted from "effect/Redacted";
 import * as Schema from "effect/Schema";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -17,6 +24,7 @@ import * as PersistenceErrors from "../persistence/Errors.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as PairingGrantStore from "./PairingGrantStore.ts";
 import * as EnvironmentAuth from "./EnvironmentAuth.ts";
+import * as RpcAuthorization from "./RpcAuthorization.ts";
 
 import * as ServerSecretStore from "./ServerSecretStore.ts";
 import * as SessionStore from "./SessionStore.ts";
@@ -346,6 +354,110 @@ it.layer(NodeServices.layer)("EnvironmentAuth.layer", (it) => {
       expect(verified.scopes).toEqual(AuthStandardClientScopes);
       expect(verified.subject).toBe("one-time-token");
     }).pipe(Effect.provide(layerEnvironmentAuth())),
+  );
+
+  it.effect.each(["bearer", "dpop"] as const)(
+    "keeps old %s phone grants restricted and reads files after current authorization",
+    (transport) =>
+      Effect.gen(function* () {
+        const auth = yield* EnvironmentAuth.EnvironmentAuth;
+        const sessions = yield* SessionStore.SessionStore;
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const cwd = yield* fs.makeTempDirectoryScoped({ prefix: "t3-phone-file-auth-" });
+        const relativePath = "research/design/evolution-ideas/report.md";
+        const absolutePath = path.join(cwd, relativePath);
+        yield* fs.makeDirectory(path.dirname(absolutePath), { recursive: true });
+        yield* fs.writeFileString(absolutePath, "# Evolution ideas\n");
+        const group = WsRpcGroup.omit(
+          ...[...WsRpcGroup.requests.keys()].filter(
+            (
+              tag,
+            ): tag is Exclude<
+              keyof typeof RpcAuthorization.RPC_REQUIRED_SCOPES,
+              typeof WS_METHODS.projectsReadFile
+            > => tag !== WS_METHODS.projectsReadFile,
+          ),
+        );
+        let fileReads = 0;
+        const handlers = group.toLayerHandler(WS_METHODS.projectsReadFile, (input) =>
+          Effect.gen(function* () {
+            fileReads++;
+            const contents = yield* fs
+              .readFileString(path.join(input.cwd, input.relativePath))
+              .pipe(Effect.orDie);
+            return {
+              relativePath: input.relativePath,
+              contents,
+              byteLength: contents.length,
+              truncated: false,
+            };
+          }),
+        );
+        const oldScopes = [
+          "orchestration:read",
+          "orchestration:operate",
+          "terminal:operate",
+          "review:write",
+          "relay:read",
+        ] as const;
+        const proof = transport === "dpop" ? { proofKeyThumbprint: "phone-proof-key" } : undefined;
+        // The HTTP token boundary discards the retired review:write scope. Old clients
+        // still explicitly request the other broad scopes even on a fresh pairing.
+        for (const scenario of [
+          { grant: oldScopes, requested: undefined, canRead: false, persisted: true },
+          {
+            grant: AuthStandardClientScopes,
+            requested: oldScopes.filter(Schema.is(AuthGrantScope)),
+            canRead: false,
+          },
+          { grant: AuthStandardClientScopes, requested: undefined, canRead: true },
+          { grant: ["orchestration:read"] as const, requested: undefined, canRead: false },
+        ]) {
+          const token = yield* Effect.gen(function* () {
+            if ("persisted" in scenario) {
+              // Seed a previously authorized grant, including its now-retired scope.
+              // Current pairing links cannot issue review:write any more.
+              return (yield* sessions.issue({
+                scopes: scenario.grant,
+                method: transport === "dpop" ? "dpop-access-token" : "bearer-access-token",
+                ...proof,
+              })).token;
+            }
+            const pairing = yield* auth.issuePairingCredential({ scopes: scenario.grant });
+            return (yield* auth.exchangeBootstrapCredentialForAccessToken(
+              pairing.credential,
+              scenario.requested,
+              { deviceType: "mobile", os: "iOS" },
+              proof,
+            )).access_token;
+          });
+          const session = yield* sessions.verify(token);
+          expect(session.scopes.includes(AuthFilesystemReadScope)).toBe(scenario.canRead);
+          const client = yield* RpcTest.makeClient(group).pipe(
+            Effect.provide(Layer.mergeAll(handlers, RpcAuthorization.layer(session.scopes))),
+          );
+          const read = client[WS_METHODS.projectsReadFile]({ cwd, relativePath });
+          if (scenario.canRead) {
+            expect(yield* read).toMatchObject({
+              contents: "# Evolution ideas\n",
+              truncated: false,
+            });
+          } else {
+            const readsBefore = fileReads;
+            const denied = yield* read.pipe(Effect.flip);
+            expect(denied).toMatchObject({
+              _tag: "EnvironmentAuthorizationError",
+              requiredScope: "orchestration:read",
+              requiredPermission: "filesystem:read",
+            });
+            expect(denied.message).toContain("Update T3 Code on this device");
+            expect(denied.message).toContain("fresh link");
+            expect(fileReads).toBe(readsBefore);
+          }
+        }
+        expect(fileReads).toBe(1);
+      }).pipe(Effect.scoped, Effect.provide(layerEnvironmentAuth())),
   );
 
   it.effect("prefers a bearer token over a stale legacy cookie", () =>

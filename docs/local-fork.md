@@ -227,7 +227,11 @@ seconds after a web change, 14 after a server-only change and 12 with no change,
 the old uncached ZIP build.
 
 Use a unique `+local` version. Local builds disable automatic updates so custom features stay.
-As of 6 October 2026 the installed build is `0.0.46+local.20261006.playweb.1`.
+As of 15 October 2026 the installed desktop build is `0.0.46+local.20261015.nightly.1`
+(commit `d2639f99a337`). Desktop installation does not update the phone app. After a nightly
+changes connection permissions, update the phone client too, then follow
+[permission recovery](user/remote-access.md#manage-or-revoke-access) for each route in use.
+Do not expand saved grants to compensate for an old client.
 
 ## Installing while T3 Code is running
 

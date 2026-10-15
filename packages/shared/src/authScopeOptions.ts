@@ -104,3 +104,10 @@ export const AUTH_SCOPE_OPTIONS: ReadonlyArray<{
     description: "Change managed tunnel connectivity.",
   },
 ];
+
+/** Direct pairings and T3 Connect cache separate grants; reconnecting is not reauthorization. */
+export const PERMISSION_UPDATE_RECOVERY_MESSAGE =
+  "Update T3 Code on this device before authorizing again. For T3 Connect, sign out and back in; for a paired connection, use Add Environment with a fresh link granting the permissions you need. Reconnecting alone does not change a pairing grant.";
+
+/** Sent by the server too, so clients without permission notices can recover. */
+export const FILESYSTEM_READ_ACCESS_DENIED_MESSAGE = `This connection does not have Read files permission (filesystem:read). ${PERMISSION_UPDATE_RECOVERY_MESSAGE}`;

@@ -279,9 +279,18 @@ and the agent it runs can use Git however the environment allows.
 Settings changes, provider management, and environment maintenance can be granted
 separately from access administration. New standard pairings include these
 permissions. Existing clients can stay connected after an update, but newly separated
-features may require pairing again with the permissions they need. Older clients
-may show controls that the server denies. Create a fresh pairing link to change
-a client's permissions.
+features may require authorizing again with the permissions they need. If opening a
+file reports a missing `filesystem:read` permission after updating the server, update
+T3 Code on the affected phone or other client first. An older client can request only
+its old permissions even when given a fresh pairing link.
+
+After updating the client, sign out of T3 Connect and back in to replace its cached
+session. For a directly paired connection, create a fresh link on the host under
+**Settings → Connections** with **Read files** selected, then use **Add Environment**
+on the client with that link. These are separate grants: repairing a direct route
+does not repair T3 Connect, or the reverse. Check the route marked **In use** and its
+permissions before opening the file again. A deliberately restricted connection
+still requires an administrator to approve file access; an update does not broaden it.
 
 `filesystem:read` allows browsing host files, opening workspace files, and viewing
 local changes. Add `filesystem:write` to allow editing files or saving plans to

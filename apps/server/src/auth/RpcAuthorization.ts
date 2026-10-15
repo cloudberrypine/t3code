@@ -30,6 +30,7 @@ import {
   WS_METHODS,
   WsRpcGroup,
 } from "@t3tools/contracts";
+import { FILESYSTEM_READ_ACCESS_DENIED_MESSAGE } from "@t3tools/shared/authScopeOptions";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 import * as Layer from "effect/Layer";
@@ -231,7 +232,10 @@ export function requiredScopeForRpcMethod(method: string): AuthEnvironmentScope 
 
 export const rpcAuthorizationError = (requiredScope: AuthEnvironmentScope) =>
   new EnvironmentAuthorizationError({
-    message: `The authenticated token is missing required scope: ${requiredScope}.`,
+    message:
+      requiredScope === AuthFilesystemReadScope
+        ? FILESYSTEM_READ_ACCESS_DENIED_MESSAGE
+        : `The authenticated token is missing required scope: ${requiredScope}.`,
     ...authScopeRequiredResponse(requiredScope),
   });
 

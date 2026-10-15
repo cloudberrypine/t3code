@@ -104,16 +104,55 @@ describe("filesystem read access", () => {
 
   it.each([
     { authenticated: true, scopes: [AuthOrchestrationReadScope], auth: SPLIT_SCOPES_SERVER },
-    { authenticated: false, scopes: [AuthFilesystemReadScope], auth: SPLIT_SCOPES_SERVER },
-  ] as const)("does not infer file access from an ungranted session", (session) => {
+    {
+      authenticated: true,
+      scopes: [AuthOrchestrationReadScope],
+      permissions: [AuthOrchestrationReadScope],
+    },
+    { authenticated: true, scopes: [AuthFilesystemReadScope], permissions: [] },
+  ] as const)("denies ungranted file access and explains how to authorize it", (session) => {
+    const access = resolveFilesystemReadAccess({
+      isCatalogReady: true,
+      connection: { phase: "connected", error: null },
+      session,
+      sessionError: null,
+    });
+    expect(access.canReadFiles).toBe(false);
+    expect(access.isPending).toBe(false);
+    expect(access.error).toContain("Read files");
+    expect(access.error).toContain("Update T3 Code on this device");
+    expect(access.error).toContain("sign out and back in");
+    expect(access.error).toContain("fresh link");
+  });
+
+  it("asks an unauthenticated client to sign in without granting file access", () => {
     expect(
       resolveFilesystemReadAccess({
         isCatalogReady: true,
         connection: { phase: "connected", error: null },
-        session,
+        session: { authenticated: false, scopes: [AuthFilesystemReadScope] },
         sessionError: null,
       }),
-    ).toEqual({ canReadFiles: false, isPending: false, error: null });
+    ).toEqual({
+      canReadFiles: false,
+      isPending: false,
+      error: "Sign in or pair with this environment to read files.",
+    });
+  });
+
+  it("opens files after fresh authorization supplies exact file permission", () => {
+    expect(
+      resolveFilesystemReadAccess({
+        isCatalogReady: true,
+        connection: { phase: "connected", error: null },
+        session: {
+          authenticated: true,
+          scopes: [AuthOrchestrationReadScope],
+          permissions: [AuthOrchestrationReadScope, AuthFilesystemReadScope],
+        },
+        sessionError: null,
+      }),
+    ).toEqual({ canReadFiles: true, isPending: false, error: null });
   });
 
   it("falls back to the orchestration grant on a server that predates filesystem:read", () => {
