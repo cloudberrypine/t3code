@@ -15,5 +15,10 @@ Pod::Spec.new do |s|
   s.pod_target_xcconfig = {
     'DEFINES_MODULE' => 'YES',
   }
+  # Xcode 27.0 already ships Swift 6.4, but the hinge APIs require the 27.1 SDK.
+  ios_sdk_version = Pod::Executable.execute_command('xcrun', ['--sdk', 'iphoneos', '--show-sdk-version']).strip
+  if Gem::Version.new(ios_sdk_version) >= Gem::Version.new('27.1')
+    s.pod_target_xcconfig['SWIFT_ACTIVE_COMPILATION_CONDITIONS'] = '$(inherited) T3_IOS_HINGE_APIS'
+  end
   s.source_files = '**/*.{h,m,mm,swift,hpp,cpp}'
 end
