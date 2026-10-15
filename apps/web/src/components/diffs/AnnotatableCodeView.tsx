@@ -13,7 +13,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import { useCallback, useMemo, useState, type ReactNode, type Ref } from "react";
 
 import { type DraftId, useComposerDraftStore } from "~/composerDraftStore";
-import { fnv1a32 } from "~/lib/diffRendering";
+import { fnv1a32, resolveFileDiffPath } from "~/lib/diffRendering";
 import {
   buildDiffReviewComment,
   restoreDiffReviewCommentRange,
@@ -37,7 +37,7 @@ interface DiffCommentAnnotationGroup {
 }
 
 type DiffCommentLineAnnotation = DiffLineAnnotation<DiffCommentAnnotationGroup>;
-export type AnnotatableCodeViewHandle = CodeViewHandle<DiffCommentAnnotationGroup>;
+export type AnnotatableCodeViewHandle = CodeViewHandle<DiffCommentAnnotationGroup, undefined>;
 const EMPTY_REVIEW_COMMENTS: ReadonlyArray<ReviewCommentContext> = [];
 
 function annotationSide(range: SelectedLineRange): AnnotationSide {
@@ -86,7 +86,6 @@ interface AnnotatableCodeViewProps {
   navigationSelection?: DiffPanelSelection;
   navigationReveal?: DiffJumpReveal;
   onNavigationRestored?: () => void;
-  ignoreWhitespace?: boolean;
   scrollMemoryKey?: string;
   sectionId: string;
   sectionTitle: string;
@@ -105,6 +104,8 @@ interface AnnotatableCodeViewProps {
     fileKey: string,
     collapsed: boolean,
   ) => ReactNode;
+  /** Unfold a collapsed file that holds the find match being navigated to. */
+  onRevealSearchMatch: (fileKey: string) => void;
 }
 
 interface DiffSelectionContext {
@@ -117,7 +118,6 @@ export function AnnotatableCodeView({
   navigationSelection,
   navigationReveal,
   onNavigationRestored,
-  ignoreWhitespace = false,
   scrollMemoryKey,
   files,
   sectionId,
@@ -133,6 +133,7 @@ export function AnnotatableCodeView({
   renderHeaderMetadata,
   renderHeaderFilenameSuffix,
   renderHeaderPrefix,
+  onRevealSearchMatch,
 }: AnnotatableCodeViewProps) {
   const addReviewComment = useComposerDraftStore((store) => store.addReviewComment);
   const removeReviewComment = useComposerDraftStore((store) => store.removeReviewComment);
@@ -235,15 +236,15 @@ export function AnnotatableCodeView({
       if (!range) return;
       const item = context.item;
       if (item.type !== "diff") return;
-      const file = filesByKey.get(item.id);
-      if (!file) return;
+      // Read from the item, not the file list, so this callback keeps its identity as
+      // patches arrive; the viewer re-applies its options whenever it changes.
       const id = nextFileCommentId();
       const comment = buildDiffReviewComment({
         id,
         sectionId,
         sectionTitle,
-        filePath: file.filePath,
-        fileDiff: file.fileDiff,
+        filePath: resolveFileDiffPath(item.fileDiff),
+        fileDiff: item.fileDiff,
         range,
         text: "",
       });
@@ -260,7 +261,7 @@ export function AnnotatableCodeView({
         },
       });
     },
-    [filesByKey, sectionId, sectionTitle],
+    [sectionId, sectionTitle],
   );
 
   const hasOpenComment = draft !== null;
@@ -271,7 +272,6 @@ export function AnnotatableCodeView({
       {...(navigationReveal ? { navigationReveal } : {})}
       {...(onNavigationRestored ? { onNavigationRestored } : {})}
       {...(navigationSelection ? { navigationSelection } : {})}
-      ignoreWhitespace={ignoreWhitespace}
       {...(workspace ? { workspace } : {})}
       {...(typeof composerDraftTarget !== "string"
         ? { navigationThread: composerDraftTarget }
@@ -291,6 +291,7 @@ export function AnnotatableCodeView({
       items={items}
       selectedLines={selectedLines}
       onSelectedLinesChange={setSelectedLines}
+      onRevealSearchMatch={(item) => onRevealSearchMatch(item.id)}
       options={{
         ...options,
         enableGutterUtility: !hasOpenComment,

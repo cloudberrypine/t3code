@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { createAngelScriptReferenceHighlights } from "./angelScriptReferences";
 
-vi.mock("~/components/diffs/diffSearch", () => ({
+vi.mock("./domTextRange", () => ({
   textRange: (row: { dataset: { line: string } }, start: number, end: number) => ({
     line: Number(row.dataset.line),
     start,

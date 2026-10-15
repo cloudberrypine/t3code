@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useCallback, type ComponentProps } from "react";
-import type { FileOptions } from "@pierre/diffs/react";
+import type { File as FileInstance, PostRenderPhase } from "@pierre/diffs";
 import type { EnvironmentId, ScopedThreadRef, ResolvedKeybindingsConfig } from "@t3tools/contracts";
 import { isAngelScriptPath, usesAngelScript } from "@t3tools/shared/angelscript";
 import { isCppPath } from "@t3tools/shared/cppNavigation";
@@ -14,7 +14,11 @@ import { projectEnvironment } from "~/state/projects";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
 
-type FilePostRender = NonNullable<FileOptions<unknown>["onPostRender"]>;
+type FilePostRender = <LAnnotation>(
+  node: HTMLElement,
+  instance: FileInstance<LAnnotation, undefined>,
+  phase: PostRenderPhase,
+) => void;
 
 /** Add language navigation and reference coloring without coupling them to file-preview chrome. */
 export function useFileSourceNavigation({

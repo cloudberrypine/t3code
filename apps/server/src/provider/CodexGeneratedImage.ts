@@ -1,3 +1,4 @@
+// @effect-diagnostics nodeBuiltinImport:off -- Generated image filenames use a synchronous content hash.
 import * as NodeCrypto from "node:crypto";
 import * as Path from "effect/Path";
 import * as NodePath from "@effect/platform-node/NodePath";

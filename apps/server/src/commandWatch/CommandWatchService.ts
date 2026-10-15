@@ -37,7 +37,7 @@ import * as Semaphore from "effect/Semaphore";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 
-import { writeFileStringAtomically } from "../atomicWrite.ts";
+import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as ServerConfig from "../config.ts";
 import * as Orchestrator from "../orchestration-v2/Orchestrator.ts";
 import * as CommandWatchProcess from "./CommandWatchProcess.ts";
@@ -561,7 +561,7 @@ export const make = Effect.gen(function* () {
     ),
     wake: (threadId, text) =>
       Effect.gen(function* () {
-        const uuid = yield* crypto.randomUUIDv4;
+        const uuid = yield* crypto.randomUUIDv4();
         yield* engine.dispatch(commandWatchWake({ threadId, uuid, text }));
       }).pipe(Effect.mapError(failed("Could not wake the thread."))),
     runProcess: processes.run,

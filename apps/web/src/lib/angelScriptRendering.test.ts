@@ -3,7 +3,7 @@ import { parseAngelScriptApi } from "@t3tools/shared/angelscript";
 import { getRenderablePatch } from "./diffRendering";
 import { createAngelScriptPainter } from "./angelScriptRendering";
 
-vi.mock("~/components/diffs/diffSearch", () => ({
+vi.mock("./domTextRange", () => ({
   textRange: (_row: unknown, start: number, end: number) => ({ start, end }),
 }));
 afterEach(() => vi.unstubAllGlobals());

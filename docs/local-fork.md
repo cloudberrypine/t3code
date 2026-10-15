@@ -9,10 +9,11 @@ still apply. Check actual Git state rather than trusting the snapshots below.
   checkout first. Use that working directory (or `git -C`), never an unrelated project.
 - Upstream: `https://github.com/pingdotgg/t3code.git`, remote `origin`.
 - Our fork: `https://github.com/cloudberrypine/t3code.git`, remote `cloudberrypine`.
-- Working and publication branch: `polyzonia`. It supersedes the old `polyzonia` branch and
-  `codex/local-nightly-v2`.
-- On 5 October 2026 we merged `v0.0.46-nightly.20261005.2667` (Orchestration V2). At that point
-  `polyzonia` was at `4e4c37317` (diff scope and terminal session shortcuts).
+- Working and publication branch: `polyzonia`. It supersedes `codex/local-nightly-v2`.
+- The `local/nightly-20261015` integration is pinned to published nightly
+  `v0.0.46-nightly.20261015.3145` (`339179f50a84dc599cce373dbb48f172f182f44e`).
+  It merges from local `517467955b`; `backup/nightly-20261015-before-merge-517467955b` preserves
+  that pre-merge head. Task commits await review and `/merge` before reaching `polyzonia`.
 
 ## Where t3code work happens
 
@@ -25,8 +26,8 @@ Polyzonia's AGENTS.md and skills. An orchestrator thread merges finished branche
 
 - Investigate the cause of an issue, including whether it exists upstream or comes from our
   customizations.
-- Make focused changes and preserve existing behavior. Prefer upstream implementations when they
-  provide equivalent features.
+- Make focused changes and preserve local features. Prefer upstream implementations of similar
+  functionality even when their interactions differ; keep custom code for capabilities upstream lacks.
 - Keep custom functionality in separate modules and hooks where practical, so nightly merges stay
   easy. If a local feature creates a hard merge tradeoff, explain the concrete choice and let Anton
   decide.
@@ -41,12 +42,13 @@ Our custom features: Polyzonia mesh JSON previews (vertices, joints, skinning, I
 animation playback and scrubbing); AngelScript syntax and semantic highlighting with
 source/API/C++ navigation; caret-based reference highlighting; automatic file refresh after disk
 changes; file clicks replacing the active tab, with Alt/Option-click opening a new tab; comment
-buttons overlaying line numbers without shifting code; diff search, navigation, scroll memory,
+buttons overlaying line numbers without shifting code; diff navigation, scroll memory,
 filtered statistics, and a selected diff mode that survives updates and reopening; Markdown front
 matter; usage adjustments; desktop completion and question notifications; generated-image
 rendering; and Cmd+1–9 / session traversal while a terminal has focus, without sending those
 chords to the shell. The diff reset we fixed originated upstream in #15005. The Polyzonia `/play`
-proxy is described below.
+proxy is described below. Diff search and context expansion use upstream Pierre controls; the
+local search and context-expansion implementations have been retired.
 
 Chat shows a mesh inline when an agent embeds its JSON as an image on its own line,
 `![Caption](/abs/path/Name.json)`: any `.json` the environment can read (4 MB cap), decoded by
@@ -97,10 +99,11 @@ logic is upstream web-only code, a shared copy carries a parity test against it
   line stays selectable.
 - In chat (`apps/mobile/src/features/citations/`), Cite beside Copy turns selected assistant text into
   desktop's `[Assistant quote](t3-citation://…)` link, shown as a composer chip. Tap the chip to edit
-  its comment.
+  its comment. The upstream Enriched Markdown selection menu supplies the exact quote, but no
+  surrounding-text offsets; citations therefore carry the quote without a prefix or suffix.
 - The native code canvas (`modules/t3-review-diff`) reports long-press gutter or column hits and draws
-  the symbol tint. The markdown text module (`modules/t3-markdown-text`) adds the Cite menu item.
-  Both need a rebuilt app.
+  the symbol tint and needs a rebuilt app. Chat uses upstream Enriched Markdown with a Cite
+  custom menu item; the old `modules/t3-markdown-text` fork is no longer used.
 
 ## Polyzonia play proxy
 
@@ -116,8 +119,8 @@ default of 5 minutes cuts slow flag uploads from a phone).
 - Links come from `POST /play/__auth/ticket`, with an operate session or the hex of
   `userdata/secrets/play-proxy.bin` as `{"key": "<hex>"}` in the JSON body, or in
   `authorization: T3Play <hex>` (Polyzonia's `scripts/play_web.sh` reads the file). Never in
-  another header: the HTTP tracer writes request headers to `userdata/logs/server.trace.ndjson`
-  except the redacted names. The play routes add `x-t3-play-key` (the header scripts used before,
+  another header: request-header tracing, when enabled, writes to
+  `userdata/logs/server.trace.ndjson` except the redacted names. The play routes add `x-t3-play-key` (the header scripts used before,
   still accepted) to those names. Replacing the secret file and restarting revokes every link and
   cookie.
 - Every response is `Cache-Control: private`: Cloudflare caches public responses on the T3 Connect
@@ -157,9 +160,8 @@ under the project scripts in the desktop thread details panel (`PlayWebBuildCont
 project's own "Play" script is the desktop build). It shows when the environment's play server
 (`/play/__health`'s `repo`) serves the thread's project root, and is disabled while that is not
 known yet. `createPlayServerAtoms` asks on every connect and reconnect, and every 15 seconds
-while the play server does not answer, so an open thread follows the connection. The iOS header
-re-applies its native items only when its `optionsVersion` changes (the item factory is
-stabilized), so the thread header includes `playWebBuildOptionsVersion`. It opens
+while the play server does not answer, so an open thread follows the connection. Upstream derives
+the iOS header's `optionsVersion` from the actual header items, including Play availability. It opens
 `/play/__open?path=<worktree, or the project root>`: the play server owns worktree naming and
 redirects to `/play/<name>/`, whose launcher explains or starts a missing, stale or failed
 build. On web and desktop, ⌥⇧⌘D (Ctrl+Alt+Shift+D elsewhere) plays it from anywhere in the

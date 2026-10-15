@@ -33,7 +33,7 @@ function fixture(diffStyle: "unified" | "split" = "unified") {
     hunkSeparatorHeight: 24,
     paddingBottom: 8,
   });
-  instance.prepareCodeViewItem(fileDiff, 0);
+  instance.updateCodeViewLayout(fileDiff, 0);
   let top = 1000;
   let scrollTop = 0;
   let visible = true;
@@ -100,8 +100,7 @@ it.each(["unified", "split"] as const)(
     const key = `context-${style}`;
     const before = fixture(style);
     before.instance.expandHunk(1, "up", 20);
-    before.instance.consumeCodeViewLayoutChanges(before.item.fileDiff);
-    before.instance.prepareCodeViewItem(before.item.fileDiff, 0);
+    before.instance.updateCodeViewLayout(before.item.fileDiff, 0);
     const lineTop = before.instance.getLinePosition(40)!.top;
     before.setScroll(1000 + lineTop - 36);
     createDiffScrollMemory(key).save(before.viewer, [before.item]);
@@ -117,8 +116,7 @@ it.each(["unified", "split"] as const)(
     // Expansion and rendering happen in separate viewer passes.
     for (let i = 0; i < 4; i++) {
       memory.restore(after.viewer, [after.item]);
-      after.instance.consumeCodeViewLayoutChanges(after.item.fileDiff);
-      after.instance.prepareCodeViewItem(after.item.fileDiff, 0);
+      after.instance.updateCodeViewLayout(after.item.fileDiff, 0);
     }
     expect(after.viewer.scrollTo).toHaveBeenLastCalledWith(
       expect.objectContaining({ type: "line", lineNumber: 40, offset: 4 }),
@@ -128,8 +126,7 @@ it.each(["unified", "split"] as const)(
     const second = createDiffScrollMemory(key);
     for (let i = 0; i < 4; i++) {
       second.restore(reopened.viewer, [reopened.item]);
-      reopened.instance.consumeCodeViewLayoutChanges(reopened.item.fileDiff);
-      reopened.instance.prepareCodeViewItem(reopened.item.fileDiff, 0);
+      reopened.instance.updateCodeViewLayout(reopened.item.fileDiff, 0);
     }
     expect(reopened.viewer.scrollTo).toHaveBeenLastCalledWith(
       expect.objectContaining({ lineNumber: 40 }),
@@ -188,8 +185,7 @@ it("bounds session memory and safely handles a removed file", () => {
 it("restores the end of an expanded file as well as the first visible line", () => {
   const before = fixture();
   before.instance.expandHunk(2, "up", 20);
-  before.instance.consumeCodeViewLayoutChanges(before.item.fileDiff);
-  before.instance.prepareCodeViewItem(before.item.fileDiff, 0);
+  before.instance.updateCodeViewLayout(before.item.fileDiff, 0);
   const lineTop = before.instance.getLinePosition(117)!.top;
   before.setScroll(1000 + lineTop - 36);
   createDiffScrollMemory("file-end").save(before.viewer, [before.item]);
@@ -197,8 +193,7 @@ it("restores the end of an expanded file as well as the first visible line", () 
   const memory = createDiffScrollMemory("file-end");
   for (let i = 0; i < 4; i++) {
     memory.restore(after.viewer, [after.item]);
-    after.instance.consumeCodeViewLayoutChanges(after.item.fileDiff);
-    after.instance.prepareCodeViewItem(after.item.fileDiff, 0);
+    after.instance.updateCodeViewLayout(after.item.fileDiff, 0);
   }
   expect(after.viewer.scrollTo).toHaveBeenLastCalledWith(
     expect.objectContaining({ lineNumber: 117, offset: 4 }),

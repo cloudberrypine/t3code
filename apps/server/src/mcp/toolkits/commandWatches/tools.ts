@@ -7,7 +7,7 @@ import {
 } from "@t3tools/contracts";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
-import { Tool, Toolkit } from "effect/unstable/ai";
+import { Tool, Toolkit } from "effect/ai";
 
 import * as CommandWatchService from "../../../commandWatch/CommandWatchService.ts";
 import * as ProjectService from "../../../project/ProjectService.ts";

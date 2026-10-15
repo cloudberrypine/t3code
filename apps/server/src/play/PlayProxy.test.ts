@@ -21,19 +21,13 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 import * as Tracer from "effect/Tracer";
-import {
-  HttpBody,
-  HttpClient,
-  HttpClientRequest,
-  HttpRouter,
-  HttpServer,
-} from "effect/unstable/http";
+import { HttpBody, HttpClient, HttpClientRequest, HttpRouter, HttpServer } from "effect/http";
 
 import * as EnvironmentAuth from "../auth/EnvironmentAuth.ts";
 import * as ServerSecretStore from "../auth/ServerSecretStore.ts";
 import { CLOUD_ENDPOINT_RUNTIME_CONFIG } from "../cloud/config.ts";
 import * as ServerConfig from "../config.ts";
-import { httpCompressionLayer } from "../http.ts";
+import { layerHttpCompression } from "../http.ts";
 import {
   PLAY_REQUEST_TIMEOUT_MS,
   createPlayHttpServer,
@@ -185,7 +179,7 @@ const serveProxy = Effect.fn("PlayProxyTest.serve")(function* (
         ? { managedTunnelName: Effect.succeed(managedTunnelName) }
         : {}),
     }),
-    httpCompressionLayer,
+    layerHttpCompression,
   ).pipe(
     Layer.provide(NodeHttpClient.layerNodeHttp),
     Layer.provideMerge(NodeHttpPlatform.layer),
@@ -403,8 +397,6 @@ it.layer(NodeServices.layer, { excludeTestServices: true })("play proxy", (it) =
         headers: { "x-t3-play-key": KEY_HEX },
       });
       expect(fromOldHeader.status).toBe(200);
-      // The server span is ended after the response is sent.
-      yield* Effect.sleep("50 millis");
 
       const minted = spans.filter(
         (span) => span.attributes.get("url.path") === "/play/__auth/ticket",
@@ -412,14 +404,14 @@ it.layer(NodeServices.layer, { excludeTestServices: true })("play proxy", (it) =
       expect(minted).toHaveLength(3);
       const recorded = minted.flatMap((span) => [...span.attributes.values()].map(String));
       expect(recorded.some((value) => value.includes(KEY_HEX))).toBe(false);
-      const oldHeaderSpan = minted.find((span) =>
-        span.attributes.has("http.request.header.x-t3-play-key"),
-      );
-      expect(oldHeaderSpan?.attributes.get("http.request.header.x-t3-play-key")).toBe("<redacted>");
-      const schemeSpan = minted.find((span) =>
-        span.attributes.has("http.request.header.authorization"),
-      );
-      expect(schemeSpan?.attributes.get("http.request.header.authorization")).toBe("<redacted>");
+      // Effect 4 omits request headers by default; if tracing adds them,
+      // both credential headers must still be redacted.
+      for (const span of minted) {
+        for (const name of ["x-t3-play-key", "authorization"]) {
+          const value = span.attributes.get(`http.request.header.${name}`);
+          if (value !== undefined) expect(value).toBe("<redacted>");
+        }
+      }
     }),
   );
 

@@ -2,7 +2,7 @@ import type { FileContents } from "@pierre/diffs";
 import type { AngelScriptApi } from "@t3tools/shared/angelscript";
 import { navigationTargets } from "@t3tools/shared/angelscriptNavigation";
 import { createAngelScriptReferenceHighlights } from "./angelScriptReferences";
-import { textRange } from "~/components/diffs/diffSearch";
+import { textRange } from "./domTextRange";
 
 interface NavigationToken {
   start: number;

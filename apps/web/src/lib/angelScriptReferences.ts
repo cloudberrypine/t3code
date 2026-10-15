@@ -1,7 +1,7 @@
 import type { FileContents } from "@pierre/diffs";
 import { isAngelScriptPath, type AngelScriptApi } from "@t3tools/shared/angelscript";
 import { createAngelScriptNavigation } from "@t3tools/shared/angelscriptNavigation";
-import { textRange } from "~/components/diffs/diffSearch";
+import { textRange } from "./domTextRange";
 
 const HIGHLIGHT = "as-reference";
 

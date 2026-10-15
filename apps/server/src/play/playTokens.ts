@@ -8,6 +8,7 @@
  *   URL fragment and is redeemed once (PlayProxy keeps redeemed nonces).
  * - The cookie is `v1.<exp>.<id>.<sig>`, scoped to `/play`.
  */
+// @effect-diagnostics nodeBuiltinImport:off -- Play cookie tokens use synchronous Node HMAC and timing-safe comparison.
 import * as NodeCrypto from "node:crypto";
 
 const TICKET_PURPOSE = "t3-play-ticket";

@@ -38,11 +38,9 @@ import {
   withAngelScriptLanguage,
 } from "~/lib/angelScriptRendering";
 
-import { useDiffSearch } from "./useDiffSearch";
+import { usePaneFindShortcut } from "~/hooks/usePaneFindShortcut";
 import { findAnchoredDiffItem } from "./diffScrollAnchor";
 import { createDiffScrollMemory } from "./diffScrollMemory";
-
-import { createDiffContextController, DIFF_CONTEXT_LINES } from "~/lib/diffContext";
 
 import {
   DIFF_SURFACE_THEME_UNSAFE_CSS,
@@ -64,7 +62,8 @@ function renderDiffHeaderMetadata(item: CodeViewItem<unknown>) {
   );
 }
 
-const DIFF_VIEW_UNSAFE_CSS = `${DIFF_SURFACE_THEME_UNSAFE_CSS}
+/** The app's diff stylesheet, shared by single-file renderers so their separators match. */
+export const DIFF_VIEW_UNSAFE_CSS = `${DIFF_SURFACE_THEME_UNSAFE_CSS}
 :is(
   [data-line],
   [data-line-annotation],
@@ -129,15 +128,11 @@ const DIFF_VIEW_UNSAFE_CSS = `${DIFF_SURFACE_THEME_UNSAFE_CSS}
 }
 
 [data-diffs-header] {
-  --diff-header-bg: light-dark(
-    color-mix(in srgb, var(--code-background) 91%, var(--primary)),
-    color-mix(in srgb, var(--code-background) 81%, var(--primary))
-  );
   position: sticky !important;
   top: 0;
   z-index: 4;
-  background-color: var(--diff-header-bg) !important;
-  border-bottom-color: color-mix(in srgb, var(--code-background) 76%, var(--primary)) !important;
+  background-color: var(--code-background) !important;
+  border-bottom-color: transparent !important;
   align-items: center !important;
   font-family: var(--font-sans) !important;
   font-size: 12px !important;
@@ -147,109 +142,42 @@ const DIFF_VIEW_UNSAFE_CSS = `${DIFF_SURFACE_THEME_UNSAFE_CSS}
   padding-inline: 8px 12px !important;
 }
 
-[data-diffs-header]:is(:hover, :focus-within) {
-  background-color: light-dark(
-    color-mix(in srgb, var(--code-background) 88%, var(--primary)),
-    color-mix(in srgb, var(--code-background) 77%, var(--primary))
-  ) !important;
+[data-diffs-header]:hover {
+  /* A native scrollbar gutter cannot be painted by descendants. Use an inset edge cue instead
+     of a full-width band that would look accidentally clipped at the gutter. */
+  background-color: var(--code-background) !important;
+  box-shadow: inset 3px 0 color-mix(in srgb, var(--code-foreground) 24%, transparent);
 }
 
+/* Hunk separators are the way to the unchanged lines between hunks. They keep the library's
+   layout, with the expand button in its own cell, but sit one step off the code surface so they
+   read as quiet controls; hover brings them forward. */
 :is([data-separator="line-info"], [data-separator="line-info-basic"]) {
-  --context-row-bg: color-mix(in srgb, var(--code-background) 91%, var(--primary));
-  --context-row-border: color-mix(in srgb, var(--code-background) 80%, var(--primary));
+  /* Exact and margin-free: the virtualizer places rows from hunkSeparatorHeight below. */
   height: 24px !important;
   margin-block: 0 !important;
-  background-color: var(--context-row-bg) !important;
+  --diffs-bg-separator: color-mix(in srgb, var(--code-background) 97%, var(--code-foreground));
 }
 
-:is([data-separator="line-info"], [data-separator="line-info-basic"]):is(:hover, :focus-within) {
-  --context-row-bg: color-mix(in srgb, var(--code-background) 86%, var(--primary));
-}
-
-:is([data-separator="line-info"], [data-separator="line-info-basic"])
-  [data-separator-wrapper] {
-  padding-inline: 8px 12px !important;
-  background-color: var(--context-row-bg) !important;
-  box-shadow:
-    inset 0 1px var(--context-row-border),
-    inset 0 -1px var(--context-row-border);
-}
-
-:is([data-separator="line-info"], [data-separator="line-info-basic"])
-  [data-separator-content] {
-  gap: 8px;
-  padding-inline: 0 !important;
-  background-color: transparent !important;
-  color: color-mix(in srgb, var(--code-foreground) 78%, var(--code-background)) !important;
+:is([data-separator="line-info"], [data-separator="line-info-basic"]) [data-separator-content] {
+  color: color-mix(in srgb, var(--code-foreground) 50%, var(--code-background)) !important;
   font-family: var(--font-sans) !important;
   font-size: 11px !important;
   text-decoration: none !important;
 }
 
-:is([data-separator="line-info"], [data-separator="line-info-basic"])
-  [data-unmodified-lines] {
-  display: flex !important;
-  min-width: 0;
-  flex: 1 1 auto;
-  align-items: center;
-  gap: 8px;
+:is([data-separator="line-info"], [data-separator="line-info-basic"]) [data-expand-button] {
+  color: color-mix(in srgb, var(--code-foreground) 50%, var(--code-background)) !important;
 }
 
-[data-context-controls] {
-  grid-template-columns: auto minmax(0, 1fr) auto !important;
-  /* Pierre stacks its two expand buttons on fine pointers; our controls share one row. */
-  grid-template-rows: minmax(0, 1fr) !important;
-  align-items: center;
-  gap: 8px;
-  height: 24px;
-}
-
-[data-separator-first] [data-context-controls] {
-  grid-template-columns: minmax(0, 1fr) auto !important;
-}
-
-[data-separator-last] [data-context-controls] {
-  grid-template-columns: auto minmax(0, 1fr) !important;
-}
-
-[data-context-controls] button {
-  appearance: none;
-  border: 0;
-  background: transparent;
-  color: color-mix(in srgb, var(--code-foreground) 78%, var(--code-background));
-  font: 500 11px var(--font-sans);
-  border-radius: 3px;
-  white-space: nowrap;
-  padding: 2px 4px;
-  cursor: pointer;
-}
-
-[data-context-controls] button:hover:not(:disabled) {
-  color: var(--code-foreground);
-  background: color-mix(in srgb, var(--code-background) 78%, var(--primary));
-}
-
-[data-context-controls] button:focus-visible {
-  outline: 2px solid var(--primary);
-  outline-offset: -2px;
-  border-radius: 3px;
-}
-
-[data-context-controls] button:disabled {
-  cursor: default;
-}
-
-[data-context-count] {
-  flex: 1;
-  min-width: 0;
-}
-
-[data-unmodified-lines]::before,
-[data-unmodified-lines]::after {
-  height: 1px;
-  flex: 1;
-  content: "";
-  background-color: var(--context-row-border);
+:is([data-separator="line-info"], [data-separator="line-info-basic"])[data-expand-index]
+  :is([data-separator-content], [data-expand-button]):hover {
+  color: var(--code-foreground) !important;
+  background-color: color-mix(
+    in srgb,
+    var(--code-background) 92%,
+    var(--code-foreground)
+  ) !important;
 }
 
 [data-diffs-header] [data-header-content] {
@@ -272,7 +200,10 @@ const DIFF_VIEW_UNSAFE_CSS = `${DIFF_SURFACE_THEME_UNSAFE_CSS}
 
 [data-diffs-header] [data-additions-count],
 [data-diffs-header] [data-deletions-count] {
-  display: none !important;
+  font-family: var(--font-mono) !important;
+  font-size: 11px !important;
+  font-variant-numeric: tabular-nums;
+  line-height: 1 !important;
 }
 
 [data-diffs-header] [data-change-icon],
@@ -315,16 +246,16 @@ const DIFF_VIEW_UNSAFE_CSS = `${DIFF_SURFACE_THEME_UNSAFE_CSS}
 `;
 
 export type StyledDiffCodeViewOptions<LAnnotation> = Omit<
-  NonNullable<CodeViewProps<LAnnotation>["options"]>,
+  NonNullable<CodeViewProps<LAnnotation, undefined>["options"]>,
   "unsafeCSS" | "itemMetrics" | "layout"
 >;
 
 type StyledDiffCodeViewProps<LAnnotation> = (
-  | Omit<ControlledCodeViewProps<LAnnotation>, "options">
-  | Omit<UncontrolledCodeViewProps<LAnnotation>, "options">
+  | Omit<ControlledCodeViewProps<LAnnotation, undefined>, "options">
+  | Omit<UncontrolledCodeViewProps<LAnnotation, undefined>, "options">
 ) & {
   readonly options?: StyledDiffCodeViewOptions<LAnnotation>;
-  readonly viewerRef?: Ref<CodeViewHandle<LAnnotation>>;
+  readonly viewerRef?: Ref<CodeViewHandle<LAnnotation, undefined>>;
   readonly onRevealItem?: (id: string) => void;
   readonly onActiveFileChange?: (path: string | null) => void;
   /**
@@ -337,7 +268,6 @@ type StyledDiffCodeViewProps<LAnnotation> = (
   readonly navigationSelection?: DiffPanelSelection;
   readonly navigationReveal?: DiffJumpReveal;
   readonly onNavigationRestored?: () => void;
-  readonly ignoreWhitespace?: boolean;
   readonly scrollMemoryKey?: string;
 };
 
@@ -355,7 +285,6 @@ export function StyledDiffCodeView<LAnnotation = undefined>({
   navigationSelection,
   navigationReveal,
   onNavigationRestored,
-  ignoreWhitespace = false,
   scrollMemoryKey,
   ...props
 }: StyledDiffCodeViewProps<LAnnotation>) {
@@ -397,10 +326,6 @@ export function StyledDiffCodeView<LAnnotation = undefined>({
       }),
     [originalItems, api],
   );
-  const context = useMemo(
-    () => createDiffContextController(options?.loadDiffFiles, ignoreWhitespace),
-    [options?.loadDiffFiles, ignoreWhitespace],
-  );
   const navigate = useDefinitionNavigation(
     workspace,
     navigationThread,
@@ -421,9 +346,9 @@ export function StyledDiffCodeView<LAnnotation = undefined>({
     [navigate, options?.loadDiffFiles],
   );
   useEffect(() => () => navigation.dispose(), [navigation]);
-  const internalRef = useRef<CodeViewHandle<LAnnotation>>(null);
-  const [viewer, setViewer] = useState<CodeViewHandle<LAnnotation> | null>(null);
-  const attachViewer = useCallback((handle: CodeViewHandle<LAnnotation> | null) => {
+  const internalRef = useRef<CodeViewHandle<LAnnotation, undefined>>(null);
+  const [viewer, setViewer] = useState<CodeViewHandle<LAnnotation, undefined> | null>(null);
+  const attachViewer = useCallback((handle: CodeViewHandle<LAnnotation, undefined> | null) => {
     internalRef.current = handle;
     setViewer(handle);
   }, []);
@@ -478,11 +403,8 @@ export function StyledDiffCodeView<LAnnotation = undefined>({
       activeFrame.current = null;
     };
   }, [updateActiveFile]);
-  const { pane, findShortcut, popup, css, onPostRender } = useDiffSearch(
-    props.items ?? props.initialItems ?? [],
-    internalRef,
-    onRevealItem,
-  );
+  const pane = useRef<HTMLDivElement>(null);
+  const findShortcut = usePaneFindShortcut(() => internalRef.current?.getInstance()?.openSearch());
   const revealFrame = useRef<number | null>(null);
   const expandedJump = useRef<DiffJumpReveal | undefined>(undefined);
   const handledJump = useRef<DiffJumpReveal | undefined>(undefined);
@@ -509,7 +431,10 @@ export function StyledDiffCodeView<LAnnotation = undefined>({
         ref={pane}
         {...findShortcut}
         onWheelCapture={() => scrollMemory.cancel()}
-        onPointerDownCapture={() => scrollMemory.cancel()}
+        onPointerDownCapture={(event) => {
+          scrollMemory.cancel();
+          findShortcut.onPointerDownCapture(event);
+        }}
         onKeyDownCapture={(event) => {
           scrollMemory.cancel();
           findShortcut.onKeyDownCapture(event);
@@ -526,9 +451,9 @@ export function StyledDiffCodeView<LAnnotation = undefined>({
         }}
         className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col outline-none"
       >
-        {popup}
         <CodeView<LAnnotation>
           {...(props.items !== undefined ? { ...props, items } : { ...props, initialItems: items })}
+          onRevealSearchMatch={props.onRevealSearchMatch ?? ((item) => onRevealItem?.(item.id))}
           renderHeaderMetadata={props.renderHeaderMetadata ?? renderDiffHeaderMetadata}
           onScroll={(scrollTop, viewer) => {
             restoreScroll();
@@ -546,13 +471,9 @@ export function StyledDiffCodeView<LAnnotation = undefined>({
           options={{
             ...options,
             lineDiffType: "none",
-            expansionLineCount: DIFF_CONTEXT_LINES,
-            collapsedContextThreshold: 0,
-            ...(context.loadDiffFiles ? { loadDiffFiles: context.loadDiffFiles } : {}),
             onPostRender(node, instance, phase, itemContext) {
               if (phase !== "unmount") restoreScroll();
               updateActiveFile();
-              onPostRender();
               painter.paint(
                 node,
                 itemContext.type === "diff"
@@ -577,12 +498,6 @@ export function StyledDiffCodeView<LAnnotation = undefined>({
                     ? diff
                     : undefined,
                   phase,
-                );
-                context.render(
-                  node,
-                  itemContext.instance,
-                  phase,
-                  itemContext.item.collapsed ?? false,
                 );
                 if (
                   navigationReveal &&
@@ -627,7 +542,7 @@ export function StyledDiffCodeView<LAnnotation = undefined>({
                 options?.onPostRender?.(node, itemContext.instance, phase, itemContext);
               }
             },
-            unsafeCSS: `${DIFF_VIEW_UNSAFE_CSS}\n${ANGELSCRIPT_CSS}\n${css}\n${unsafeCSSExtra ?? ""}`,
+            unsafeCSS: `${DIFF_VIEW_UNSAFE_CSS}\n${ANGELSCRIPT_CSS}\n${unsafeCSSExtra ?? ""}`,
             itemMetrics: {
               diffHeaderHeight: 32,
               hunkSeparatorHeight: 24,

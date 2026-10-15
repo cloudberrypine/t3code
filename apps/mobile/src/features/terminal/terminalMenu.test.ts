@@ -129,6 +129,19 @@ describe("buildTerminalMenuSessions", () => {
 });
 
 describe("nextOpenTerminalId", () => {
+  it("allocates separate terminals on repeated visits without readable metadata", () => {
+    const first = nextOpenTerminalId({
+      listedTerminalIds: [],
+      uniqueSuffix: "783c91cc-a413-47c7-8312-c2a5a1f05e40",
+    });
+    const nextVisit = nextOpenTerminalId({
+      listedTerminalIds: [],
+      uniqueSuffix: "102315fc-ceef-45c4-b978-c4d4947d3c26",
+    });
+    expect(first).not.toBe(DEFAULT_TERMINAL_ID);
+    expect(nextVisit).not.toBe(first);
+  });
+
   it("matches nextTerminalId when not on a terminal route", () => {
     expect(nextOpenTerminalId({ listedTerminalIds: [] })).toBe(DEFAULT_TERMINAL_ID);
     expect(nextOpenTerminalId({ listedTerminalIds: [DEFAULT_TERMINAL_ID] })).toBe("term-2");
@@ -208,27 +221,31 @@ describe("previousLiveTerminalId", () => {
 });
 
 describe("resolveProjectScriptTerminalId", () => {
-  it("uses the default shell when no terminal exists", () => {
+  it("never targets an unseen default terminal when metadata is unavailable", () => {
+    const terminalId = resolveProjectScriptTerminalId({
+      existingTerminalIds: [],
+      hasRunningTerminal: false,
+      uniqueSuffix: "783c91cc-a413-47c7-8312-c2a5a1f05e40",
+    });
+    expect(terminalId).not.toBe(DEFAULT_TERMINAL_ID);
+    expect(getTerminalLabel(terminalId)).toBe("Terminal 1");
+  });
+
+  it("reuses the default shell when no terminal is running", () => {
     expect(
       resolveProjectScriptTerminalId({
-        existingTerminalIds: [],
+        existingTerminalIds: [DEFAULT_TERMINAL_ID],
+        hasRunningTerminal: false,
       }),
     ).toBe(DEFAULT_TERMINAL_ID);
   });
 
-  it("reuses the first existing terminal when shells are already running", () => {
+  it("opens a new terminal when a shell is already running", () => {
     expect(
       resolveProjectScriptTerminalId({
         existingTerminalIds: [DEFAULT_TERMINAL_ID, "term-2", "term-4"],
+        hasRunningTerminal: true,
       }),
-    ).toBe(DEFAULT_TERMINAL_ID);
-  });
-
-  it("reuses an existing terminal when the default shell was closed", () => {
-    expect(
-      resolveProjectScriptTerminalId({
-        existingTerminalIds: ["term-2", "term-4"],
-      }),
-    ).toBe("term-2");
+    ).toBe("term-3");
   });
 });

@@ -7,7 +7,7 @@ import {
   type AngelScriptApi,
   type AngelScriptSemanticToken,
 } from "@t3tools/shared/angelscript";
-import { textRange } from "~/components/diffs/diffSearch";
+import { textRange } from "./domTextRange";
 
 export const ANGELSCRIPT_CSS = `
 [data-code] [data-line][data-angelscript-await] {

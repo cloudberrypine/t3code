@@ -2,7 +2,7 @@ import { afterEach, expect, it, vi } from "vite-plus/test";
 import { createAngelScriptClickNavigation } from "./angelScriptNavigation";
 
 // Geometry is supplied explicitly: these tests exercise event handling without a browser layout engine.
-vi.mock("~/components/diffs/diffSearch", () => ({
+vi.mock("./domTextRange", () => ({
   textRange: (_row: unknown, start: number, end: number) => ({
     getClientRects: () => [
       { left: start * 10, right: end * 10, top: 0, bottom: 20 },

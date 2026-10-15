@@ -3,7 +3,7 @@ import { splitMarkdownFrontMatter } from "@t3tools/shared/markdownFrontMatter";
 import { useMemo } from "react";
 
 import ChatMarkdown from "~/components/ChatMarkdown";
-import { resolvePathLinkTarget } from "~/terminal-links";
+import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
 
 export function FileMarkdownPreview(props: {
   readonly cwd: string;
