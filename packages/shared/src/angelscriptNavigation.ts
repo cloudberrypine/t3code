@@ -922,7 +922,7 @@ export interface NavigationTarget {
 export function navigationTargets(source: AngelScriptSource, partial = false): NavigationTarget[] {
   const { contents } = source;
   // Polyzonia: the prototype's behaviour language has its own lexer (`#` comments).
-  if (isBehaviourPath(source.path)) return behaviourNavigationTargets(contents);
+  if (isBehaviourPath(source.path)) return behaviourNavigationTargets(contents, partial);
   const offsets = [0];
   for (let i = 0; i < contents.length; i++) if (contents[i] === "\n") offsets.push(i + 1);
   const lineAt = (offset: number) => {

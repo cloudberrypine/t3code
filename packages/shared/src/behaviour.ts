@@ -1096,7 +1096,10 @@ export interface BehaviourNavigationTarget {
 }
 
 /** Ranges a click may follow, including direct params and memory access and include paths. */
-export function behaviourNavigationTargets(source: string): BehaviourNavigationTarget[] {
+export function behaviourNavigationTargets(
+  source: string,
+  partial = false,
+): BehaviourNavigationTarget[] {
   const targets: BehaviourNavigationTarget[] = [];
   const followed = new Set<BehaviourTokenKind>([
     "state",
@@ -1106,7 +1109,8 @@ export function behaviourNavigationTargets(source: string): BehaviourNavigationT
     "constant",
     "qualifier",
   ]);
-  for (const token of analyzeBehaviour(source).tokens) {
+  const semantic = analyzeBehaviour(source).tokens;
+  for (const token of semantic) {
     const text = source.slice(token.start, token.end);
     // Builtin types and constants have no definition to go to.
     if (followed.has(token.kind) && !BUILTIN_TYPES.has(text) && !CONSTANTS.has(text))
@@ -1114,11 +1118,18 @@ export function behaviourNavigationTargets(source: string): BehaviourNavigationT
   }
   const tokens = tokenizeBehaviour(source).filter((token) => token.kind !== "comment");
   const variables = behaviourVariables(tokens);
+  // A hunk may omit the declaration. Offer hits for unclassified names so the full revision
+  // can resolve them, along with direct access to the behaviour's own params and memory.
+  const classified = partial ? new Set(semantic.map((token) => token.start)) : undefined;
   for (let i = 0; i < tokens.length; i++) {
-    if (variables.has(tokens[i]!)) {
-      const field = tokens[i]!;
-      targets.push({ line: field.line, start: field.start, end: field.end });
-    }
+    const { line, start, end, kind } = tokens[i]!;
+    if (
+      variables.has(tokens[i]!) ||
+      (partial &&
+        kind === "name" &&
+        (directBehaviourField(tokens, i) || (!classified?.has(start) && !isOp(tokens[i - 1], "."))))
+    )
+      targets.push({ line, start, end });
     const path = tokens[i + 1];
     if (isInclude(tokens[i]) && path?.kind === "str")
       targets.push({ line: path.line, start: path.start + 1, end: path.end - 1 });

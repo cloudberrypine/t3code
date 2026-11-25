@@ -677,6 +677,16 @@ describe("navigation", () => {
     expect(targets).not.toContain("entity");
     expect(targets).not.toContain("self");
   });
+
+  it("offers variable hits in a partial diff that omits their declarations", () => {
+    const fragment = "  await Rest(cover, p.duration, self.position.x); // ignored";
+    const targets = (partial: boolean) =>
+      behaviourNavigationTargets(fragment, partial).map(({ start, end }) =>
+        fragment.slice(start, end),
+      );
+    expect(targets(false)).toEqual(["Rest"]);
+    expect(targets(true)).toEqual(["Rest", "cover", "duration"]);
+  });
 });
 
 // The prototype's sources, where this machine has them: every line that holds a wait keyword
