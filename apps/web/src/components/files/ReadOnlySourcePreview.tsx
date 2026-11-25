@@ -11,6 +11,7 @@ import { PREFERRED_HIGHLIGHTER } from "~/lib/syntaxHighlighting";
 import { FILE_FIND_CSS, useReadOnlyFileFind } from "./fileFind";
 import { FILE_LINK_REVEAL_UNSAFE_CSS } from "./fileSurfaceChrome";
 import { BEHAVIOUR_CSS } from "~/lib/behaviourRendering";
+import { SOURCE_REFERENCE_CSS } from "~/lib/angelScriptReferences";
 import { SourceSelection } from "./sourceSelection";
 
 export default function ReadOnlySourcePreview(props: {
@@ -99,7 +100,7 @@ export default function ReadOnlySourcePreview(props: {
               theme: resolveDiffThemeName(resolvedTheme),
               preferredHighlighter: PREFERRED_HIGHLIGHTER,
               themeType: resolvedTheme,
-              unsafeCSS: `${FILE_LINK_REVEAL_UNSAFE_CSS}\n${BEHAVIOUR_CSS}\n${FILE_FIND_CSS}\n${props.unsafeCSSExtra ?? ""}`,
+              unsafeCSS: `${FILE_LINK_REVEAL_UNSAFE_CSS}\n${BEHAVIOUR_CSS}\n${SOURCE_REFERENCE_CSS}\n${FILE_FIND_CSS}\n${props.unsafeCSSExtra ?? ""}`,
               onPostRender: drawSelection,
             }}
             className="min-h-full"

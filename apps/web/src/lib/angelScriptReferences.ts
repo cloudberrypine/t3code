@@ -1,9 +1,23 @@
 import type { FileContents } from "@pierre/diffs";
 import { isAngelScriptPath, type AngelScriptApi } from "@t3tools/shared/angelscript";
 import { createAngelScriptNavigation } from "@t3tools/shared/angelscriptNavigation";
+import { createBehaviourReferences, isBehaviourPath } from "@t3tools/shared/behaviour";
+import { isCppPath } from "@t3tools/shared/cppNavigation";
 import { textRange } from "~/components/diffs/diffSearch";
 
 const HIGHLIGHT = "as-reference";
+export const SOURCE_REFERENCE_CSS = `::highlight(${HIGHLIGHT}) { background-color: light-dark(#d6e5f7, #374c68); }`;
+const supportsReferences = (path: string) =>
+  isAngelScriptPath(path) || isCppPath(path) || isBehaviourPath(path);
+
+function sourceReferences(path: string, contents: string, api: AngelScriptApi | null) {
+  if (isBehaviourPath(path)) return createBehaviourReferences(contents);
+  const cpp = isCppPath(path);
+  const sources = [{ path, contents }];
+  if (!cpp && api?.source && api.source.path !== path) sources.push(api.source);
+  const navigation = createAngelScriptNavigation(sources, cpp);
+  return (offset: number) => navigation.references(path, offset);
+}
 
 /** Paint only visible rows, and retain occurrence offsets when the viewer virtualizes them. */
 export function createAngelScriptReferenceHighlights(api: AngelScriptApi | null = null) {
@@ -17,7 +31,7 @@ export function createAngelScriptReferenceHighlights(api: AngelScriptApi | null 
     | {
         contents: string;
         name: string;
-        navigation: ReturnType<typeof createAngelScriptNavigation>;
+        references: ReturnType<typeof sourceReferences>;
         lines: number[];
       }
     | undefined;
@@ -79,7 +93,7 @@ export function createAngelScriptReferenceHighlights(api: AngelScriptApi | null 
   }
   function caret(file: FileContents, offset: number) {
     if (
-      !isAngelScriptPath(file.name) ||
+      !supportsReferences(file.name) ||
       file.contents.length > 2_000_000 ||
       typeof CSS === "undefined" ||
       !CSS.highlights
@@ -106,13 +120,10 @@ export function createAngelScriptReferenceHighlights(api: AngelScriptApi | null 
           name: target.name,
           contents: target.contents,
           lines,
-          navigation: createAngelScriptNavigation([
-            { path: target.name, contents: target.contents },
-            ...(api?.source && api.source.path !== target.name ? [api.source] : []),
-          ]),
+          references: sourceReferences(target.name, target.contents, api),
         };
       }
-      matches = cached.navigation.references(target.name, target.offset);
+      matches = cached.references(target.offset);
       for (const node of mounted.keys()) paint(node);
     }, 100);
   }
@@ -163,7 +174,7 @@ export function createAngelScriptReferenceHighlights(api: AngelScriptApi | null 
   return {
     attach(node: HTMLElement, file?: FileContents) {
       const old = mounted.get(node);
-      if (!file || !isAngelScriptPath(file.name)) {
+      if (!file || !supportsReferences(file.name)) {
         clearNode(node);
         mounted.delete(node);
         releaseDocuments();

@@ -160,6 +160,7 @@ const BUILTIN_TYPES = new Set([
   "range",
   "refusal",
   "prefab",
+  "sound",
   "list",
   "view",
   "void",
@@ -260,6 +261,7 @@ interface Scope {
   unit: string;
   /** Inside `bindings { }`, where binding words (`level`, `idle`, `wakes`...) are keywords. */
   bindings: boolean;
+  parent: Scope | undefined;
 }
 
 /** Words of a binding declaration: `effect level T f() draws(1);`, `run T r { idle void stop(); }`. */
@@ -319,6 +321,27 @@ function headerName(header: readonly BehaviourLexToken[], kind: ScopeKind): stri
   return null;
 }
 
+function typedField(code: readonly BehaviourLexToken[], start: number, delimiters = ["=", ";"]) {
+  if (code[start]?.kind !== "name") return undefined;
+  let field = start + 1;
+  if (isOp(code[field], "<")) {
+    let depth = 0;
+    do {
+      const token = code[field++];
+      if (!token || isOp(token, ";") || isOp(token, "{")) return undefined;
+      if (isOp(token, "<")) depth++;
+      if (isOp(token, ">")) depth--;
+    } while (depth > 0);
+  }
+  if (isOp(code[field], "?")) field++;
+  const token = code[field];
+  const after = code[field + 1];
+  return token?.kind === "name" &&
+    (!after || (after.kind === "op" && delimiters.includes(after.text)))
+    ? token
+    : undefined;
+}
+
 /** Walks a token stream keeping the brace scopes and where the current statement starts. */
 function walkScopes(
   code: readonly BehaviourLexToken[],
@@ -338,6 +361,7 @@ function walkScopes(
         kind,
         unit: kind === "unit" ? (headerName(header, kind) ?? "") : (top?.unit ?? ""),
         bindings: kind === "bindings" || (top?.bindings ?? false),
+        parent: top,
       };
       onOpen?.(header, kind, scope);
       scopes.push(scope);
@@ -520,6 +544,15 @@ function classifyName(
   const text = token.text;
   const previous = code[i - 1];
   const next = code[i + 1];
+
+  if (i === statement && (scope?.kind === "params" || scope?.kind === "memory")) {
+    const field = typedField(code, i);
+    if (field) {
+      set(token, "type");
+      set(field, scope.kind === "params" ? "param" : "memory");
+      return;
+    }
+  }
 
   // A field or a method: `climb.done()`, `x.position`, a designated argument `.on = x`.
   if (isOp(previous, ".")) {
@@ -865,7 +898,7 @@ export interface BehaviourDefinitionSite {
   name: string;
   /** The library or behaviour the definition belongs to, "" at file level (bindings). */
   unit: string;
-  kind: "unit" | "state" | "fn" | "enum" | "event";
+  kind: "unit" | "state" | "fn" | "enum" | "event" | "constant" | "type";
   line: number;
 }
 
@@ -888,7 +921,16 @@ export function behaviourDefinitions(source: string): BehaviourDefinitionSite[] 
   const code = tokenizeBehaviour(source).filter((token) => token.kind !== "comment");
   walkScopes(
     code,
-    () => {},
+    (i, statement, scope) => {
+      const token = code[i]!;
+      if (!scope || token.kind !== "name") return;
+      if (
+        (scope.kind === "enum" || scope.kind === "list") &&
+        (i === statement || isOp(code[i - 1], ","))
+      ) {
+        sites.push({ name: token.text, unit: scope.unit, kind: "constant", line: token.line });
+      }
+    },
     (header, kind, scope) => {
       const name = headerName(header, kind);
       const at = name ? header.find((entry) => entry.text === name) : undefined;
@@ -896,6 +938,8 @@ export function behaviourDefinitions(source: string): BehaviourDefinitionSite[] 
         sites.push({ name, unit: kind === "unit" ? "" : scope.unit, kind, line: at.line });
       if (kind === "enum" && header[1]?.kind === "name")
         sites.push({ name: header[1].text, unit: scope.unit, kind: "enum", line: header[1].line });
+      if (isWord(header[0], "struct") && header[1]?.kind === "name")
+        sites.push({ name: header[1].text, unit: scope.unit, kind: "type", line: header[1].line });
     },
     (header, scope) => {
       // A declaration with no body: a binding (`query int distance(pos a, pos b);`) or an
@@ -904,6 +948,11 @@ export function behaviourDefinitions(source: string): BehaviourDefinitionSite[] 
       if (scope && scope.kind !== "unit" && scope.kind !== "bindings") return;
       if (isWord(header[0], "event") && header[1]?.kind === "name") {
         sites.push({ name: header[1].text, unit, kind: "event", line: header[1].line });
+        return;
+      }
+      if (isWord(header[0], "const")) {
+        const name = typedField(header, 1);
+        if (name) sites.push({ name: name.text, unit, kind: "constant", line: name.line });
         return;
       }
       const open = header.findIndex((entry) => isOp(entry, "("));
@@ -922,13 +971,117 @@ export function behaviourDefinitions(source: string): BehaviourDefinitionSite[] 
   return sites;
 }
 
+function directBehaviourField(
+  tokens: readonly BehaviourLexToken[],
+  index: number,
+): "params" | "memory" | undefined {
+  if (
+    tokens[index]?.kind !== "name" ||
+    !isOp(tokens[index - 1], ".") ||
+    isOp(tokens[index - 3], ".")
+  )
+    return undefined;
+  if (isWord(tokens[index - 2], "p")) return "params";
+  if (isWord(tokens[index - 2], "o")) return "memory";
+  return undefined;
+}
+
+function behaviourVariables(code: readonly BehaviourLexToken[]) {
+  const names = new Map<Scope, Map<string, BehaviourLexToken>>();
+  const uses = new Map<BehaviourLexToken, BehaviourLexToken>();
+  const fields = new Map<string, BehaviourLexToken>();
+  const fieldUses = new Map<BehaviourLexToken, string>();
+  const fieldKey = (unit: string, kind: "params" | "memory", name: string) =>
+    `${unit}:${kind}:${name}`;
+  const add = (scope: Scope, token: BehaviourLexToken) => {
+    let local = names.get(scope);
+    if (!local) {
+      local = new Map();
+      names.set(scope, local);
+    }
+    local.set(token.text, token);
+    uses.set(token, token);
+  };
+  walkScopes(
+    code,
+    (i, statement, scope) => {
+      const token = code[i]!;
+      if (!scope || scope.bindings || token.kind !== "name") return;
+      if (i === statement && (scope.kind === "params" || scope.kind === "memory")) {
+        const field = typedField(code, i);
+        if (field) {
+          fields.set(fieldKey(scope.unit, scope.kind, field.text), field);
+          uses.set(field, field);
+        }
+      }
+      if (isOp(code[i - 1], ".")) {
+        const kind = directBehaviourField(code, i);
+        if (kind) fieldUses.set(token, fieldKey(scope.unit, kind, token.text));
+        return;
+      }
+      if (
+        i === statement &&
+        ["state", "fn", "handler", "defer", "awaitAny", "block"].includes(scope.kind) &&
+        !CONTROL.has(token.text) &&
+        !STRUCTURE.has(token.text) &&
+        !IN_PLACE.has(token.text)
+      ) {
+        const local = typedField(code, i);
+        if (local) add(scope, local);
+      }
+      for (let current: Scope | undefined = scope; current; current = current.parent) {
+        const declaration = names.get(current)?.get(token.text);
+        if (!declaration) continue;
+        uses.set(token, declaration);
+        break;
+      }
+    },
+    (header, kind, scope) => {
+      if (scope.bindings || (kind !== "state" && kind !== "fn")) return;
+      let start = header.findIndex((token) => isOp(token, "(")) + 1;
+      while (start > 0) {
+        const arg = typedField(header, start, [",", ")"]);
+        if (!arg) break;
+        add(scope, arg);
+        const next = header.indexOf(arg, start) + 1;
+        if (!isOp(header[next], ",")) break;
+        start = next + 1;
+      }
+    },
+  );
+  for (const [token, key] of fieldUses) {
+    const field = fields.get(key);
+    if (field) uses.set(token, field);
+  }
+  return uses;
+}
+
+/** Exact in-file occurrences for variables, with distinct identities for sibling scopes. */
+export function createBehaviourReferences(source: string) {
+  const tokens = tokenizeBehaviour(source).filter((token) => token.kind !== "comment");
+  const variables = behaviourVariables(tokens);
+  const occurrences = new Map<BehaviourLexToken, BehaviourNavigationTarget[]>();
+  for (const token of tokens) {
+    const declaration = variables.get(token);
+    if (!declaration) continue;
+    const ranges = occurrences.get(declaration) ?? [];
+    ranges.push({ line: token.line, start: token.start, end: token.end });
+    occurrences.set(declaration, ranges);
+  }
+  return (offset: number) => {
+    const token = tokens.find((token) => token.start <= offset && offset < token.end);
+    const declaration = token && variables.get(token);
+    return declaration ? (occurrences.get(declaration) ?? []) : [];
+  };
+}
+
 const isInclude = (token: BehaviourLexToken | undefined) =>
-  token?.kind === "directive" && /include$/.test(token.text);
+  token?.kind === "directive" && /^#[ \t]*include$/.test(token.text);
 
 /** The `#include "file"` paths of a source, in order. */
 export function behaviourIncludes(source: string): string[] {
   const paths: string[] = [];
-  const tokens = tokenizeBehaviour(source);
+  const tokens = tokenizeBehaviour(source).filter((token) => token.kind !== "comment");
   for (let i = 0; i < tokens.length; i++) {
     const path = tokens[i + 1];
     if (isInclude(tokens[i]) && path?.kind === "str") paths.push(path.text.replace(/^"|"$/g, ""));
@@ -942,7 +1095,7 @@ export interface BehaviourNavigationTarget {
   end: number;
 }
 
-/** Ranges a click may follow: state, function, event, type and constant names, and include paths. */
+/** Ranges a click may follow, including direct params and memory access and include paths. */
 export function behaviourNavigationTargets(source: string): BehaviourNavigationTarget[] {
   const targets: BehaviourNavigationTarget[] = [];
   const followed = new Set<BehaviourTokenKind>([
@@ -959,8 +1112,13 @@ export function behaviourNavigationTargets(source: string): BehaviourNavigationT
     if (followed.has(token.kind) && !BUILTIN_TYPES.has(text) && !CONSTANTS.has(text))
       targets.push({ line: token.line, start: token.start, end: token.end });
   }
-  const tokens = tokenizeBehaviour(source);
+  const tokens = tokenizeBehaviour(source).filter((token) => token.kind !== "comment");
+  const variables = behaviourVariables(tokens);
   for (let i = 0; i < tokens.length; i++) {
+    if (variables.has(tokens[i]!)) {
+      const field = tokens[i]!;
+      targets.push({ line: field.line, start: field.start, end: field.end });
+    }
     const path = tokens[i + 1];
     if (isInclude(tokens[i]) && path?.kind === "str")
       targets.push({ line: path.line, start: path.start + 1, end: path.end - 1 });
@@ -976,8 +1134,14 @@ export function behaviourNavigationTargets(source: string): BehaviourNavigationT
 function behaviourSymbolAt(
   source: string,
   offset: number,
-): { name: string; qualifier: string; unit?: boolean; include?: string } | null {
-  const lexed = tokenizeBehaviour(source);
+): {
+  name: string;
+  qualifier: string;
+  unit?: boolean;
+  include?: string;
+  variable?: BehaviourLexToken;
+} | null {
+  const lexed = tokenizeBehaviour(source).filter((token) => token.kind !== "comment");
   const index = lexed.findIndex((entry) => entry.start <= offset && offset < entry.end);
   const token = lexed[index];
   if (!token) return null;
@@ -987,6 +1151,8 @@ function behaviourSymbolAt(
       : null;
   }
   if (token.kind !== "name") return null;
+  const variable = isFlatBehaviour(source) ? undefined : behaviourVariables(lexed).get(token);
+  if (variable) return { name: token.text, qualifier: "", variable };
   const parts = token.text.split("::");
   let partStart = token.start;
   for (let i = 0; i < parts.length; i++) {
@@ -995,7 +1161,8 @@ function behaviourSymbolAt(
     const partEnd = partStart + parts[i]!.length + (last ? 0 : 2);
     if (offset < partEnd || last) {
       const qualifier = parts.slice(0, i).join("::");
-      return last ? { name: parts[i]!, qualifier } : { name: parts[i]!, qualifier, unit: true };
+      if (!last) return { name: parts[i]!, qualifier, unit: true };
+      return { name: parts[i]!, qualifier };
     }
     partStart = partEnd;
   }
@@ -1045,6 +1212,8 @@ export function rankBehaviourDefinitions(
       ? { definitions: [{ path, line: 1 }], rank: 0 }
       : none;
   }
+  if (symbol.variable)
+    return { definitions: [{ path: source.path, line: symbol.variable.line }], rank: 0 };
   const here = unitAt(source.contents, offset + 1);
   const qualified = symbol.qualifier ? `${symbol.qualifier}::${symbol.name}` : symbol.name;
   const ranked: Array<{ path: string; line: number; rank: number }> = [];

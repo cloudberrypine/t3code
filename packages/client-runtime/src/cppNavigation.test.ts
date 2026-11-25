@@ -162,6 +162,64 @@ app_click_world(float sx)
     ).toEqual(definition);
   }
 });
+it("finds a field even when a save-schema macro follows its name", async () => {
+  const source = {
+    path: "src/sim/sim_input.c",
+    contents: "void place(World *w) { w->bp -= 20; }",
+  };
+  const header = "src/sim/sim_world.h";
+  expect(
+    await resolveCppNavigation({
+      source,
+      offset: source.contents.indexOf("bp"),
+      ...fixture({
+        [header]: 'struct World {\n  s64 bp schema_saved("world.bp");\n};',
+      }),
+    }),
+  ).toEqual({ path: header, line: 2 });
+});
+
+it("finds unique macros from Polyzonia's implicit chunk prelude", async () => {
+  const source = {
+    path: "src/sim/sim_input.c",
+    contents: "void place(void) { int x = UnitsFromCm(500); }",
+  };
+  const prelude = "src/base/base_core.h";
+  const files = {
+    "src/chunks.txt": "layer base : base/base_inc.h\nlayer sim base : sim/sim_inc.h",
+    [prelude]: "#define UnitsFromCm(cm) ((s32)(cm) * SIM_UNITS_PER_CM)",
+    "third_party/example.h": "#define UnitsFromCm(cm) (cm)",
+  };
+  const offset = source.contents.indexOf("UnitsFromCm");
+  expect(await resolveCppNavigation({ source, offset, ...fixture(files) })).toEqual({
+    path: prelude,
+    line: 1,
+  });
+  expect(
+    await resolveCppNavigation({
+      source,
+      offset,
+      ...fixture({ ...files, "src/other.h": "#define UnitsFromCm(cm) (cm)" }),
+    }),
+  ).toBeNull();
+});
+
+it("opens the authored row for a generated Polyzonia content id", async () => {
+  const source = {
+    path: "src/sim/sim_input.c",
+    contents: "void place(void) { spawn(Species_HatchetfishEgg); }",
+  };
+  expect(
+    await resolveCppNavigation({
+      source,
+      offset: source.contents.indexOf("Species_HatchetfishEgg"),
+      ...fixture({
+        "data/ids.txt":
+          "# Polyzonia content ids\nspecies 24 HatchetfishEggCluster c=HatchetfishEgg",
+      }),
+    }),
+  ).toEqual({ path: "data/ids.txt", line: 2 });
+});
 it("does not return a definition from truncated file contents", async () => {
   const reader = fixture({ "src/type.h": "struct Thing {};" });
   reader.read.mockImplementation(async (relativePath) => ({

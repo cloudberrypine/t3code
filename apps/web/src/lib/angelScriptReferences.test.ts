@@ -13,12 +13,12 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("highlights visible references, repaints virtualized rows, and clears stale ranges on edits and disposal", () => {
+it.each(["main.as", "main.c"])("keeps %s reference highlights in sync", (name) => {
   vi.useFakeTimers();
   vi.stubGlobal("CSS", { highlights: new Map() });
   vi.stubGlobal("Highlight", Set);
   const file = {
-    name: "main.as",
+    name,
     contents: "int value;\nvoid run() { value++; }\nvoid other() { value++; }",
   };
   let lines = [1, 2];

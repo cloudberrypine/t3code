@@ -20,11 +20,20 @@ import {
   findCppDefinition,
   findCppDefinitions,
   findCppEnumerators,
+  findCppMacroDefinitions,
   isCppPath,
   type CppSymbol,
 } from "@t3tools/shared/cppNavigation";
 
 const isCppHeader = (path: string) => /\.(?:h|hh|hpp|hxx)$/i.test(path);
+const isChunkSource = (path: string) => /^src\/.*\.[ch]$/.test(path);
+const contentIdKinds: Record<string, string> = {
+  Species: "species",
+  Action: "action",
+  ItemKind: "item_kind",
+  LevelId: "level",
+  Refusal: "refusal",
+};
 
 interface CppNavigationReader {
   read: (path: string) => Promise<ProjectReadFileResult | null>;
@@ -47,6 +56,37 @@ type CppNavigationInput = CppNavigationReader & {
   offset: number;
   apiSymbol?: CppSymbol;
 };
+
+async function findChunkDefinition(
+  sources: readonly AngelScriptSource[],
+  symbol: CppSymbol,
+  read: CppNavigationReader["read"],
+): Promise<AngelScriptDefinition[]> {
+  const macros = findCppMacroDefinitions(
+    sources.filter((source) => isChunkSource(source.path)),
+    symbol.name,
+  );
+  if (macros.length === 1) {
+    const chunks = await read("src/chunks.txt");
+    if (chunks && !chunks.truncated && /^layer[ \t]+base\b/m.test(chunks.contents)) return macros;
+  }
+  const id = /^(Species|Action|ItemKind|LevelId|Refusal)_(\w+)$/.exec(symbol.name);
+  if (!id) return [];
+  // The generated header is gitignored. The authored row also works before the first build.
+  const path = "data/ids.txt";
+  const registry = await read(path);
+  if (!registry || registry.truncated) return [];
+  const lines = registry.contents.split("\n");
+  const line = lines.findIndex((row) => {
+    const [kind, value, name, ...flags] = row.split("#", 1)[0]!.trim().split(/\s+/);
+    return (
+      kind === contentIdKinds[id[1]!] &&
+      /^\d+$/.test(value ?? "") &&
+      (flags.find((flag) => flag.startsWith("c="))?.slice(2) ?? name) === id[2]
+    );
+  });
+  return line < 0 ? [] : [{ path, line: line + 1 }];
+}
 
 /** On-demand, bounded reads over the existing environment RPCs; never scan/download the whole tree. */
 export async function resolveCppNavigation(input: CppNavigationInput) {
@@ -261,6 +301,17 @@ export async function resolveCppDefinitions({
         ? []
         : createAngelScriptNavigation(sources, true).resolveAll(source.path, offset);
     const candidates = fallback.length === 1 ? fallback : findCppDefinitions(sources, symbol);
+    if (
+      !candidates.length &&
+      !symbol.owner &&
+      !symbol.typeOnly &&
+      !symbol.declarationOnly &&
+      !symbol.implementationOnly &&
+      isChunkSource(source.path)
+    ) {
+      const chunkDefinitions = await findChunkDefinition(sources, symbol, read);
+      if (chunkDefinitions.length) return chunkDefinitions;
+    }
     return candidates.length > 1 ? candidates : fallback;
   }
   // CLion's bridge resolves wrapper registrations in addition to direct struct members.

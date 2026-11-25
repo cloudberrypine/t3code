@@ -6,6 +6,7 @@ import { namedClipboardTarget, useCopyToClipboard } from "~/hooks/useCopyToClipb
 import { Spinner } from "~/components/ui/spinner";
 import { parsePolyzoniaMesh } from "@t3tools/client-runtime/polyzonia-mesh";
 import { ANGELSCRIPT_CSS, angelScriptCacheKey } from "~/lib/angelScriptRendering";
+import { SOURCE_REFERENCE_CSS } from "~/lib/angelScriptReferences";
 import { BEHAVIOUR_CSS } from "~/lib/behaviourRendering";
 import { ANGELSCRIPT_SYNTAX_LANGUAGE } from "~/lib/angelScriptSyntax";
 import { PolyzoniaMeshPreview } from "./PolyzoniaMeshPreview";
@@ -1149,8 +1150,7 @@ function EditableFileSurface({
               theme: resolveDiffThemeName(resolvedTheme),
               preferredHighlighter: PREFERRED_HIGHLIGHTER,
               themeType: resolvedTheme,
-              // Polyzonia: the behaviour language's colours apply to .beh and .pzb files only.
-              unsafeCSS: `${FILE_LINK_REVEAL_UNSAFE_CSS}\n${BEHAVIOUR_CSS}${
+              unsafeCSS: `${FILE_LINK_REVEAL_UNSAFE_CSS}\n${BEHAVIOUR_CSS}\n${SOURCE_REFERENCE_CSS}${
                 angelScript ? `\n${ANGELSCRIPT_CSS}` : ""
               }`,
               onPostRender: handlePostRender,

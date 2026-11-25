@@ -14,7 +14,6 @@ export const ANGELSCRIPT_CSS = `
 [data-code] [data-line][data-angelscript-await] {
   background-color: color-mix(in srgb, light-dark(${angelScriptColors.light.background}, ${angelScriptColors.dark.background}) 50%, transparent) !important;
 }
-::highlight(as-reference) { background-color: light-dark(#d6e5f7, #374c68); }
 ::highlight(as-type) { color: light-dark(#156b78, #7dcbd4); }
 ::highlight(as-constant) { color: light-dark(#915324, #e9af78); }
 ::highlight(as-global) { color: light-dark(#925188, #d8a3d2); }

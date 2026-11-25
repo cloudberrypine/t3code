@@ -175,6 +175,25 @@ export function findCppDefinition(sources: readonly AngelScriptSource[], symbol:
   return choices.length === 1 ? choices[0]! : null;
 }
 
+export function findCppMacroDefinitions(
+  sources: readonly AngelScriptSource[],
+  name: string,
+): AngelScriptDefinition[] {
+  return sources.flatMap((source) => {
+    const matches = [
+      ...source.contents.matchAll(/^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)/gm),
+    ].filter((match) => match[1] === name);
+    if (!matches.length) return [];
+    const ignored = tokenizeAngelScript(source.contents, true).filter((t) => t.comment || t.string);
+    return matches
+      .filter((match) => !ignored.some((t) => t.start <= match.index && match.index < t.end))
+      .map((match) => ({
+        path: source.path,
+        line: source.contents.slice(0, match.index).split("\n").length,
+      }));
+  });
+}
+
 /** Every equal-ranked candidate (bodies over prototypes), for callers that offer a choice. */
 export function findCppDefinitions(
   sources: readonly AngelScriptSource[],
@@ -186,24 +205,17 @@ export function findCppDefinitions(
     .filter((s) => isCppPath(s.path) && s.contents.length <= 2_000_000)
     .flatMap((source) => {
       const index = indexNavigationSource(source, true);
-      const macros = [...source.contents.matchAll(/^[ \t]*#[ \t]*define[ \t]+([A-Za-z_]\w*)/gm)]
-        .filter(
-          (m) =>
-            m[1] === symbol.name &&
-            !symbol.owner &&
-            !symbol.typeOnly &&
-            !symbol.declarationOnly &&
-            (!symbol.macroPaths || symbol.macroPaths.includes(source.path)) &&
-            !tokenizeAngelScript(source.contents, true).some(
-              (t) => (t.comment || t.string) && t.start <= m.index && m.index < t.end,
-            ),
-        )
-        .map((m) => ({
-          path: source.path,
-          line: source.contents.slice(0, m.index).split("\n").length,
-          definition: true,
-          owner: "",
-        }));
+      const macros =
+        !symbol.owner &&
+        !symbol.typeOnly &&
+        !symbol.declarationOnly &&
+        (!symbol.macroPaths || symbol.macroPaths.includes(source.path))
+          ? findCppMacroDefinitions([source], symbol.name).map((macro) => ({
+              ...macro,
+              definition: true,
+              owner: "",
+            }))
+          : [];
       return [
         ...macros,
         ...index.declarations

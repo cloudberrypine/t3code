@@ -17,6 +17,8 @@ vi.mock(import("~/components/DiffWorkerPoolProvider"), () => ({
 
 import ReadOnlySourcePreview from "~/components/files/ReadOnlySourcePreview";
 import { StyledDiffCodeView } from "~/components/diffs/StyledDiffCodeView";
+import { textRange } from "~/components/diffs/diffSearch";
+import { createAngelScriptClickNavigation } from "./angelScriptNavigation";
 import { createBehaviourPainter } from "./behaviourRendering";
 import { buildFileDiffEntries, getRenderablePatch } from "./diffRendering";
 import { getSyntaxHighlighterPromise } from "./syntaxHighlighting";
@@ -123,3 +125,70 @@ describe("behaviour language rendering", () => {
     });
   });
 });
+
+it.each([
+  {
+    name: "src/app/app_ui.c",
+    language: "c",
+    source:
+      "chunk_api void\napp_screen_to_world(float sx) {}\nvoid click(void) { float x = 0; app_screen_to_world(x); }",
+    symbol: "app_screen_to_world",
+    reference: "x",
+  },
+  {
+    name: "behaviours/species/capybara.beh",
+    language: "text",
+    source:
+      "behaviour Capybara {\n  params { tick nap = 1s; }\n  state Rest() { await after(p.nap); }\n}",
+    symbol: "nap",
+    reference: "nap",
+  },
+] as const)(
+  "follows a modified click on a rendered symbol in $name",
+  async ({ name, language, source, symbol, reference }) => {
+    await getSyntaxHighlighterPromise(language);
+    const jump = vi.fn();
+    const navigation = createAngelScriptClickNavigation(jump);
+    await using screen = await render(
+      <div className="flex h-[400px] w-[900px] flex-col">
+        <ReadOnlySourcePreview
+          name={name}
+          text={source}
+          wordWrap={false}
+          onPostRender={(node, instance, phase) => navigation.attach(node, instance.file, phase)}
+        />
+      </div>,
+      { router: false },
+    );
+    await vi.waitFor(() => expect(rowsOf(screen.container).length).toBeGreaterThanOrEqual(3));
+    if (language === "c") {
+      await vi.waitFor(() => {
+        const row = rowsOf(screen.container)[2]!;
+        const keyword = [...row.querySelectorAll("span")].find(
+          (span) => span.textContent === "void",
+        );
+        expect(keyword).toBeDefined();
+        expect(getComputedStyle(keyword!).color).not.toBe(getComputedStyle(row).color);
+      });
+    }
+    const row = rowsOf(screen.container)[2]!;
+    const column = source.split("\n")[2]!.lastIndexOf(symbol);
+    const rect = textRange(row, column, column + symbol.length)!.getBoundingClientRect();
+    const click = { bubbles: true, composed: true, clientX: rect.x + 1, clientY: rect.y + 1 };
+    row.dispatchEvent(new MouseEvent("click", click));
+    expect(jump).not.toHaveBeenCalled();
+    row.dispatchEvent(new MouseEvent("click", { ...click, metaKey: true }));
+    expect(jump).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ name, contents: source }),
+      source.lastIndexOf(symbol),
+      expect.any(Function),
+    );
+    const referenceColumn = source.split("\n")[2]!.lastIndexOf(reference);
+    const referenceRange = textRange(row, referenceColumn, referenceColumn + reference.length)!;
+    window.getSelection()?.collapse(referenceRange.startContainer, referenceRange.startOffset);
+    await vi.waitFor(() => expect(CSS.highlights.get("as-reference")?.size).toBe(2));
+    const background = getComputedStyle(row, "::highlight(as-reference)").backgroundColor;
+    expect(background).toBe(appearance === "dark" ? "rgb(55, 76, 104)" : "rgb(214, 229, 247)");
+    navigation.dispose();
+  },
+);

@@ -365,6 +365,16 @@ export function indexNavigationSource(source: AngelScriptSource, cpp = false) {
       genericType = tokens[afterName + 1]?.text;
       afterName += 3;
     }
+    if (cpp) {
+      // Polyzonia's schema macros annotate C fields after the declarator.
+      while (/^schema_\w+$/.test(tokens[afterName]?.text ?? "")) {
+        afterName++;
+        if (tokens[afterName]?.text !== "(") continue;
+        const end = pairs.get(afterName);
+        if (end === undefined) break;
+        afterName = end + 1;
+      }
+    }
     const next = tokens[afterName]?.text;
     if (next === "(") {
       const close = pairs.get(afterName);
