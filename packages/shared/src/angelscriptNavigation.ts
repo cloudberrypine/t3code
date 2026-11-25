@@ -136,6 +136,17 @@ export function indexNavigationSource(source: AngelScriptSource, cpp = false) {
         "mutable",
         "volatile",
         "typename",
+        // Polyzonia supplies linkage and storage markers through its chunk prelude.
+        "chunk_api",
+        "chunk_data",
+        "chunk_internal",
+        "global",
+        "internal",
+        "internal_emitted",
+        "internal_inline",
+        "internal_kept",
+        "local_persist",
+        "thread_static",
       ])
     : modifiers;
   const functionModifiers = new Set([...typeModifiers, ...(cpp ? ["noexcept", "&"] : [])]);

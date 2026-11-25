@@ -303,7 +303,7 @@ export function cppBindingTargets(
 
 export function cppDefinitionQuery(name: string) {
   const word = leaf(name).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return `(?:\\b(?:class|struct|enum|define|using)\\s+(?:class\\s+)?${word}\\b|(?:^|[;{}])\\s*[\\w:<>,*& \\t]+\\b${word}\\s*(?:\\(|[;={\\[]))`;
+  return `(?:\\b(?:class|struct|enum|define|using)\\s+(?:class\\s+)?${word}\\b|(?:^|[;{}])\\s*[\\w:<>,*& \\t]+\\b${word}\\s*(?:\\(|[;={\\[])|^${word}[ \\t]*\\()`;
 }
 
 /**

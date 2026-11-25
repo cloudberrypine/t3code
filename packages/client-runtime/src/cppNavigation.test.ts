@@ -113,6 +113,55 @@ it("uses the current unsaved buffer for locals without searching or reading", as
   expect(reader.search).not.toHaveBeenCalled();
   expect(reader.read).not.toHaveBeenCalled();
 });
+it("follows a split C definition with a chunk linkage marker from the same file or another file", async () => {
+  const header = {
+    path: "src/app/app_ui.h",
+    contents: "chunk_api void app_screen_to_world(float sx, float *wx);",
+  };
+  const source = {
+    path: "src/app/app_ui.c",
+    contents: `chunk_api void
+app_screen_to_world(float sx, float *wx)
+{
+  *wx = sx;
+}
+
+internal void
+app_click_world(float sx)
+{
+  float wx;
+  app_screen_to_world(sx, &wx);
+}`,
+  };
+  const caller = {
+    path: "src/app/app_input.c",
+    contents:
+      '#include "app_ui.h"\nvoid click(float sx, float *wx) { app_screen_to_world(sx, wx); }',
+  };
+  const reader = fixture({
+    [source.path]: source.contents,
+    [header.path]: header.contents,
+    [caller.path]: caller.contents,
+  });
+  const definition = { path: source.path, line: 2 };
+  expect(
+    await resolveCppNavigation({
+      source,
+      offset: source.contents.lastIndexOf("app_screen_to_world"),
+      ...reader,
+    }),
+  ).toEqual(definition);
+  expect(reader.search).not.toHaveBeenCalled();
+  for (const origin of [caller, header]) {
+    expect(
+      await resolveCppNavigation({
+        source: origin,
+        offset: origin.contents.indexOf("app_screen_to_world"),
+        ...reader,
+      }),
+    ).toEqual(definition);
+  }
+});
 it("does not return a definition from truncated file contents", async () => {
   const reader = fixture({ "src/type.h": "struct Thing {};" });
   reader.read.mockImplementation(async (relativePath) => ({
