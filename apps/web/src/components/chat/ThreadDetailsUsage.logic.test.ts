@@ -146,18 +146,17 @@ describe("resolveThreadDetailsLimits", () => {
   });
 
   it("falls back to the instance when the hub's accounts show no windows for the model", () => {
-    const antigravity = ProviderDriverKind.make("antigravity");
-    const own = { ...claudeInstance(unsupported), driver: antigravity };
-    // Antigravity's Claude & GPT quota is hidden, so a Claude model has no window to pool.
+    const own = claudeInstance(unsupported);
+    // Claude shows only its regular weekly window, so a hub reading with none has nothing to pool.
     const sources = [
       hub("Hub", [
         {
-          id: "g.json",
-          driver: antigravity,
+          id: "c.json",
+          driver: claude,
           models: ["claude-opus-5-5"],
           limits: {
             checkedAt,
-            windows: [{ id: "3p-weekly", kind: "weekly", label: "Shared", usedPercent: 10 }],
+            windows: [{ id: "five_hour", kind: "session", label: "Session", usedPercent: 10 }],
           },
         },
       ]),

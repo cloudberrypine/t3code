@@ -6,7 +6,6 @@ import {
   type UsageLimitSourceSnapshots,
 } from "@t3tools/contracts";
 import {
-  antigravityQuotaFamily,
   collectLimitAccounts,
   instanceLimitAccounts,
   remainingPercent,
@@ -18,9 +17,8 @@ import {
 const SIDEBAR_DRIVER_NAMES = {
   codex: "Codex",
   claudeAgent: "Claude",
-  antigravity: "Antigravity",
 } as const;
-const SIDEBAR_DRIVERS = ["codex", "claudeAgent", "antigravity"] as const;
+const SIDEBAR_DRIVERS = ["codex", "claudeAgent"] as const;
 type SidebarDriver = (typeof SIDEBAR_DRIVERS)[number];
 
 /** Limits pools all accounts. The footer instead prefers the primary environment's
@@ -41,20 +39,10 @@ function selectSidebarAccount(
   );
 }
 
-/** The window a plan draws: its weekly window, never a shorter one. Antigravity instead draws
- * its default Gemini family's 5-hour or weekly window with less left, since either one stops it;
- * Argon and Carbon are metered apart and stand in only when it reports neither. */
+/** The window a plan draws: its weekly window, never a shorter one. */
 function weeklyWindow(driver: SidebarDriver, account: LimitAccount | undefined) {
   const windows = account ? selectUsageLimitWindows(driver, account.limits).windows : [];
-  if (driver !== "antigravity") return windows.find((window) => window.kind === "weekly");
-  const limiting = windows.filter(
-    (window) => window.kind === "weekly" || window.kind === "session",
-  );
-  const gemini = limiting.filter((window) => antigravityQuotaFamily(window.id) === "gemini");
-  return (gemini.length > 0 ? gemini : limiting).reduce<ServerProviderUsageWindow | undefined>(
-    (least, window) => (!least || window.usedPercent > least.usedPercent ? window : least),
-    undefined,
-  );
+  return windows.find((window) => window.kind === "weekly");
 }
 
 export function selectSidebarLimit(
@@ -185,8 +173,7 @@ function inSettingsOrder(
   return [...instances].sort((left, right) => rank(left) - rank(right));
 }
 
-/** Codex and Claude each get one plan from any environment, preferring the primary's account;
- * Antigravity only when some environment reports an account. */
+/** Codex and Claude each get one plan from any environment, preferring the primary's account. */
 function driverRings(
   presentations: LimitPresentations,
   primaryEnvironmentId: EnvironmentId | null,
@@ -195,7 +182,6 @@ function driverRings(
   return ringsOf(
     SIDEBAR_DRIVERS.flatMap((driver): SidebarPlan[] => {
       const account = selectSidebarAccount(accounts, driver, primaryEnvironmentId);
-      if (driver === "antigravity" && !account) return [];
       const window = weeklyWindow(driver, account);
       return [
         {
@@ -245,7 +231,7 @@ function instanceRings(instances: readonly InstanceEntry[]): readonly SidebarRin
   return ringsOf(plans);
 }
 
-/** One plan per account of the primary environment's enabled Codex, Claude and Antigravity
+/** One plan per account of the primary environment's enabled Codex and Claude
  * instances, in the provider settings' order. Until the primary environment's providers load, or
  * without one, each driver gets one plan from any environment. */
 export function selectSidebarRings(
@@ -278,7 +264,7 @@ type PooledRingPresentations = ReadonlyMap<
 >;
 
 /** The phone's rings: one plan per account of every connected environment's enabled Codex,
- * Claude and Antigravity instances, each environment in its own settings order, a shared
+ * Claude instances, each environment in its own settings order, a shared
  * account's plan owned by the first environment with it. One not connected keeps stale limits,
  * so it is left out. Before any connected environment's providers load, each driver gets one. */
 export function selectPooledSidebarRings(

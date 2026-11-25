@@ -20,19 +20,13 @@ import { AccountLimits } from "./UsageLimitsSection";
 import { useAppearancePreferences } from "../settings/appearance/AppearancePreferencesProvider";
 import { providerColors } from "./providerColors";
 
-// Two rings keep their 40 pt slots. More get 30 pt (the 28 pt ring, strokes 4 pt apart), so four
-// take 120 pt and still fit beside the title on a 375 pt phone. An equalizer tile takes its own
-// width plus its sideways total and 2 pt.
+// A ring gets a 40 pt slot; an equalizer tile takes its own width plus its sideways total and 2 pt.
 const TOTAL_WIDTH = 11;
-const ringSlotWidth = (ring: SidebarRing, count: number) =>
-  ring.plans.length > 1
-    ? equalizerTile(ring.plans.length).width + TOTAL_WIDTH + 2
-    : count > 2
-      ? 30
-      : 40;
+const ringSlotWidth = (ring: SidebarRing) =>
+  ring.plans.length > 1 ? equalizerTile(ring.plans.length).width + TOTAL_WIDTH + 2 : 40;
 const ringRowWidth = (presentations: Parameters<typeof selectPooledSidebarRings>[0]) => {
   const rings = selectPooledSidebarRings(presentations);
-  return rings.reduce((width, ring) => width + ringSlotWidth(ring, rings.length), 0);
+  return rings.reduce((width, ring) => width + ringSlotWidth(ring), 0);
 };
 
 /** The ring row's width, for the header to leave the title the rest. Re-renders only when it
@@ -41,7 +35,7 @@ export function useHomeUsageRingsWidth() {
   return useAtomValue(environmentPresentations.presentationsWithProvidersAtom, ringRowWidth);
 }
 
-const DRIVER_NAMES = { codex: "OpenAI", claudeAgent: "Claude", antigravity: "Antigravity" };
+const DRIVER_NAMES = { codex: "OpenAI", claudeAgent: "Claude" };
 
 /** Reads the same live config snapshots as the desktop sidebar, including hub accounts. It has
  * no primary environment, so its rings pool every connected environment's instances. */
@@ -57,7 +51,6 @@ export function HomeUsageRings() {
   const driverColor = {
     codex: colors.codex,
     claudeAgent: themeAppearance === "dark" ? "#d97757" : "#b85e40",
-    antigravity: colors.antigravity,
   };
   const selected = rings.find((ring) => ring.key === selection?.key);
   // The sheet follows its provider's ring. Once that ring is gone the sheet closes for good, so the
@@ -85,7 +78,7 @@ export function HomeUsageRings() {
             accessibilityHint={gt("Shows usage limits and reset times")}
             onPress={() => setSelection({ key: ring.key, now: Date.now() })}
             style={{
-              width: ringSlotWidth(ring, rings.length),
+              width: ringSlotWidth(ring),
               height: 44,
               alignItems: "center",
               justifyContent: "center",

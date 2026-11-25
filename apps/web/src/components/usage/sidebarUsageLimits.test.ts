@@ -166,17 +166,12 @@ describe("sidebar rings per provider instance", () => {
       ["Claude (one@example.com)", 27, undefined, null],
       ["Claude 2 (two@example.com)", 90, "#22aa44", null],
     ]);
-    // Claude's plans share one ring showing the sum of their percent left; Antigravity is one
-    // account showing its Gemini 5-hour or weekly limit, whichever has less left.
+    // Claude's plans share one ring showing the sum of their percent left. Antigravity has no ring:
+    // its limits are not read (Google allows only ACP clients).
     const antigravity = instance("antigravity", "antigravity", {
       usageLimits: {
         checkedAt: "2026-10-29T10:00:00Z",
-        windows: [
-          { ...window("3p-weekly", "weekly"), usedPercent: 80 },
-          { ...window("gemini-5h", "session"), usedPercent: 5 },
-          { ...window("gemini-weekly", "weekly"), usedPercent: 30 },
-        ],
-        credentialFingerprint: "google",
+        windows: [{ ...window("gemini-weekly", "weekly"), usedPercent: 30 }],
       },
     });
     expect(
@@ -188,33 +183,6 @@ describe("sidebar rings per provider instance", () => {
     ).toEqual([
       ["codex", 1, 73],
       ["claudeAgent", 2, 83],
-      ["antigravity", 1, 70],
-    ]);
-    // Untouched Claude & GPT quotas never stand in for Gemini's.
-    const gemini = (fiveHourUsed: number) =>
-      instance("antigravity", "antigravity", {
-        usageLimits: {
-          checkedAt: "2026-10-29T10:00:00Z",
-          windows: [
-            { ...window("3p-5h", "session"), usedPercent: 0 },
-            { ...window("3p-weekly", "weekly"), usedPercent: 0 },
-            { ...window("gemini-5h", "session"), usedPercent: fiveHourUsed },
-            { ...window("gemini-weekly", "weekly"), usedPercent: 48 },
-            // Carbon is metered apart; its spent quota does not stop the default Gemini models.
-            { ...window("gemini-carbon-5h", "session"), usedPercent: 100 },
-          ],
-          credentialFingerprint: "google",
-        },
-      });
-    expect(ringShape(selectSidebarRings(primaryWith(codex, gemini(21)), primary)).at(-1)).toEqual([
-      "antigravity",
-      1,
-      52,
-    ]);
-    expect(ringShape(selectSidebarRings(primaryWith(codex, gemini(100)), primary)).at(-1)).toEqual([
-      "antigravity",
-      1,
-      0,
     ]);
     // Five plans share the ring's 28 box; eight widen it to keep 2-wide columns.
     expect(equalizerTile(5).width).toBe(28);
