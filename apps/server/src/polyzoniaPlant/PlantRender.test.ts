@@ -16,6 +16,7 @@ import {
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const roots: string[] = [];
 afterEach(() => {
+  vi.restoreAllMocks();
   for (const root of roots.splice(0)) NodeFS.rmSync(root, { recursive: true, force: true });
 });
 
@@ -152,11 +153,12 @@ describe("an L-system file's plants", () => {
       "tools/gen_lsystems.py": engine,
       "data/lsystems/Lichen.json": "{}",
     });
+    // Prefabs by their L-system, as the engine's C names need not be theirs: Moss is no host.
     expect(await polyzoniaLsystemInfo(fern, root, { engine: true })).toEqual({
       status: "ready",
       root,
-      species: ["Fern"],
-      plants: ["Fern"],
+      species: ["Fern", "TreeFern"],
+      plants: ["Fern", "TreeFern"],
     });
     const moss = NodePath.join(root, "data", "lsystems", "Moss.json");
     expect(await polyzoniaLsystemInfo(moss, root, { engine: true })).toEqual({
@@ -219,7 +221,7 @@ describe("growing a plant", () => {
     expect(result).toMatchObject({
       status: "rendered",
       command:
-        "python3 dev plant render TreeFern --lsystem draft.json --seed 7 --generations 0..2 --out TreeFern.sheet.png",
+        "python3 dev plant render TreeFern --lsystem draft.json --seed 7 --generations 0..2 --size 192 --out TreeFern.sheet.png",
       root,
       species: "TreeFern",
     });
@@ -281,7 +283,7 @@ describe("growing a plant", () => {
     expect(NodeFS.existsSync(copy)).toBe(false);
   });
 
-  it("draws one generation alone at a size, with no build, framed for laying over the sweep", async () => {
+  it("draws one generation alone at a size, framed for laying over the sweep", async () => {
     const { root, fern } = checkout({ dev: FAKE_DEV });
     const calls: string[][] = [];
     const run: RunCommand = (command, args, cwd, options) => {
@@ -297,13 +299,13 @@ describe("growing a plant", () => {
       draft: DRAFT,
       run,
     });
-    expect(calls).toHaveLength(1);
-    expect(calls[0]!.slice(0, 3)).toEqual(["dev", "plant", "render"]);
-    expect(calls[0]).toContain("--size");
+    // No git here, so its CLI is built first, as a growth's.
+    const render = calls.at(-1)!;
+    expect(render.slice(0, 3)).toEqual(["dev", "plant", "render"]);
     expect(
-      calls[0]!.slice(calls[0]!.indexOf("--generation"), calls[0]!.indexOf("--generation") + 4),
+      render.slice(render.indexOf("--generation"), render.indexOf("--generation") + 4),
     ).toEqual(["--generation", "7", "--size", "1600"]);
-    expect(calls[0]).not.toContain("--generations");
+    expect(render).not.toContain("--generations");
     expect(result).toMatchObject({
       status: "rendered",
       command:
@@ -324,6 +326,127 @@ describe("growing a plant", () => {
       expect(result.pictures[0]!.image).toBe(
         `data:image/png;base64,${Buffer.concat([PNG, Buffer.from("sharp")]).toString("base64")}`,
       );
+  });
+
+  it("builds the CLI only when its HEAD or binary changed, and when it answers that it is too old", async () => {
+    const { root, fern } = checkout({ dev: FAKE_DEV, "build/polyzonia": "cli 1" });
+    const git = (...args: string[]) =>
+      NodeChildProcess.execFileSync("git", args, { cwd: root, stdio: "ignore" });
+    git("init", "-q");
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "one");
+    let tooOld = 0;
+    const calls: string[] = [];
+    const run: RunCommand = (command, args, cwd, options) => {
+      calls.push(args[1]!);
+      if (args[1] === "plant" && tooOld > 0) {
+        tooOld -= 1;
+        return Promise.resolve({
+          code: 1,
+          stdout: JSON.stringify({ ok: false, error: USAGE }),
+          stderr: "",
+        });
+      }
+      return runCommand(command, args, cwd, options);
+    };
+    const grow = () =>
+      renderPolyzoniaPlant(fern, {
+        workspaceRoot: root,
+        species: "Fern",
+        seed: 1,
+        generations: 1,
+        draft: DRAFT,
+        run,
+      });
+    expect((await grow()).status).toBe("rendered");
+    expect((await grow()).status).toBe("rendered");
+    expect(calls).toEqual(["build", "plant", "plant"]);
+    // A new commit, or another binary, builds again.
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "--allow-empty", "-m", "two");
+    calls.length = 0;
+    await grow();
+    expect(calls).toEqual(["build", "plant"]);
+    NodeFS.writeFileSync(NodePath.join(root, "build", "polyzonia"), "cli 2, longer");
+    calls.length = 0;
+    await grow();
+    expect(calls).toEqual(["build", "plant"]);
+    // Unbuilt and too old: built, then asked again.
+    calls.length = 0;
+    tooOld = 1;
+    expect((await grow()).status).toBe("rendered");
+    expect(calls).toEqual(["plant", "build", "plant"]);
+  });
+
+  it("times each run from its turn, and runs no replaced build that still waits for one", async () => {
+    const before = new Set(NodeFS.readdirSync(NodeOS.tmpdir()));
+    // Two growths of other checkouts hold both render turns until let go.
+    let letGo: () => void = () => {};
+    const held = new Promise<void>((resolve) => {
+      letGo = resolve;
+    });
+    let holders = 0;
+    const holding: RunCommand = async () => {
+      holders += 1;
+      await held;
+      return BUILT;
+    };
+    const others = [checkout(), checkout()].map(({ root, fern }) =>
+      renderPolyzoniaPlant(fern, {
+        workspaceRoot: root,
+        species: "Fern",
+        seed: 1,
+        generations: 0,
+        draft: DRAFT,
+        run: holding,
+      }),
+    );
+    await vi.waitFor(() => expect(holders).toBe(2));
+    const calls: string[] = [];
+    const run: RunCommand = async (_command, args) => {
+      calls.push(args[1]!);
+      return BUILT;
+    };
+    const late = checkout();
+    const replaced = checkout();
+    const controller = new AbortController();
+    const grow = (where: ReturnType<typeof checkout>, signal?: AbortSignal) =>
+      renderPolyzoniaPlant(where.fern, {
+        workspaceRoot: where.root,
+        species: "Fern",
+        seed: 1,
+        generations: 0,
+        draft: DRAFT,
+        signal,
+        run,
+      });
+    const lateGrowth = grow(late);
+    const replacedGrowth = grow(replaced, controller.signal);
+    // Both have written their copy, so set their deadline, and wait for a turn: four render
+    // folders with a copy, two holding and two waiting.
+    const copies = () =>
+      NodeFS.readdirSync(NodeOS.tmpdir()).filter(
+        (name) =>
+          name.startsWith("polycode-plant-") &&
+          !before.has(name) &&
+          NodeFS.existsSync(NodePath.join(NodeOS.tmpdir(), name, "draft.json")),
+      ).length;
+    await vi.waitFor(() => expect(copies()).toBe(4));
+    // The deadline passes while they wait, and one of them is replaced.
+    const real = performance.now.bind(performance);
+    vi.spyOn(performance, "now").mockImplementation(() => real() + 700_000);
+    controller.abort();
+    letGo();
+    await Promise.all(others);
+    expect(await lateGrowth).toEqual({
+      status: "failed",
+      command: "python3 dev build release:cli",
+      reason: "The checkout's CLI did not build in 10 minutes.",
+    });
+    expect(await replacedGrowth).toEqual({
+      status: "unavailable",
+      reason: "The growth was stopped.",
+    });
+    expect(calls).toEqual([]);
+    vi.restoreAllMocks();
   });
 
   it("names a fault in the edited text by the file, not by its copy's path", async () => {
@@ -481,7 +604,9 @@ describe("growing a plant", () => {
       reason: "The growth was stopped.",
     });
     // The build had no stop to take, and a minute to stop ninja when its time ran out.
-    expect(seen).toEqual([{ step: "build", signal: false, graceMs: 60_000, timeoutMs: 600_000 }]);
+    expect(seen).toMatchObject([{ step: "build", signal: false, graceMs: 60_000 }]);
+    expect(seen[0]!.timeoutMs).toBeGreaterThan(590_000);
+    expect(seen[0]!.timeoutMs).toBeLessThanOrEqual(600_000);
     // A build that takes the whole deadline leaves the growth none.
     const real = performance.now.bind(performance);
     let skew = 0;

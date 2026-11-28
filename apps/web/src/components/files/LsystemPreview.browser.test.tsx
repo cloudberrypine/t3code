@@ -61,6 +61,7 @@ function grown(request: PlantGrowthRequest): PlantGrowth {
     command: `python3 dev plant render ${request.species} --seed ${request.seed}`,
     root: "/repo",
     species: request.species,
+    engine: "",
     buildSeconds: 0.7,
     seconds: 2.1,
     pictures: Array.from({ length: request.generations + 1 }, (_, g) => ({
@@ -292,6 +293,15 @@ it("keeps the picked generation as a regrow starts the plant elsewhere, and says
   // Seed 7 starts the plant at generation 4, not 2, and its render runs out of time after 5.
   const grow = vi.fn(async (request: PlantGrowthRequest): Promise<PlantGrowth> => {
     const sweep = grown(request);
+    if (request.seed === 9 && sweep.status === "rendered")
+      return {
+        ...sweep,
+        pictures: sweep.pictures.map((picture) => ({
+          ...picture,
+          generation: Math.max(2, Math.min(picture.asked, 5)),
+          alive: picture.asked < 6,
+        })),
+      };
     if (request.seed !== 7 || sweep.status !== "rendered") return sweep;
     return {
       ...sweep,
@@ -321,6 +331,11 @@ it("keeps the picked generation as a regrow starts the plant elsewhere, and says
   expect(ui.text()).toContain("6 segments");
   expect(ui.text()).toContain("Generation 5 (the render's time ran out before 6)");
   expect(ui.text()).not.toContain("grows no more");
+  // A plant gone before the generation asked says so, not that time ran out.
+  await ui.set(seed!, "9");
+  await ui.key(seed!, { key: "Enter" });
+  await settle();
+  expect(ui.text()).toContain("Generation 5 (the plant died)");
 });
 
 it("draws the generation it rests on alone, sharp at the panel's size, over the small one", async () => {
@@ -348,6 +363,7 @@ it("draws the generation it rests on alone, sharp at the panel's size, over the 
     command: "python3 dev plant render Fern",
     root: "/repo",
     species: request.species,
+    engine: "",
     buildSeconds: 0,
     seconds: 0.2,
     pictures: [
@@ -391,6 +407,91 @@ it("draws the generation it rests on alone, sharp at the panel's size, over the 
   await vi.waitFor(() => expect(sharp()?.src).toBe(`data:image/png;base64,${btoa("sharp 5")}`));
   expect(sharpen).toHaveBeenCalledTimes(2);
   expect(grow).toHaveBeenCalledTimes(1);
+});
+
+it("shows the slider's generation alone first, then grows the sweep behind it", async () => {
+  selects.clear();
+  resetEditSessionsForTest();
+  const order: string[] = [];
+  let finishSweep: () => void = () => {};
+  const grow = vi.fn(async (request: PlantGrowthRequest): Promise<PlantGrowth> => {
+    order.push("sweep");
+    await new Promise<void>((resolve) => {
+      finishSweep = resolve;
+    });
+    return grown(request);
+  });
+  const sharpen = vi.fn(async (request: PlantGrowthRequest): Promise<PlantGrowth> => {
+    order.push(`sharp ${request.sharp!.generation}`);
+    const sweep = grown({ ...request, generations: request.sharp!.generation });
+    return sweep.status === "rendered" ? { ...sweep, pictures: sweep.pictures.slice(-1) } : sweep;
+  });
+  const { element } = editorFor({ grow, sharpen });
+  await using screen = await render(
+    <div style={{ display: "flex", flexDirection: "column", width: 400, height: 600 }}>
+      {element()}
+    </div>,
+    { router: false },
+  );
+  await settle();
+  const ui = controls(screen);
+  await vi.waitFor(() => expect(ui.text()).toContain("Growing the other generations…"));
+  // The last generation, alone at the panel's device pixels, before the sweep.
+  expect(order).toEqual(["sharp 30", "sweep"]);
+  const size = sharpen.mock.calls[0]![0].sharp!.size;
+  // The panel is 400 wide, its picture area 384 inside its padding, and taller than it is not.
+  expect(size).toBe(Math.ceil((384 * devicePixelRatio) / 64) * 64);
+  await vi.waitFor(() =>
+    expect(ui.image()?.src).toBe(`data:image/png;base64,${btoa("picture 30")}`),
+  );
+  expect(ui.text()).toContain("Generation 4 (grows no more)");
+  expect(screen.container.querySelector('input[type="range"]')).toBeNull();
+  // The sweep in, the slider is there, the sharp picture kept over its frame.
+  finishSweep();
+  await vi.waitFor(() => expect(ui.slider().max).toBe("28"));
+  expect(screen.container.querySelector<HTMLImageElement>("img[data-sharp]")?.src).toBe(
+    `data:image/png;base64,${btoa("picture 30")}`,
+  );
+  expect(sharpen).toHaveBeenCalledTimes(1);
+});
+
+it("grows again when the sharp picture comes from a CLI built since the sweep", async () => {
+  selects.clear();
+  resetEditSessionsForTest();
+  // The checkout's CLI is rebuilt after the first sweep: everything after is the new one's.
+  let sweeps = 0;
+  const grow = vi.fn(async (request: PlantGrowthRequest): Promise<PlantGrowth> => {
+    sweeps += 1;
+    const sweep = grown(request);
+    return sweep.status === "rendered"
+      ? {
+          ...sweep,
+          engine: sweeps === 1 ? "old" : "new",
+          pictures: sweep.pictures.map((picture) => ({ ...picture, width: 20, height: 40 })),
+        }
+      : sweep;
+  });
+  const sharpen = vi.fn(async (request: PlantGrowthRequest): Promise<PlantGrowth> => {
+    const sweep = grown({ ...request, generations: request.sharp!.generation });
+    return sweep.status === "rendered"
+      ? { ...sweep, engine: "new", pictures: sweep.pictures.slice(-1) }
+      : sweep;
+  });
+  const { element } = editorFor({ grow, sharpen });
+  await using screen = await render(
+    <div style={{ display: "flex", flexDirection: "column", width: 400, height: 600 }}>
+      {element()}
+    </div>,
+    { router: false },
+  );
+  await settle();
+  const ui = controls(screen);
+  // The first sharp picture is the new CLI's, the sweep the old one's: not laid over it, and
+  // the one asked at rest says the CLI changed, so it grows again, all of it the new CLI's.
+  await vi.waitFor(() => expect(grow).toHaveBeenCalledTimes(2));
+  await vi.waitFor(() => expect(screen.container.querySelector("img[data-sharp]")).not.toBeNull());
+  await vi.waitFor(() => expect(ui.slider().max).toBe("28"));
+  expect(grow).toHaveBeenCalledTimes(2);
 });
 
 it("says why it grows nothing, and what a failed growth ran", async () => {

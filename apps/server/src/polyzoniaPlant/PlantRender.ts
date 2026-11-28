@@ -5,6 +5,7 @@
  * view's text of it, a copy outside the checkout (`--lsystem`, no build), and this only reads the
  * result line and its pictures. The plants come from the checkout's prefabs.
  */
+import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
@@ -40,6 +41,12 @@ const BUILD_GRACE_MS = 60_000;
 const MINUTES = RENDER_TIMEOUT_MS / 60_000;
 /** The runner's word for a run its timeout stopped. */
 const TOO_LONG = "stopped: it ran too long";
+/**
+ * A sweep's pictures' longer side, for the slider's drag: the tool's labelled sheet of them costs
+ * with their pixels (Cecropia 0..60 on M5: 3.5 s at its 384, 1.2 s at this). The generation the
+ * slider rests on is drawn again alone, sharp.
+ */
+const SWEEP_SIZE = 192;
 /** A prefab is a few kB; a larger file is no prefab the scan reads. */
 const MAX_PREFAB_BYTES = 1024 * 1024;
 /** The engine draws at most 400 pictures a sweep. */
@@ -163,18 +170,23 @@ const ENGINE_PLANTS = [
   "print(json.dumps([[c, lsystem] for c, lsystem, *_ in gen_lsystems.engine_plants(root)]))",
 ].join("\n");
 
+/** The engine lists apart from the mesh checks and the renders, each a few tenths of a second. */
+const engineLists = limiter(2);
+
 /**
- * The plants the checkout's engine grows (its C names, their L-systems' names), or null when the
- * checkout cannot say (one from before the list): then every plant is tried.
+ * The L-systems of the plants the checkout's engine grows, or null when the checkout cannot say
+ * (one from before the list): then every plant is tried. Prefabs are matched by their L-system,
+ * as the engine's C names need not be their names.
  */
-async function enginePlants(
-  root: string,
-  run: RunCommand,
-): Promise<{ readonly names: Set<string>; readonly lsystems: Set<string> } | null> {
+async function engineLsystems(root: string, run: RunCommand): Promise<Set<string> | null> {
   if (!(await exists(NodePath.join(root, "tools", "gen_lsystems.py")))) return null;
-  const { result } = await runPython(run, ["-I", "-c", ENGINE_PLANTS, root], root, {
-    timeoutMs: 60_000,
-  });
+  const { result } = await runPython(
+    run,
+    ["-I", "-c", ENGINE_PLANTS, root],
+    root,
+    { timeoutMs: 15_000 },
+    engineLists,
+  );
   if (result.error || result.code !== 0) return null;
   try {
     const rows = JSON.parse(result.stdout.trim().split("\n").at(-1) ?? "") as unknown;
@@ -183,10 +195,7 @@ async function enginePlants(
       (row): row is [string, string] =>
         Array.isArray(row) && typeof row[0] === "string" && typeof row[1] === "string",
     );
-    return {
-      names: new Set(pairs.map(([name]) => name)),
-      lsystems: new Set(pairs.map(([, lsystem]) => lsystem)),
-    };
+    return pairs.length ? new Set(pairs.map(([, lsystem]) => lsystem)) : null;
   } catch {
     return null;
   }
@@ -211,29 +220,24 @@ export async function polyzoniaLsystemInfo(
   if (!(await exists(NodePath.join(checkout.root, "tools", "plant", "cli.py"))))
     return { status: "unavailable", reason: "This checkout has no ./dev plant render yet." };
   const engine = options.engine
-    ? await enginePlants(checkout.root, options.run ?? runCommand)
+    ? await engineLsystems(checkout.root, options.run ?? runCommand)
     : null;
   const plants = await prefabPlants(checkout.root);
   const species = [...plants]
     .flatMap(([name, lsystem]) => (lsystem === checkout.lsystem ? [name] : []))
     .toSorted();
-  if (engine && !engine.lsystems.has(checkout.lsystem))
+  if (engine && !engine.has(checkout.lsystem))
     return {
       status: "unavailable",
       reason: `${species[0] ?? checkout.lsystem} is not in the engine yet, so it cannot be grown here. Its rules can still be edited and saved.`,
     };
   if (!species.length)
     return { status: "unavailable", reason: "No prefab in data/prefabs grows this L-system." };
-  const grown = (names: readonly string[]) => {
-    const kept = engine ? names.filter((name) => engine.names.has(name)) : names;
-    return (kept.length ? kept : names).toSorted();
-  };
-  return {
-    status: "ready",
-    root: checkout.root,
-    species: grown(species),
-    plants: grown([...plants.keys()]),
-  };
+  // Hosts the engine grows too: the prefabs of its L-systems.
+  const hosts = [...plants].flatMap(([name, lsystem]) =>
+    !engine || engine.has(lsystem) ? [name] : [],
+  );
+  return { status: "ready", root: checkout.root, species, plants: hosts.toSorted() };
 }
 
 export interface RenderPlantOptions {
@@ -326,8 +330,30 @@ async function renderFolder(): Promise<string | null> {
   return null;
 }
 
-/** One render a checkout at a time: each builds it first. */
+/** One render a checkout at a time: each may build it first. */
 const checkoutQueues = new Map<string, Promise<unknown>>();
+
+/**
+ * Each checkout's CLI as last built here: its HEAD and the binary's file. A growth builds first
+ * only when either changed (the build is 0.7 to 0.9 s when there is nothing to do, and waits out
+ * a landing's build lock), and once more when the CLI answers that it is too old.
+ */
+const builtClis = new Map<string, string>();
+
+async function cliStamp(root: string): Promise<string | null> {
+  const head = await new Promise<string | null>((resolve) =>
+    NodeChildProcess.execFile(
+      "git",
+      ["rev-parse", "HEAD"],
+      { cwd: root, timeout: 5_000, windowsHide: true },
+      (error, stdout) => resolve(error ? null : stdout.trim()),
+    ),
+  );
+  if (!head) return null;
+  const binary = await NodeFSP.lstat(NodePath.join(root, "build", "polyzonia")).catch(() => null);
+  if (!binary?.isFile()) return null;
+  return `${head} ${binary.ino} ${binary.size} ${binary.mtimeMs}`;
+}
 
 function queued<T>(root: string, task: () => Promise<T>): Promise<T> {
   const before = checkoutQueues.get(root) ?? Promise.resolve();
@@ -412,7 +438,11 @@ export async function renderPolyzoniaPlant(
   if (host !== undefined && !info.plants.includes(host))
     return { status: "unavailable", reason: `${host} is no plant of this checkout.` };
   const root = info.root;
-  return queued(root, async () => {
+  // A CLI answering that it is too old, unbuilt here since its stamp changed, is built and asked
+  // again, once.
+  const attempt = async (
+    forceBuild: boolean,
+  ): Promise<PolyzoniaPlantRenderResult | "build and retry"> => {
     // A request abandoned while it waited its turn runs nothing.
     if (signal?.aborted) return { status: "unavailable", reason: "The growth was stopped." };
     // The pictures and the tool's own work go to a folder of this render's, outside the checkout.
@@ -439,32 +469,55 @@ export async function renderPolyzoniaPlant(
         String(seed),
         ...(sharp
           ? ["--generation", String(sharp.generation), "--size", String(sharp.size)]
-          : ["--generations", `0..${generations}`]),
+          : ["--generations", `0..${generations}`, "--size", String(SWEEP_SIZE)]),
         ...(host !== undefined ? ["--host", host] : []),
         "--out",
         out,
       ];
       const env = { PZ_SCRATCH: folder };
-      // One deadline for the build and the growth together.
+      // One deadline for the build and the growth together, each run's time what is left of it
+      // once it has its turn (renders of other checkouts may hold both). A build still waiting
+      // for its turn when its growth is replaced runs not at all.
       const deadline = performance.now() + RENDER_TIMEOUT_MS;
+      const inTime: RunCommand = (command, runArgs, cwd, runOptions) => {
+        const left = deadline - performance.now();
+        if (left < 1000)
+          return Promise.resolve({
+            code: null,
+            stdout: "",
+            stderr: "",
+            error: { killed: true, message: TOO_LONG },
+          });
+        if (signal?.aborted)
+          return Promise.resolve({
+            code: null,
+            stdout: "",
+            stderr: "",
+            error: { killed: true, message: "stopped: the request was abandoned" },
+          });
+        return run(command, runArgs, cwd, { ...runOptions, timeoutMs: left });
+      };
       // As run from the checkout, the render's own files by their names.
       const shownArgs = args.map((arg) =>
         arg === copy || arg === out ? NodePath.basename(arg) : arg,
       );
-      // The checkout's CLI first, however old it is: under a second when it is current. A build
-      // that fails leaves the last one to grow with, and says so. A replaced growth lets its build
-      // end by itself: one stopped part way can leave ninja holding the checkout's build lock, and
-      // the next growth of the checkout waits its turn behind it anyway.
+      // The checkout's CLI first, however old it is, unless it was built here at this HEAD. A
+      // build that fails leaves the last one to grow with, and says so. A replaced growth lets its
+      // build end by itself: one stopped part way can leave ninja holding the checkout's build
+      // lock, and the next growth of the checkout waits its turn behind it anyway.
       let notBuilt: string | null = null;
       let buildSeconds = 0;
       let buildShown = "";
-      if (!sharp) {
+      const stamp = await cliStamp(root);
+      const building = forceBuild || stamp === null || builtClis.get(root) !== stamp;
+      if (building) {
+        builtClis.delete(root);
         const began = performance.now();
         const build = await runPython(
-          run,
+          inTime,
           ["dev", "build", "release:cli"],
           root,
-          { timeoutMs: RENDER_TIMEOUT_MS, graceMs: BUILD_GRACE_MS, env },
+          { graceMs: BUILD_GRACE_MS, env },
           renders,
         );
         buildSeconds = (performance.now() - began) / 1000;
@@ -475,6 +528,10 @@ export async function renderPolyzoniaPlant(
         const buildNeeds = devNeedsPython(build.result);
         if (buildNeeds) return { status: "unavailable", reason: buildNeeds };
         notBuilt = buildFault(build.result);
+        if (!notBuilt) {
+          const built = await cliStamp(root);
+          if (built) builtClis.set(root, built);
+        }
         if (deadline - performance.now() < 1000)
           return {
             status: "failed",
@@ -485,19 +542,14 @@ export async function renderPolyzoniaPlant(
                 : `The checkout's CLI did not build in ${MINUTES} minutes.`,
           };
       }
-      const left = deadline - performance.now();
+      // The CLI that grows it, so the view lays a sharp picture only over a sweep of the same.
+      const engine = (await cliStamp(root)) ?? "";
       // A growth that fails after a failed build may be the old CLI's answer: both are said.
       const withBuildFault = (reason: string) =>
         notBuilt
           ? `${reason}\nThe checkout's CLI did not build, so its last build answered that: ${notBuilt}`
           : reason;
-      const { command, result } = await runPython(
-        run,
-        args,
-        root,
-        { signal, timeoutMs: left, env },
-        renders,
-      );
+      const { command, result } = await runPython(inTime, args, root, { signal, env }, renders);
       const commandShown = [command, ...shownArgs].join(" ");
       if (result.error) {
         if (result.error.code === "ENOENT")
@@ -521,6 +573,7 @@ export async function renderPolyzoniaPlant(
         // The tool names the copy by its path: the user knows it as their file, edited.
         const named = (text: string) =>
           text.replaceAll(copy, `${NodePath.basename(file)} (as edited)`);
+        if (cliTooOld(parsed) && !building) return "build and retry";
         if (cliTooOld(parsed))
           return notBuilt
             ? {
@@ -596,6 +649,7 @@ export async function renderPolyzoniaPlant(
         command: commandShown,
         root,
         species,
+        engine,
         buildSeconds: buildSeconds + parsed.buildSeconds,
         seconds: buildSeconds + parsed.seconds,
         ...(notBuilt
@@ -608,5 +662,14 @@ export async function renderPolyzoniaPlant(
     } finally {
       await NodeFSP.rm(folder, { recursive: true, force: true });
     }
+  };
+  return queued(root, async () => {
+    const first = await attempt(false);
+    if (first !== "build and retry") return first;
+    const again = await attempt(true);
+    // A growth that built first never asks to build again: this is for the types.
+    return again === "build and retry"
+      ? { status: "failed", command: "dev build release:cli", reason: "The CLI stayed too old." }
+      : again;
   });
 }

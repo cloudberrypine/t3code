@@ -6,10 +6,6 @@ import type { PolyzoniaPlantPicture } from "@t3tools/contracts";
 
 type Framed = Pick<PolyzoniaPlantPicture, "width" | "height" | "pxPerCm" | "baseX" | "baseY">;
 
-/** The engine's margin round what a picture frames, each side of its longest extent. */
-const FRAME_MARGIN = 0.04;
-/** Room over the estimate, as a sharp picture's frame is known only once drawn. */
-const HEADROOM = 1.1;
 /** Sizes step by this, so a panel being resized asks again only once it has grown a step. */
 const STEP = 64;
 /** The tool's largest picture side. */
@@ -26,22 +22,30 @@ export function fitPicture(
 }
 
 /**
- * The longer side to draw the generation alone at, so it has a device pixel for each the panel
- * shows of it: its frame from its bounds, as the engine frames one picture. Null when the sweep's
- * picture is already as sharp as the panel shows it.
+ * The longer side to draw the generation shown alone at: the sweep's frame as the panel shows
+ * it, in device pixels. A picture framed on itself lies within that frame, so it has at least a
+ * device pixel for each the panel shows of it. Null when the sweep's picture is as sharp already.
  */
 export function sharpSize(
-  picture: Framed & Pick<PolyzoniaPlantPicture, "bounds">,
+  picture: Pick<PolyzoniaPlantPicture, "pxPerCm">,
   fit: { readonly width: number; readonly height: number; readonly scale: number },
   devicePixelRatio: number,
 ): number | null {
-  const devicePerPixel = fit.scale * devicePixelRatio;
-  if (picture.pxPerCm <= 0 || devicePerPixel <= 1.05) return null;
-  const { left, right, height } = picture.bounds;
-  const frameCm = Math.max(right - left, height, 10) * (1 + 2 * FRAME_MARGIN) * HEADROOM;
-  const panel = Math.ceil(Math.max(fit.width, fit.height) * devicePixelRatio);
-  const wanted = Math.ceil((devicePerPixel * picture.pxPerCm * frameCm) / STEP) * STEP;
-  return Math.max(16, Math.min(wanted, Math.ceil(panel / STEP) * STEP, MAX_SIZE));
+  if (picture.pxPerCm <= 0 || fit.scale * devicePixelRatio <= 1.05) return null;
+  return panelSize(fit, devicePixelRatio);
+}
+
+/**
+ * The longer side to draw a generation alone at before its sweep is grown, framed on itself and
+ * shown as large as the panel holds it: the panel's longer side in device pixels.
+ */
+export function panelSize(
+  area: { readonly width: number; readonly height: number },
+  devicePixelRatio: number,
+): number | null {
+  if (area.width <= 0 || area.height <= 0) return null;
+  const wanted = Math.ceil((Math.max(area.width, area.height) * devicePixelRatio) / STEP) * STEP;
+  return Math.max(16, Math.min(wanted, MAX_SIZE));
 }
 
 /**

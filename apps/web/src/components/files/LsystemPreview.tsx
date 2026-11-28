@@ -5,7 +5,7 @@
  */
 import { useGT } from "gt-react";
 import type { PolyzoniaPlantPicture } from "@t3tools/contracts";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { withLsystemRules } from "@t3tools/client-runtime/polyzonia-lsystem";
 
 import { Button } from "~/components/ui/button";
@@ -32,7 +32,7 @@ import type { LsystemInfo, PlantGrowth, PlantGrowthRequest } from "./lsystemFile
 import { useLsystemEditSession } from "./lsystemEditSession";
 import { MeshConflictBanner } from "./MeshEditControls";
 import type { MeshSaveOutcome } from "./meshFileActions";
-import { fitPicture, overlayRect, sharpSize } from "./plantPicture";
+import { fitPicture, overlayRect, panelSize, sharpSize } from "./plantPicture";
 import { observeResize } from "~/lib/observeResize";
 
 /** What the file preview hands the L-system view so it can edit, save and grow the file. */
@@ -99,10 +99,12 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
       base?.maxGeneration && base.maxGeneration > 0 ? base.maxGeneration : DEFAULT_GENERATIONS,
     ),
   );
-  // A growth asked for the text shown then (`params.draft`); a newer one replaces it.
+  // A growth asked for the text shown then (`params.draft`); a newer one replaces it. `target` is
+  // the generation the slider is on, drawn alone and sharp first.
   const [request, setRequest] = useState<{
     readonly id: number;
     readonly params: PlantGrowthRequest;
+    readonly target: number;
   } | null>(null);
   const [growth, setGrowth] = useState<{
     readonly id: number;
@@ -115,10 +117,24 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
   const [sharp, setSharp] = useState<{
     readonly key: string;
     readonly size: number;
+    /** The CLI that drew it: laid only over a sweep of the same. */
+    readonly engine: string;
     readonly picture: PolyzoniaPlantPicture;
   } | null>(null);
-  const areaRef = (element: HTMLDivElement | null) =>
-    element
+  // The display's pixels a CSS pixel, followed as the window moves to another display.
+  const [ratio, setRatio] = useState(() => globalThis.devicePixelRatio || 1);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the display's pixel ratio lives outside React; a media query says when it changes.
+  useEffect(() => {
+    const query = globalThis.matchMedia?.(`(resolution: ${ratio}dppx)`);
+    if (!query) return;
+    const changed = () => setRatio(globalThis.devicePixelRatio || 1);
+    query.addEventListener("change", changed);
+    return () => query.removeEventListener("change", changed);
+  }, [ratio]);
+  const areaElement = useRef<HTMLDivElement | null>(null);
+  const areaRef = (element: HTMLDivElement | null) => {
+    areaElement.current = element;
+    return element
       ? observeResize(element, ([entry]) => {
           if (!entry) return;
           const { width, height } = entry.contentRect;
@@ -128,6 +144,7 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
           );
         })
       : undefined;
+  };
   // The file's text as last read or saved when the view last looked: a new one regrows.
   const [followed, setFollowed] = useState<string | null>(null);
   // The generation asked for the picture picked on the slider, kept as growths replace the sweep.
@@ -168,7 +185,12 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
   const draft = state && (textToSave(state) ?? state.source.text);
   const ask = (next: GrowthSettings | null) => {
     if (draft === null || !next) return;
-    setRequest({ id: (request?.id ?? 0) + 1, params: { ...next, draft } });
+    const preview = state?.base.previewGeneration ?? null;
+    const target = Math.min(
+      shown ?? (preview !== null && preview > 0 ? preview : next.generations),
+      next.generations,
+    );
+    setRequest({ id: (request?.id ?? 0) + 1, params: { ...next, draft }, target });
   };
   const growing = request !== null && growth?.id !== request.id;
   // The file changed (opened, saved, or an agent's edit taken in): grow it when the view shows
@@ -181,22 +203,42 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
     if (draft === state.source.text && draft !== grown && draft !== inFlight) ask(params);
   }
 
+  const { sharpen } = editor;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a growth is a server call; its answer arrives after this render.
   useEffect(() => {
     if (!request) return;
     // A newer request, another file or a closed view stops this growth, on the server too.
     const abandoned = new AbortController();
-    void grow(request.params, abandoned.signal)
-      .catch((cause: unknown): PlantGrowth => ({ status: "error", reason: String(cause) }))
-      .then((result) => {
-        if (!abandoned.signal.aborted)
-          setGrowth({
-            id: request.id,
-            params: request.params,
-            draft: request.params.draft,
-            result,
+    // The generation the slider is on first, alone at the panel's device pixels (its padding,
+    // p-2, left out), then the sweep behind it, small, for the slider's drag.
+    const element = areaElement.current;
+    const size = element
+      ? panelSize(
+          { width: element.clientWidth - 16, height: element.clientHeight - 16 },
+          globalThis.devicePixelRatio || 1,
+        )
+      : null;
+    const growAll = async () => {
+      if (sharpen && size !== null) {
+        const sharpRequest = { ...request.params, sharp: { generation: request.target, size } };
+        const answer = await sharpen(sharpRequest, abandoned.signal).catch(() => null);
+        if (abandoned.signal.aborted) return;
+        const one = answer?.status === "rendered" ? answer.pictures[0] : undefined;
+        if (one && answer?.status === "rendered")
+          setSharp({
+            key: `${request.id}:${request.target}`,
+            size,
+            engine: answer.engine,
+            picture: one,
           });
-      });
+      }
+      const result = await grow(request.params, abandoned.signal).catch(
+        (cause: unknown): PlantGrowth => ({ status: "error", reason: String(cause) }),
+      );
+      if (!abandoned.signal.aborted)
+        setGrowth({ id: request.id, params: request.params, draft: request.params.draft, result });
+    };
+    void growAll();
     return () => abandoned.abort();
     // One call a request: a new binding must not grow the same request again.
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- keyed by the request, not by the binding's identity.
@@ -223,16 +265,18 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
   const fit = picture && area ? fitPicture(area, picture) : null;
   // The generation shown, drawn alone at the panel's device pixels once the slider rests.
   const sharpKey = growth && picture ? `${growth.id}:${picture.asked}` : null;
+  const sweepEngine = result?.status === "rendered" ? result.engine : null;
   const wantSize =
-    picture && fit && !growing && editor.sharpen
-      ? sharpSize(picture, fit, globalThis.devicePixelRatio || 1)
-      : null;
+    picture && fit && !growing && editor.sharpen ? sharpSize(picture, fit, ratio) : null;
+  const sharpFits = sharp?.key === sharpKey && sharp.engine === sweepEngine;
   const needSharp =
-    sharpKey !== null && wantSize !== null && !(sharp?.key === sharpKey && sharp.size >= wantSize);
-  const sharpShown = sharp && sharp.key === sharpKey && picture ? sharp.picture : null;
+    sharpKey !== null && wantSize !== null && !(sharpFits && sharp.size >= wantSize);
+  const sharpShown = sharp && sharpFits && picture ? sharp.picture : null;
   const sharpRect = sharpShown && picture ? overlayRect(picture, sharpShown) : null;
-
-  const { sharpen } = editor;
+  // While the sweep grows, the slider's generation drawn alone first, framed on itself.
+  const first = growing && sharp?.key === `${request.id}:${request.target}` ? sharp.picture : null;
+  const firstFit = first && area ? fitPicture(area, first) : null;
+  const label = first ?? picture;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the sharp picture is a server call; its answer arrives after this render.
   useEffect(() => {
     if (!needSharp || !growth || !picture || wantSize === null || !sharpen) return;
@@ -247,7 +291,15 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
         .catch((): PlantGrowth => ({ status: "error", reason: "" }))
         .then((answer) => {
           const one = answer.status === "rendered" ? answer.pictures[0] : undefined;
-          if (!abandoned.signal.aborted && one) setSharp({ key, size: wantSize, picture: one });
+          if (abandoned.signal.aborted || !one || answer.status !== "rendered") return;
+          setSharp({ key, size: wantSize, engine: answer.engine, picture: one });
+          // The CLI changed since the sweep (a build of the checkout's): grow it again.
+          if (answer.engine !== sweepEngine)
+            setRequest((last) => ({
+              id: (last?.id ?? 0) + 1,
+              params: growth.params,
+              target: picture.asked,
+            }));
         });
     }, SHARPEN_AFTER_MS);
     return () => {
@@ -256,7 +308,7 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
     };
     // One call a resting generation and size, not a call a render.
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- keyed by the generation shown and the size it needs.
-  }, [needSharp, sharpKey, wantSize]);
+  }, [needSharp, sharpKey, wantSize, sweepEngine]);
 
   if (!state) return null;
 
@@ -319,7 +371,7 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
   const editsNote =
     growth === null
       ? null
-      : growth.draft !== draft
+      : (first && request ? request.params.draft : growth.draft) !== draft
         ? growing && request.params.draft === draft
           ? gt("The picture is of an older text. Your latest edits are growing.")
           : gt("Your latest edits are not grown yet. Grow shows them.")
@@ -434,7 +486,22 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
         ref={areaRef}
         className="relative flex min-h-40 flex-1 items-center justify-center overflow-hidden bg-muted/30 p-2"
       >
-        {picture && fit ? (
+        {first && firstFit ? (
+          <div
+            className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2"
+            style={{ width: firstFit.width, height: firstFit.height }}
+          >
+            <img
+              src={first.image}
+              alt={gt("{plant} at generation {generation}", {
+                plant: request?.params.species ?? "",
+                generation: first.generation,
+              })}
+              data-sharp=""
+              className="absolute inset-0 size-full"
+            />
+          </div>
+        ) : picture && fit ? (
           // As large as the panel holds it, out of the layout so it never sizes the panel.
           <div
             className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 ${growing ? "opacity-60" : ""}`}
@@ -474,7 +541,7 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
           </span>
         )}
       </div>
-      {picture && editsNote && !growthNote && (
+      {label && editsNote && !growthNote && (
         <div className="shrink-0 border-t border-border/60 px-3 py-1.5 text-2xs text-muted-foreground">
           {editsNote}
         </div>
@@ -489,47 +556,53 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
           {growthNote}
         </div>
       )}
-      {pictures.length > 0 && picture && (
+      {label && (first || pictures.length > 0) && (
         <div className="flex shrink-0 flex-col gap-1 border-t border-border/60 px-3 py-1.5 text-2xs text-muted-foreground">
           <div className="flex items-center gap-2">
-            <input
-              type="range"
-              className="min-w-0 flex-1"
-              aria-label={gt("Generation")}
-              min={0}
-              max={pictures.length - 1}
-              value={index}
-              onChange={(event) => setShown(pictures[Number(event.target.value)]?.asked ?? null)}
-            />
+            {first ? (
+              <span className="min-w-0 flex-1">{gt("Growing the other generations…")}</span>
+            ) : (
+              <input
+                type="range"
+                className="min-w-0 flex-1"
+                aria-label={gt("Generation")}
+                min={0}
+                max={pictures.length - 1}
+                value={index}
+                onChange={(event) => setShown(pictures[Number(event.target.value)]?.asked ?? null)}
+              />
+            )}
             <span className="shrink-0 tabular-nums text-foreground">
-              {picture.generation >= picture.asked
-                ? gt("Generation {generation}", { generation: picture.generation })
-                : picture.done
-                  ? gt("Generation {generation} (grows no more)", {
-                      generation: picture.generation,
-                    })
-                  : gt("Generation {generation} (the render's time ran out before {asked})", {
-                      generation: picture.generation,
-                      asked: picture.asked,
-                    })}
+              {!label.alive
+                ? gt("Generation {generation} (the plant died)", { generation: label.generation })
+                : label.generation >= label.asked
+                  ? gt("Generation {generation}", { generation: label.generation })
+                  : label.done
+                    ? gt("Generation {generation} (grows no more)", {
+                        generation: label.generation,
+                      })
+                    : gt("Generation {generation} (the render's time ran out before {asked})", {
+                        generation: label.generation,
+                        asked: label.asked,
+                      })}
             </span>
           </div>
           <span className="tabular-nums">
             {gt(
               "{segments, plural, one {{segments} segment} other {{segments} segments}}, {branches, plural, one {{branches} branch} other {{branches} branches}}, {leaves, plural, one {{leaves} leaf} other {{leaves} leaves}}, {flowers, plural, one {{flowers} flower} other {{flowers} flowers}}, {fruit} fruit",
               {
-                segments: picture.segments,
-                branches: picture.branches,
-                leaves: picture.leaves,
-                flowers: picture.flowers,
-                fruit: picture.fruit,
+                segments: label.segments,
+                branches: label.branches,
+                leaves: label.leaves,
+                flowers: label.flowers,
+                fruit: label.fruit,
               },
             )}
             {" · "}
             {gt("{width} cm wide, {height} cm tall, roots {depth} cm deep", {
-              width: picture.bounds.right - picture.bounds.left,
-              height: picture.bounds.height,
-              depth: picture.bounds.depth,
+              width: label.bounds.right - label.bounds.left,
+              height: label.bounds.height,
+              depth: label.bounds.depth,
             })}
           </span>
         </div>

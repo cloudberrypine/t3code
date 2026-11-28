@@ -105,6 +105,11 @@ export const PolyzoniaPlantRenderResult = Schema.Union([
     command: Schema.String,
     root: Schema.String,
     species: Schema.String,
+    /**
+     * The CLI that grew it (the checkout's HEAD and its binary's file), "" when unknown: a sharp
+     * picture is laid only over a sweep of the same.
+     */
+    engine: Schema.String,
     /** Seconds a build of the checkout's CLI took (0 unless it needed one), and the whole run. */
     buildSeconds: Schema.Number,
     seconds: Schema.Number,
