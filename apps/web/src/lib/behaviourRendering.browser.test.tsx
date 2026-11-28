@@ -79,6 +79,42 @@ describe("behaviour language rendering", () => {
     },
   );
 
+  it("paints an .environment file preview in the text format's colours", async () => {
+    appearance = "light";
+    await getSyntaxHighlighterPromise("text");
+    const painter = createBehaviourPainter();
+    // AndeanBackground.environment's head, as the engine's import writes it.
+    const text = [
+      "// AndeanBackground.environment: a background, its sky, layers and rivers.",
+      "background AndeanBackground {",
+      "  skyGradientZDepth = 3.478;",
+      "  skyBottomColor = #5BB9C0;",
+      "}",
+      "",
+    ].join("\n");
+    await using screen = await render(
+      <div className="flex h-[400px] w-[900px] flex-col">
+        <ReadOnlySourcePreview
+          name="data/campaign/environments/AndeanBackground.environment"
+          text={text}
+          wordWrap={false}
+          onPostRender={(node, instance, phase) => painter.paint(node, instance.file, phase)}
+        />
+      </div>,
+      { router: false },
+    );
+    const texts = (kind: string) =>
+      [...((CSS.highlights.get(`beh-${kind}`) as Set<Range> | undefined) ?? [])]
+        .map((range) => range.toString())
+        .sort();
+    await vi.waitFor(() => expect(texts("keyword")).toEqual(["background"]));
+    expect(texts("type")).toEqual(["AndeanBackground"]);
+    expect(texts("number")).toContain("3.478");
+    expect(texts("comment")).toHaveLength(1);
+    expect(screen.container).toBeTruthy();
+    painter.dispose();
+  });
+
   it("paints a .species diff through the shared diff viewer", async () => {
     appearance = "light";
     const parsed = getRenderablePatch(
