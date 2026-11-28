@@ -694,3 +694,96 @@ it("zooms about the pointer and pans with the game's glide, and a drag on a vert
   expect(fitY).toBeGreaterThanOrEqual(31);
   expect(fitX).toBeLessThan(60);
 });
+
+it("pinches with the point between the fingers kept there, and a cancelled pan glides nowhere", async () => {
+  using fixture = canvasFixture();
+  const { context } = fixture;
+  const mesh = parsePolyzoniaMesh(
+    "mesh.json",
+    JSON.stringify({
+      vertices: triangle,
+      layers: [{ triangles: [{ indices: [0, 1, 2], color: red }] }],
+    }),
+  )!;
+  await using screen = await render(<PolyzoniaMeshPreview mesh={mesh} />, { router: false });
+  const ui = controls(screen);
+  expect(context.moveTo).toHaveBeenLastCalledWith(32, 32);
+  const touch = (type: string, pointerId: number, clientX: number) =>
+    new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      pointerId,
+      pointerType: "touch",
+      clientX,
+      clientY: 132,
+    });
+  // Fingers 50 px either side of the middle, the right one 50 px farther: 1.5 times, and the
+  // point that was between them, (132, 132), lies between them still, at (157, 132).
+  await act(() => {
+    ui.canvas().dispatchEvent(touch("pointerdown", 1, 82));
+    ui.canvas().dispatchEvent(touch("pointerdown", 2, 182));
+    ui.canvas().dispatchEvent(touch("pointermove", 2, 232));
+  });
+  const [x, y] = context.moveTo.mock.lastCall! as [number, number];
+  expect(x).toBeCloseTo((32 - 132) * 1.5 + 157, 6);
+  expect(y).toBeCloseTo((32 - 132) * 1.5 + 132, 6);
+  await act(() => {
+    ui.canvas().dispatchEvent(touch("pointerup", 2, 232));
+    ui.canvas().dispatchEvent(touch("pointerup", 1, 82));
+  });
+  await eased(context);
+  const pinched = context.moveTo.mock.lastCall! as [number, number];
+  // A pan the system cancels mid-move lets go where it was: no glide after it.
+  await act(() => {
+    ui.canvas().dispatchEvent(touch("pointerdown", 3, 100));
+    ui.canvas().dispatchEvent(touch("pointermove", 3, 160));
+    ui.canvas().dispatchEvent(touch("pointercancel", 3, 160));
+  });
+  await eased(context);
+  expect(context.moveTo.mock.lastCall).toEqual(pinched);
+});
+
+it("holds the view still while a vertex is dragged, the wheel too", async () => {
+  using fixture = canvasFixture();
+  resetMeshEditSessionsForTest();
+  const { context } = fixture;
+  const { element } = editorFor(square());
+  await using screen = await render(element(), { router: false });
+  const ui = controls(screen);
+  await ui.click("Joints");
+  await ui.click("Edit");
+  const vertex0 = () => context.moveTo.mock.calls.at(-2) as [number, number];
+  await ui.pointer("pointerdown", 32, 32);
+  await act(() => {
+    ui.canvas().dispatchEvent(
+      new WheelEvent("wheel", {
+        bubbles: true,
+        cancelable: true,
+        deltaY: -300,
+        clientX: 232,
+        clientY: 232,
+      }),
+    );
+  });
+  await ui.pointer("pointermove", 52, 32);
+  await eased(context);
+  // The vertex is where the pointer took it, in the view it was grabbed in.
+  expect(vertex0()[0]).toBeCloseTo(52, 1);
+  expect(vertex0()[1]).toBeCloseTo(32, 1);
+  await ui.pointer("pointerup", 52, 32);
+  // Let go, the wheel zooms again.
+  await act(() => {
+    ui.canvas().dispatchEvent(
+      new WheelEvent("wheel", {
+        bubbles: true,
+        cancelable: true,
+        deltaY: -100,
+        clientX: 232,
+        clientY: 232,
+      }),
+    );
+  });
+  await eased(context);
+  expect(vertex0()[0]).toBeCloseTo(232 - (232 - 52) * 1.075, 1);
+});

@@ -146,6 +146,21 @@ function sample(camera: Camera, limits: CameraLimits): Camera {
 export const dragEnd = (camera: Camera, limits: CameraLimits): Camera =>
   camera.drag ? { ...sample(camera, limits), drag: null } : camera;
 
+/** The gesture was cancelled: the drag lets go where it is, with no glide. */
+export const dragCancel = (camera: Camera): Camera => ({
+  ...camera,
+  speed: { x: 0, y: 0 },
+  drag: null,
+});
+
+/** Everything stops where it is shown: the view holds still while something in it is edited. */
+export const stopCamera = (camera: Camera): Camera => ({
+  ...camera,
+  target: camera.shown.scale,
+  speed: { x: 0, y: 0 },
+  drag: null,
+});
+
 /** Two fingers moved: the zoom and the pan follow them at once, nothing left to ease. */
 export const pinchTo = (camera: Camera, shown: Zoom): Camera => ({
   ...camera,
@@ -163,7 +178,8 @@ export const cameraMoving = (camera: Camera) =>
 
 /** The camera `dt` seconds on: the drag sampled or the glide decayed, then the zoom eased. */
 export function stepCamera(camera: Camera, dt: number, limits: CameraLimits): Camera {
-  let next = camera;
+  // The limits may have closed in on the target (a new frame): it eases to the nearest held one.
+  let next = { ...camera, target: clampScale(camera.target, limits) };
   if (next.drag) next = sample(next, limits);
   else if (gliding(next.speed)) {
     const keep = MOUSE_SETTLE_KEEP ** (dt * 60);
@@ -204,9 +220,10 @@ export function cameraDestination(camera: Camera, limits: CameraLimits): Zoom {
       camera.speed.y / (1 - MOUSE_SETTLE_KEEP),
       limits,
     );
-  return shown.scale === camera.target
+  const target = clampScale(camera.target, limits);
+  return shown.scale === target
     ? shown
-    : zoomAbout(shown, camera.anchor, camera.target / shown.scale, limits);
+    : zoomAbout(shown, camera.anchor, target / shown.scale, limits);
 }
 
 /** Two zooms that show the same to the eye: within half a pixel and a thousandth of scale. */

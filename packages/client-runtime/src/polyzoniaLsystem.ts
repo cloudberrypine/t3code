@@ -102,7 +102,7 @@ export function withLsystemValue(
   value: number | boolean | string,
 ): PolyzoniaLsystem {
   const source = sourceOf(current);
-  if (!source) return current;
+  if (!source || (typeof value === "number" && !Number.isFinite(value))) return current;
   // Set back to the file's value, it takes the file's token too: `0.90` stays `0.90`.
   const own = sourceOf(base);
   const token = own && meshSourceToken(own, path);
@@ -113,7 +113,13 @@ export function withLsystemValue(
   if (text === base.text) return base;
   if (text === current.text) return current;
   const next = readLsystemText(text);
-  return isLsystemTextProblem(next) ? current : afterEdit(next, current);
+  if (isLsystemTextProblem(next)) return current;
+  // A number the file's style cannot hold (`1e-11` in a file of ten decimals) is no edit: the
+  // field then shows what it typed as refused, not a value the draft never took.
+  const written = typeof value === "number" ? sourceOf(next) : null;
+  const now = written && meshSourceToken(written, path);
+  if (typeof value === "number" && (now === null || Number(now) !== value)) return current;
+  return afterEdit(next, current);
 }
 
 /** Each text's source, parsed once. */
@@ -247,11 +253,47 @@ export function withLsystemMeshText(
   const source = sourceOf(current);
   const extent = source && meshSourceExtent(source, path);
   if (extent?.kind !== "object") return null;
-  const next = current.text.slice(0, extent.start) + text + current.text.slice(extent.end);
+  const spliced = current.text.slice(0, extent.start) + text + current.text.slice(extent.end);
+  // A value the mesh gives back as the file had it takes the file's token too: the mesh
+  // editor writes `1.0` for a vertex the file wrote `1.00`, once it has saved it moved.
+  const next = withOwnTokens(base, spliced, path);
+  if (next === null) return null;
   if (next === base.text) return base;
   if (next === current.text) return current;
   const read = readLsystemText(next);
-  return isLsystemTextProblem(read) || !parseMeshSource(next) ? null : afterEdit(read, current);
+  return isLsystemTextProblem(read) ? null : afterEdit(read, current);
+}
+
+/** `text` with each value under `path` that the file holds equal written as the file writes it. */
+function withOwnTokens(base: PolyzoniaLsystem, text: string, path: MeshSourcePath): string | null {
+  const source = parseMeshSource(text);
+  if (!source) return null;
+  const own = sourceOf(base);
+  if (!own) return text;
+  const edits: { path: MeshSourcePath; value: number | boolean; token: string }[] = [];
+  const visit = (node: MeshSourceNode, at: MeshSourcePath) => {
+    if (node.kind === "object") for (const [key, item] of node.entries) visit(item, [...at, key]);
+    else if (node.kind === "array") node.items.forEach((item, i) => visit(item, [...at, i]));
+    else if (!node.text.startsWith('"')) {
+      const token = meshSourceToken(own, at);
+      if (token === null || token === node.text) return;
+      const value = JSON.parse(token) as number | boolean;
+      if (JSON.parse(node.text) === value) edits.push({ path: at, value, token });
+    }
+  };
+  const node = meshSourceNodeAt(source.root, path);
+  if (node) visit(node, path);
+  return edits.length ? writeMeshSource(source, edits) : text;
+}
+
+function meshSourceNodeAt(root: MeshSourceNode, path: MeshSourcePath): MeshSourceNode | null {
+  let node: MeshSourceNode | undefined = root;
+  for (const step of path) {
+    if (typeof step === "number") node = node?.kind === "array" ? node.items[step] : undefined;
+    else
+      node = node?.kind === "object" ? node.entries.find(([key]) => key === step)?.[1] : undefined;
+  }
+  return node ?? null;
 }
 
 /** The file's new text: the edited one, its every unedited byte the file's. */

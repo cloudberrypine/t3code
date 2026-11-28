@@ -47,6 +47,8 @@ const MAX_PREFAB_BYTES = 1024 * 1024;
 const MAX_PICTURE_BYTES = 32 * 1024 * 1024;
 /** A compile of one L-system is a few ms once the compiler is up; its first, a few tenths. */
 const COMPILE_TIMEOUT_MS = 30_000;
+/** Its start: Python and gen_lsystems' import, a second or so on a cold disk. */
+const START_TIMEOUT_MS = 30_000;
 /** One generation drawn: about 50 ms at 1536 px. */
 const FRAME_TIMEOUT_MS = 60_000;
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -473,6 +475,13 @@ class Compiler {
     this.ready = new Promise((resolve) => {
       started = resolve;
     });
+    // One that never says it is ready (a hung import) is stopped, so the checkout's growths
+    // after it are not held behind it.
+    const starting = setTimeout(() => {
+      end("the L-system compiler did not start in time");
+      this.stop();
+    }, START_TIMEOUT_MS);
+    void this.ready.then(() => clearTimeout(starting));
     this.child.stdout.setEncoding("utf8");
     this.child.stdout.on("data", (chunk: string) => {
       this.buffered += chunk;

@@ -73,7 +73,10 @@ function FieldError({ message }: { message: string }) {
   return <span className="col-span-2 text-2xs text-destructive">{message}</span>;
 }
 
-/** A number: typed (kept while it is no number yet), or dragged on its label. */
+/**
+ * A number: typed (kept while it is no number yet, or one the file cannot hold, shown refused),
+ * or dragged on its label.
+ */
 function NumberInput(props: {
   label: string;
   field: ValueField & { value: number };
@@ -86,7 +89,9 @@ function NumberInput(props: {
   const step = stepOf(token, value);
   const decimals = decimalsOf(step);
   const shown = typed ?? token;
-  const invalid = typed !== null && !NUMBER_TEXT.test(typed.trim());
+  // Refused: no number, or one the draft did not take (past the file's decimals, or too large).
+  const invalid =
+    typed !== null && (!NUMBER_TEXT.test(typed.trim()) || Number(typed.trim()) !== value);
   const set = (next: number) => props.set([{ path, value: next }]);
   const label = (
     <span
@@ -125,7 +130,8 @@ function NumberInput(props: {
       onChange={(event) => {
         const text = event.target.value;
         setTyped(text);
-        if (NUMBER_TEXT.test(text.trim())) set(Number(text.trim()));
+        const next = Number(text.trim());
+        if (NUMBER_TEXT.test(text.trim()) && Number.isFinite(next)) set(next);
       }}
       onBlur={() => setTyped(null)}
     />
@@ -298,7 +304,13 @@ function Field(props: { name: string; field: LsystemField; context: FieldsContex
   const gt = useGT();
   const { name, field, context } = props;
   const { path } = field;
-  const error = context.error && samePath(path, context.error.path) ? context.error : null;
+  // A colour's or a range's parts share its row: an error at one of them shows there too.
+  const grouped =
+    field.kind === "object" && (keysAre(field, ["x", "y", "z", "w"]) || keysAre(field, ["x", "y"]));
+  const error =
+    context.error && (grouped ? within(path, context.error.path) : samePath(path, context.error.path))
+      ? context.error
+      : null;
   const here = error ? <FieldError message={error.message} /> : null;
   const row = (control: React.ReactNode) => (
     <>

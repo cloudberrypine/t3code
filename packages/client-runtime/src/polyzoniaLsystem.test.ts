@@ -391,3 +391,36 @@ describe.skipIf(lsystemFiles.length === 0)("the rewrite's L-systems", () => {
     },
   );
 });
+
+describe("an inline mesh's save", () => {
+  it("gives the file's own token back for a value moved and moved back after a save", () => {
+    const text = [
+      "{",
+      '    "ruleContexts": [{ "rule": "A = F" }],',
+      '    "branchTypes": [{ "name": "Stem", "meshes": [{ "mesh": {',
+      '        "vertices": [{ "x": 1.00, "y": 0.50 }, { "x": 3.0, "y": 0 }]',
+      "    } }] }]",
+      "}",
+    ].join("\n");
+    const base = parsePolyzoniaLsystem("data/lsystems/Fern.json", text)!;
+    const path = ["branchTypes", 0, "meshes", 0, "mesh"] as const;
+    const mesh = lsystemMeshText(base, [...path])!;
+    // The mesh editor saved the vertex moved, then wrote it back in its own form.
+    const moved = withLsystemMeshText(base, base, [...path], mesh.replace("1.00", "2"))!;
+    expect(moved.text).toContain('"x": 2,');
+    const back = withLsystemMeshText(base, moved, [...path], mesh.replace("1.00", "1.0"))!;
+    expect(back).toBe(base);
+    // A value the file never had stays as the mesh editor wrote it.
+    const other = withLsystemMeshText(base, moved, [...path], mesh.replace("0.50", "0.75"))!;
+    expect(other.text).toBe(text.replace("0.50", "0.75"));
+    // A number no file can hold is no edit.
+    expect(
+      withLsystemValue(
+        base,
+        base,
+        ["branchTypes", 0, "meshes", 0, "mesh", "vertices", 1, "x"],
+        Infinity,
+      ),
+    ).toBe(base);
+  });
+});

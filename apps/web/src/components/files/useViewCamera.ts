@@ -8,6 +8,7 @@ import { useEffect, useRef, useState } from "react";
 
 import {
   cameraMoving,
+  dragCancel,
   dragEnd,
   dragStart,
   dragTo,
@@ -15,6 +16,7 @@ import {
   pinchTo,
   stepCamera,
   STILL,
+  stopCamera,
   wheelFactor,
   zoomAbout,
   zoomTowards,
@@ -38,6 +40,8 @@ function fromMiddle(element: Element, clientX: number, clientY: number): Point {
 export function useViewCamera(element: HTMLElement | null, limits: CameraLimits, wheel = true) {
   const [camera, setCamera] = useState<Camera>(STILL);
   const [inputs, setInputs] = useState(0);
+  // While the view edits something under a pointer, its wheel zooms nothing.
+  const [held, setHeld] = useState(false);
   const moving = cameraMoving(camera);
   // What the DOM's handlers and the frames read, as of the last render.
   const latest = useRef({ camera, limits });
@@ -60,6 +64,12 @@ export function useViewCamera(element: HTMLElement | null, limits: CameraLimits,
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the panel's wheel is the DOM's; a listener follows it while the panel is shown.
   useEffect(() => {
     if (!element || !wheel) return;
+    // Something in the view held: its grab and its moves see one transform.
+    if (held) {
+      const still = (event: WheelEvent) => event.preventDefault();
+      element.addEventListener("wheel", still, { passive: false });
+      return () => element.removeEventListener("wheel", still);
+    }
     // Not passive: a wheel over the panel zooms it and scrolls nothing else.
     const zoomed = (event: WheelEvent) => {
       event.preventDefault();
@@ -72,7 +82,7 @@ export function useViewCamera(element: HTMLElement | null, limits: CameraLimits,
     };
     element.addEventListener("wheel", zoomed, { passive: false });
     return () => element.removeEventListener("wheel", zoomed);
-  }, [element, wheel, latest]);
+  }, [element, wheel, held, latest]);
 
   // The camera's pointers, client pixels: one drags, two pinch.
   const pointers = useRef(new Map<number, Point>());
@@ -108,14 +118,11 @@ export function useViewCamera(element: HTMLElement | null, limits: CameraLimits,
         return true;
       }
       if (!element) return true;
-      // Two fingers: the pinch's spread zooms about their middle, and the middle's move pans.
+      // Two fingers: the pinch's spread zooms about their middle as it was, and the middle's
+      // move pans, so the point that was between them stays between them.
       const before = Math.hypot(was.x - other.x, was.y - other.y);
       const after = Math.hypot(event.clientX - other.x, event.clientY - other.y);
-      const middle = fromMiddle(
-        element,
-        (event.clientX + other.x) / 2,
-        (event.clientY + other.y) / 2,
-      );
+      const middle = fromMiddle(element, (was.x + other.x) / 2, (was.y + other.y) / 2);
       const now = latest.current.limits;
       const dx = (event.clientX - was.x) / 2;
       const dy = (event.clientY - was.y) / 2;
@@ -128,18 +135,34 @@ export function useViewCamera(element: HTMLElement | null, limits: CameraLimits,
       return true;
     },
     /**
-     * A release of a pointer the camera holds, false for any other. `still`: a click, let go
-     * where the camera last took it, so it moves nothing.
+     * A release of a pointer the camera holds, false for any other. A `still` one is a click,
+     * let go where the camera last took it, so it moves nothing. A `cancel` one glides nowhere.
      */
-    release(event: PointerAt, still = false) {
+    release(event: PointerAt, how: "move" | "still" | "cancel" = "move") {
       const was = pointers.current.get(event.pointerId);
       if (!was || !pointers.current.delete(event.pointerId)) return false;
       const left = [...pointers.current.values()][0];
-      const at = still ? was : { x: event.clientX, y: event.clientY };
+      const at = how === "still" ? was : { x: event.clientX, y: event.clientY };
       const now = latest.current.limits;
       // The last pointer let go glides on. One left of a pinch drags from where it is.
-      input((then) => (left ? dragStart(then, left) : dragEnd(dragTo(then, at), now)));
+      input((then) =>
+        left
+          ? dragStart(then, left)
+          : how === "cancel"
+            ? dragCancel(then)
+            : dragEnd(dragTo(then, at), now),
+      );
       return true;
+    },
+    /**
+     * Holds the view still, its zoom and glide stopped where they are shown, while something in
+     * it is dragged. `hold(false)` lets the wheel zoom again.
+     */
+    hold(still = true) {
+      setHeld(still);
+      if (!still) return;
+      pointers.current.clear();
+      setCamera(stopCamera);
     },
     /** The zoom's target times `factor` about the panel's middle, eased, as a button asks. */
     zoomBy(factor: number) {

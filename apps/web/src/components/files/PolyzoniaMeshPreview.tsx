@@ -198,6 +198,9 @@ type Drag = {
   | { readonly kind: "pick"; readonly triangle: number | null; readonly toggle: boolean }
 );
 
+/** A drag the camera takes: on empty space, or a triangle's click that may become a pan. */
+const cameraDrag = (drag: Drag) => drag.kind === "pan" || drag.kind === "pick";
+
 /** Key names stay English (the i18n guide), so they are variables in the sentences. */
 const modifier = () =>
   typeof navigator !== "undefined" && isMacPlatform(navigator.platform)
@@ -497,10 +500,7 @@ function MeshPreviewSurface({
   const pointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
     if (event.button !== 0) return;
     // A second finger while the camera drags pinches, and the press is no click.
-    if (
-      camera.held() > 0 &&
-      (!drag.current || drag.current.kind === "pan" || drag.current.kind === "pick")
-    ) {
+    if (camera.held() > 0 && (!drag.current || cameraDrag(drag.current))) {
       if (drag.current) drag.current.moved = true;
       event.currentTarget.setPointerCapture(event.pointerId);
       camera.press(event);
@@ -586,9 +586,11 @@ function MeshPreviewSurface({
     }
     drag.current = next;
     event.currentTarget.setPointerCapture(event.pointerId);
-    // Empty space and a triangle's click are the camera's to drag: a drag there pans.
+    // Empty space and a triangle's click are the camera's to drag: a drag there pans. Anything
+    // else grabbed stops the camera, so the grab and its moves see one transform.
     pressedCamera.current = next.kind === "pan" || (next.kind === "pick" && next.triangle === null);
-    if (next.kind === "pan" || next.kind === "pick") camera.press(event);
+    if (cameraDrag(next)) camera.press(event);
+    else camera.hold();
   };
 
   const pointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
@@ -641,9 +643,17 @@ function MeshPreviewSurface({
   const pointerEnd = (event: React.PointerEvent<HTMLCanvasElement>, cancelled: boolean) => {
     const current = drag.current;
     // The camera's pointers: the last let go glides on, and a click moves nothing.
-    camera.release(event, current?.pointerId === event.pointerId && !current.moved);
+    camera.release(
+      event,
+      cancelled
+        ? "cancel"
+        : current?.pointerId === event.pointerId && !current.moved
+          ? "still"
+          : "move",
+    );
     if (!current || current.pointerId !== event.pointerId) return;
     drag.current = null;
+    if (!cameraDrag(current)) camera.hold(false);
     if (current.kind === "vertex" || current.kind === "joint") {
       const before = current.before;
       edit?.update((state) => (cancelled ? showEdit(state, before) : commitEdit(state, before)));

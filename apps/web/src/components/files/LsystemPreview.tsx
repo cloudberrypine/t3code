@@ -430,6 +430,8 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
     readonly key: string;
     readonly size: number;
     readonly behind: boolean;
+    /** A zoomed window drawn sharp, not a generation whole. */
+    readonly view: boolean;
     readonly stop: AbortController;
   } | null>(null);
   const nextJob =
@@ -439,26 +441,37 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
         ? viewJob
         : behind.find(missing);
   const nextBehind = nextJob !== shownJob && nextJob !== viewJob;
+  // The window still wanted: a window running that is no longer stops for the next.
+  const viewWanted = viewJob?.key ?? null;
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a growth is a server call; its picture arrives after this render.
   useEffect(() => {
     const now = running.current;
     if (!nextJob) return;
     if (now) {
       if (now.key === nextJob.key && now.size >= nextJob.size) return;
-      if (!now.behind || nextBehind) return;
+      // A generation shown finishes (a slider dragged asks only where it stops), a window only
+      // while it is still the one zoomed on. One behind finishes for another behind, and stops
+      // for one in front.
+      if (now.behind ? nextBehind : !now.view || now.key === viewWanted) return;
       now.stop.abort();
       running.current = null;
     }
     const stop = new AbortController();
     const job = nextJob;
-    running.current = { key: job.key, size: job.size, behind: nextBehind, stop };
+    running.current = {
+      key: job.key,
+      size: job.size,
+      behind: nextBehind,
+      view: job.request.view !== undefined,
+      stop,
+    };
     void timed(() => grow(job.request, stop.signal)).then(([result, ms]) => {
       if (stop.signal.aborted) return;
       running.current = null;
       setKept((then) => keep(then, job, result, ms));
     });
     // Each render looks again, and asks only when the next wish is not running already.
-  }, [nextJob, nextBehind, grow, running]);
+  }, [nextJob, nextBehind, viewWanted, grow, running]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the growth running is a server call; a closed view stops it, on the server too.
   useEffect(() => {
     const growing = running;
@@ -579,7 +592,7 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
               : gt("It holds a key twice.");
 
   const save = async () => {
-    if (saving || state.conflict !== null || !editor.canSave) return;
+    if (saving || state.conflict !== null || !editor.canSave || rawText !== null) return;
     const text = textToSave(state);
     const snapshot = state.current;
     if (text === null) return;
@@ -616,7 +629,8 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
     }
   };
 
-  const canSave = editor.canSave && state.conflict === null && dirty && !saving;
+  // The JSON tab's text that is no L-system yet holds the save: the draft is not what it shows.
+  const canSave = editor.canSave && state.conflict === null && dirty && !saving && rawText === null;
   const growthNote =
     info === null
       ? gt("Finding the plants that grow this L-system…")
@@ -730,7 +744,7 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
         onPointerDown={pointerDown}
         onPointerMove={(event) => view.move(event)}
         onPointerUp={(event) => view.release(event)}
-        onPointerCancel={(event) => view.release(event)}
+        onPointerCancel={(event) => view.release(event, "cancel")}
         onDoubleClick={whole}
       >
         {picture && placed ? (
@@ -989,7 +1003,10 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
                 aria-invalid={rawError !== null}
                 value={rawText ?? state.current.text}
                 onChange={(event) => {
-                  const text = event.target.value;
+                  // A textarea gives its text with LF alone: the file's own line ends are kept.
+                  const text = state.current.text.includes("\r\n")
+                    ? event.target.value.replace(/\r?\n/g, "\r\n")
+                    : event.target.value;
                   const read = withLsystemText(state.base, state.current, text);
                   if (isLsystemTextProblem(read)) {
                     setRawText(text);

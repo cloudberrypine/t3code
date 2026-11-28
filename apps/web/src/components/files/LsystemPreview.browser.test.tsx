@@ -678,6 +678,14 @@ it("shows every field of the file in tabs, and each change writes its value in p
   expect(field("generationDuration").getAttribute("aria-invalid")).toBe("true");
   await settle();
   expect(textsAsked(editor).at(-1)).toBe(text);
+  // Nor one the file's ten decimals cannot hold, or one too large to write: refused as typed.
+  for (const typed of ["1e-11", "1e309"]) {
+    await ui.set(field("generationDuration"), typed);
+    expect(field("generationDuration").getAttribute("aria-invalid")).toBe("true");
+    await settle();
+    expect(textsAsked(editor).at(-1)).toBe(text);
+  }
+  await ui.set(field("generationDuration"), "2.25");
   // A branch type's card: a flag, a color, a dragged number, a mesh file's path.
   await tab("Branch types");
   const card = screen.container.querySelector("details")!;
@@ -767,6 +775,8 @@ it("edits the same draft in the JSON tab, and says why a text that is no L-syste
   expect(screen.container.querySelector('[role="alert"]')!.textContent).toMatch(
     /^Not grown, it is no L-system yet: /,
   );
+  // Nor saved: the draft is not the text it shows.
+  expect(ui.button("Save").disabled).toBe(true);
   expect(area.value).toBe(added.slice(0, 40));
   await settle();
   expect(textsAsked(editor).at(-1)).toBe(added);
@@ -991,4 +1001,92 @@ it("draws a branch type's meshes in its card, edits one in the mesh editor into 
   );
   await act(() => tableau[0]!.click());
   expect(vi.mocked(editor.save).mock.calls[0]).toEqual([draft, meshFern()]);
+});
+
+it("keeps a file's CRLF line ends through the JSON tab", async () => {
+  selects.clear();
+  resetEditSessionsForTest();
+  const crlf = fullFern().replace(/\n/g, "\r\n");
+  const { editor, element } = editorFor({ contents: crlf });
+  await using screen = await render(element(), { router: false });
+  await opened(editor.grow);
+  const ui = controls(screen);
+  const button = [...screen.container.querySelectorAll('[role="tab"]')].find(
+    (node) => node.textContent === "JSON",
+  ) as HTMLButtonElement;
+  await act(() => button.click());
+  const area = screen.container.querySelector<HTMLTextAreaElement>(
+    'textarea[aria-label="The L-system\'s JSON"]',
+  )!;
+  // A textarea gives its text back with LF alone.
+  await ui.set(area, fullFern().replace('"maxGeneration": 0', '"maxGeneration": 4'));
+  await settle();
+  await ui.click("Save");
+  expect(vi.mocked(editor.save).mock.calls[0]![0]).toBe(
+    crlf.replace('"maxGeneration": 0', '"maxGeneration": 4'),
+  );
+});
+
+it("shows a refused part of a direction at its row", async () => {
+  selects.clear();
+  resetEditSessionsForTest();
+  const line =
+    fullFern()
+      .split("\n")
+      .findIndex((text) => text.includes('"y": -1')) + 1;
+  const grow = vi.fn(async (request: PlantGrowthRequest): Promise<PlantGrowth> =>
+    request.draft.includes('"y": -2')
+      ? {
+          status: "failed",
+          command: "python3 tools/gen_lsystems.py --one Fern.json",
+          reason: `Fern.json (as edited):${line}: error: the direction is no unit vector`,
+        }
+      : grown(request),
+  );
+  const { element } = editorFor({ contents: fullFern(), grow });
+  await using screen = await render(element(), { router: false });
+  await opened(grow);
+  const ui = controls(screen);
+  const growth = [...screen.container.querySelectorAll('[role="tab"]')].find(
+    (node) => node.textContent === "Growth",
+  ) as HTMLButtonElement;
+  await act(() => growth.click());
+  const y = [...screen.container.querySelectorAll<HTMLInputElement>('input[aria-label="y"]')].at(
+    -1,
+  )!;
+  await ui.set(y, "-2");
+  await vi.waitFor(() => expect(ui.text()).toContain("the direction is no unit vector"));
+});
+
+it("stops a sharp window no longer wanted for the generation the slider shows", async () => {
+  selects.clear();
+  resetEditSessionsForTest();
+  const { grow, calls } = heldGrowth();
+  const { element } = editorFor({ grow });
+  await using screen = await render(element(), { router: false });
+  await opened(grow);
+  const ui = controls(screen);
+  await calls[0]!.answer();
+  const room = panelRoom(screen);
+  const box = room.panel.getBoundingClientRect();
+  await act(() => {
+    room.panel.dispatchEvent(
+      new WheelEvent("wheel", {
+        deltaY: -500,
+        bubbles: true,
+        cancelable: true,
+        clientX: box.left + box.width / 2,
+        clientY: box.top + box.height / 2,
+      }),
+    );
+  });
+  // Rested, the window is asked: it holds the engine while it draws.
+  await vi.waitFor(() => expect(calls.some((call) => call.request.view)).toBe(true));
+  const sharp = calls.find((call) => call.request.view)!;
+  expect(sharp.request.generation).toBe(30);
+  // Generation 5 on the slider: the window of 30 is no longer wanted, and stops for it.
+  await ui.set(ui.slider(), "5");
+  expect(sharp.signal.aborted).toBe(true);
+  expect(calls.at(-1)!.request.generation).toBe(5);
+  expect(calls.at(-1)!.request.view).toBeUndefined();
 });

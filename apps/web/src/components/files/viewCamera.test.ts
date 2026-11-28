@@ -3,12 +3,14 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   cameraDestination,
   cameraMoving,
+  dragCancel,
   dragEnd,
   dragStart,
   dragTo,
   sameZoom,
   stepCamera,
   STILL,
+  stopCamera,
   wheelFactor,
   WHOLE,
   zoomAbout,
@@ -19,11 +21,11 @@ import {
 const limits = { half: { width: 400, height: 300 }, minScale: 1, maxScale: 64 };
 const frame = 1 / 60;
 /** Frames until it stops, at most `most`. */
-function run(camera: Camera, dt = frame, most = 600) {
+function run(camera: Camera, dt = frame, most = 600, room = limits) {
   let next = camera;
   let frames = 0;
   while (cameraMoving(next) && frames < most) {
-    next = stepCamera(next, dt, limits);
+    next = stepCamera(next, dt, room);
     frames++;
   }
   return { camera: next, frames };
@@ -122,5 +124,33 @@ describe("the previews' camera", () => {
     camera = run(dragEnd(stepCamera(camera, frame, limits), limits)).camera;
     expect(camera.shown.x).toBe(400 * 2);
     expect(camera.shown.y).toBe(-300 * 2);
+  });
+
+  it("eases to the closest still held when the limits close in, and stops", () => {
+    const easing = stepCamera(zoomTowards(STILL, { x: 0, y: 0 }, 4, limits), frame, limits);
+    expect(easing.target).toBe(4);
+    // A new frame of the plant: now 2 at the closest. The camera stops there, not at 4.
+    const closer = { ...limits, maxScale: 2 };
+    const { camera, frames } = run(easing, frame, 600, closer);
+    expect(frames).toBeLessThan(600);
+    expect(camera.shown.scale).toBe(2);
+    expect(camera.target).toBe(2);
+    expect(cameraDestination(easing, closer).scale).toBe(2);
+  });
+
+  it("lets a cancelled drag go where it is, and holds still for an edit", () => {
+    let camera = stepCamera(
+      dragTo(dragStart(STILL, { x: 0, y: 0 }), { x: 30, y: 0 }),
+      frame,
+      limits,
+    );
+    const moved = camera.shown.x;
+    camera = dragCancel(dragTo(camera, { x: 90, y: 0 }));
+    expect(cameraMoving(camera)).toBe(false);
+    expect(camera.shown.x).toBe(moved);
+    const zooming = zoomTowards(STILL, { x: 10, y: 0 }, 3, limits);
+    const held = stopCamera(stepCamera(zooming, frame, limits));
+    expect(cameraMoving(held)).toBe(false);
+    expect(held.target).toBe(held.shown.scale);
   });
 });
