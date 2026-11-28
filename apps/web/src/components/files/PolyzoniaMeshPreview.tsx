@@ -13,6 +13,7 @@ import {
 } from "@t3tools/client-runtime/polyzonia-mesh";
 import {
   coincidentVertices,
+  decalVertices,
   moveMeshJoint,
   moveMeshVertices,
   recolorMeshTriangles,
@@ -34,10 +35,12 @@ import {
 import {
   applyEdit,
   commitEdit,
+  expectedOnDisk,
   isDirty,
   keepEditing,
   redoEdit,
   reloadFromDisk,
+  saveRefused,
   savedEdit,
   showEdit,
   textToSave,
@@ -45,6 +48,7 @@ import {
   useMeshEditSession,
   type MeshEditState,
 } from "./meshEditSession";
+import type { MeshSaveOutcome } from "./meshFileActions";
 
 /** Polyzonia: what the file preview hands the mesh preview so it can edit and save the file. */
 export interface MeshEditorBinding {
@@ -54,8 +58,8 @@ export interface MeshEditorBinding {
   /** The file's text as the file view last read it. */
   readonly contents: string;
   readonly canSave: boolean;
-  /** Writes the file; resolves to an error message, or null once it is on disk. */
-  readonly save: (contents: string) => Promise<string | null>;
+  /** Writes the file, only while it still holds `expected`. */
+  readonly save: (contents: string, expected: string) => Promise<MeshSaveOutcome>;
   /** Runs the mesh validator on the saved file. */
   readonly validate: () => Promise<MeshValidation>;
   readonly onDirtyChange?: (dirty: boolean) => void;
@@ -104,7 +108,8 @@ function EditableMeshPreview({
   const { state, update } = useMeshEditSession(editor.sessionKey, editor.path, editor.contents);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<MeshEditProps["status"]>(null);
-  const [validation, setValidation] = useState<MeshValidation | null>(null);
+  // The check of one saved text: shown while the edits are based on that text.
+  const [checked, setChecked] = useState<{ text: string; result: MeshValidation } | null>(null);
   const [validating, setValidating] = useState(false);
   const dirty = state !== null && isDirty(state);
   const { onDirtyChange } = editor;
@@ -114,7 +119,8 @@ function EditableMeshPreview({
   }, [dirty, onDirtyChange]);
   if (!state) return <MeshPreviewSurface mesh={mesh} wheelZoom={wheelZoom} />;
   const save = async () => {
-    if (saving) return;
+    // A change on disk waits for the user's choice first: saving now would write over it.
+    if (saving || state.conflict !== null) return;
     const text = textToSave(state);
     const snapshot = state.current;
     if (text === null) {
@@ -123,10 +129,17 @@ function EditableMeshPreview({
     }
     setSaving(true);
     setStatus(null);
-    const error = await editor.save(text).catch((cause: unknown) => String(cause));
+    const outcome = await editor
+      .save(text, expectedOnDisk(state))
+      .catch((cause: unknown): MeshSaveOutcome => ({ status: "error", message: String(cause) }));
     setSaving(false);
-    if (error !== null) {
-      setStatus({ text: gt("Could not save: {error}", { error }), error: true });
+    if (outcome.status === "error") {
+      setStatus({ text: gt("Could not save: {error}", { error: outcome.message }), error: true });
+      return;
+    }
+    if (outcome.status === "changed") {
+      update((latest) => saveRefused(latest, outcome.contents));
+      setStatus({ text: gt("Not saved: the file changed on disk"), error: true });
       return;
     }
     update((latest) => savedEdit(latest, text, snapshot));
@@ -135,7 +148,7 @@ function EditableMeshPreview({
     const result = await editor
       .validate()
       .catch((cause: unknown): MeshValidation => ({ status: "error", reason: String(cause) }));
-    setValidation(result);
+    setChecked({ text, result });
     setValidating(false);
   };
   return (
@@ -148,9 +161,9 @@ function EditableMeshPreview({
         save: () => void save(),
         reload: () => update((latest) => reloadFromDisk(latest, editor.path)),
         saving,
-        canSave: editor.canSave,
+        canSave: editor.canSave && state.conflict === null,
         status,
-        validation,
+        validation: checked?.text === state.source.text ? checked.result : null,
         validating,
       }}
     />
@@ -193,7 +206,7 @@ function editHints(tool: MeshEditTool, gt: ReturnType<typeof useGT>): string[] {
   if (tool === "vertex")
     return [
       gt("Drag a vertex to move it with the vertices on the same spot"),
-      gt("{alt}-drag moves it alone", { alt }),
+      gt("Grey vertices are decals and follow their triangle"),
     ];
   if (tool === "triangle")
     return [
@@ -239,6 +252,11 @@ function MeshPreviewSurface({
   const [editing, setEditing] = useState(false);
   const [tool, setTool] = useState<MeshEditTool>("vertex");
   const [color, setColor] = useState("#808080");
+  // The colour the eyedropper took, exactly: applied while the picker still shows it.
+  const [picked, setPicked] = useState<{
+    hex: string;
+    value: { x: number; y: number; z: number };
+  } | null>(null);
   const [selection, setSelection] = useState<ReadonlySet<number>>(new Set());
   const [box, setBox] = useState<{ a: MeshPoint; b: MeshPoint } | null>(null);
   const editMode = editing && edit !== undefined;
@@ -258,6 +276,7 @@ function MeshPreviewSurface({
   const drag = useRef<Drag | null>(null);
   // The view keeps its framing while the mesh is edited or reloaded; Fit frames it again.
   const [bounds, setBounds] = useState(() => meshBounds(mesh));
+  const decals = decalVertices(mesh);
   const vertices = editMode ? mesh.vertices : (animation.sample?.vertices ?? skinMesh(mesh, pose));
   const fit = meshViewport(bounds, size.width, size.height, zoom);
   const view = { ...fit, x: fit.x + pan.x, y: fit.y + pan.y };
@@ -330,7 +349,7 @@ function MeshPreviewSurface({
     if ((editMode && tool === "vertex") || (!editMode && showVertices))
       vertices.forEach((vertex, i) => {
         if (moving?.has(i)) circle(vertex, 4, "#ffffff");
-        else circle(vertex, 2.5, "#f87171");
+        else circle(vertex, 2.5, editMode && decals.has(i) ? "#a1a1aa" : "#f87171");
       });
     if ((editMode && tool === "joint") || (!editMode && showJoints)) {
       for (const joint of pose) {
@@ -380,6 +399,7 @@ function MeshPreviewSurface({
     showVertices,
     editMode,
     tool,
+    decals,
     liveSelection,
     box,
     size,
@@ -396,10 +416,11 @@ function MeshPreviewSurface({
     x: (p.x - view.x) / view.scale,
     y: (p.y - view.y) / view.scale,
   });
-  const nearest = (points: readonly MeshPoint[], point: MeshPoint, radius: number) => {
+  const nearest = (points: readonly (MeshPoint | null)[], point: MeshPoint, radius: number) => {
     let index: number | null = null,
       distance = radius;
     points.forEach((p, i) => {
+      if (!p) return;
       const d = Math.hypot(
         p.x * view.scale + view.x - point.x,
         p.y * view.scale + view.y - point.y,
@@ -431,16 +452,19 @@ function MeshPreviewSurface({
   };
   const refs = (indices: Iterable<number>): MeshTriangleRef[] =>
     [...indices].flatMap((index) => (triangles[index] ? [triangles[index].ref] : []));
-  const style = edit?.state.source.style ?? "fixed";
+  const format = edit?.state.source ?? "fixed";
   const applyColor = () => {
     if (!edit || !liveSelection.length) return;
-    const rgb = {
-      r: Number.parseInt(color.slice(1, 3), 16),
-      g: Number.parseInt(color.slice(3, 5), 16),
-      b: Number.parseInt(color.slice(5, 7), 16),
-    };
+    const value =
+      picked?.hex === color
+        ? picked.value
+        : {
+            x: Number.parseInt(color.slice(1, 3), 16) / 255,
+            y: Number.parseInt(color.slice(3, 5), 16) / 255,
+            z: Number.parseInt(color.slice(5, 7), 16) / 255,
+          };
     edit.update((state) =>
-      applyEdit(state, recolorMeshTriangles(state.current, refs(liveSelection), rgb, style)),
+      applyEdit(state, recolorMeshTriangles(state.current, refs(liveSelection), value, format)),
     );
   };
   const dirty = edit ? isDirty(edit.state) : false;
@@ -479,12 +503,17 @@ function MeshPreviewSurface({
     if (editMode) {
       const current = edit.state.current;
       if (tool === "vertex") {
-        const index = nearest(current.vertices, point, radius);
+        // Decal vertices are placed from their triangle, so they are not picked up.
+        const index = nearest(
+          current.vertices.map((vertex, i) => (decals.has(i) ? null : vertex)),
+          point,
+          radius,
+        );
         if (index !== null)
           next = {
             ...base,
             kind: "vertex",
-            indices: event.altKey ? [index] : coincidentVertices(current, index),
+            indices: coincidentVertices(current, index).filter((i) => !decals.has(i)),
             before: current,
             offset: offsetTo(current.vertices[index]!),
           };
@@ -506,10 +535,12 @@ function MeshPreviewSurface({
           };
       } else {
         const triangle = triangleAt(point);
-        if (event.altKey && triangle !== null)
+        if (event.altKey && triangle !== null) {
           // Takes the colour and leaves the selection; a drag from here pans.
-          setColor(hexColor(triangles[triangle]!.triangle.color));
-        else if (triangle === null && event.shiftKey)
+          const { x, y, z } = triangles[triangle]!.triangle.color;
+          setColor(hexColor({ x, y, z }));
+          setPicked({ hex: hexColor({ x, y, z }), value: { x, y, z } });
+        } else if (triangle === null && event.shiftKey)
           next = { ...base, kind: "box", additive: true, end: null };
         else next = { ...base, kind: "pick", triangle, toggle: event.shiftKey };
       }
@@ -570,14 +601,14 @@ function MeshPreviewSurface({
         return;
       case "vertex":
         edit?.update((state) =>
-          showEdit(state, moveMeshVertices(current.before, current.indices, target, style)),
+          showEdit(state, moveMeshVertices(current.before, current.indices, target, format)),
         );
         return;
       case "joint":
         edit?.update((state) =>
           showEdit(
             state,
-            moveMeshJoint(current.before, current.index, target, style, current.withDescendants),
+            moveMeshJoint(current.before, current.index, target, format, current.withDescendants),
           ),
         );
     }
@@ -619,12 +650,18 @@ function MeshPreviewSurface({
     setBox(null);
   };
 
-  const keyDown = (event: React.KeyboardEvent<HTMLCanvasElement>) => {
+  // On the whole preview, so the shortcuts work after a click on its buttons too; text fields
+  // and the colour picker keep their keys, and only the canvas takes arrows and Escape.
+  const keyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    const target = event.target as HTMLElement;
+    if (target.closest("input, textarea, select, [contenteditable]")) return;
+    const onCanvas = target === canvas.current;
     const command = event.metaKey || event.ctrlKey;
     if (edit && command && event.key.toLowerCase() === "s") {
       event.preventDefault();
       event.stopPropagation();
-      if (dirty && edit.canSave) edit.save();
+      // Mid-drag the mesh is not an edit yet: saving it could keep a move the drag then drops.
+      if (dirty && edit.canSave && !drag.current) edit.save();
       return;
     }
     if (editMode) {
@@ -643,13 +680,14 @@ function MeshPreviewSurface({
         setSelection(new Set(triangles.map((_, i) => i)));
         return;
       }
-      if (event.key === "Escape") {
+      if (event.key === "Escape" && onCanvas) {
         event.preventDefault();
         setSelection(new Set());
         setSelected(null);
       }
       return;
     }
+    if (!onCanvas) return;
     if (event.key === "Escape") {
       event.preventDefault();
       reset();
@@ -678,7 +716,7 @@ function MeshPreviewSurface({
   };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex min-h-0 flex-1 flex-col" onKeyDown={keyDown}>
       {!editMode && <MeshAnimationControls animation={animation} />}
       <div className="flex flex-wrap items-center gap-1 border-b border-border/60 px-3 py-1.5">
         {edit && (
@@ -784,13 +822,7 @@ function MeshPreviewSurface({
         />
       )}
       {edit?.state.conflict != null && (
-        <MeshConflictBanner
-          onReload={() => {
-            edit.reload();
-            setPose(null);
-          }}
-          onKeep={() => edit.update(keepEditing)}
-        />
+        <MeshConflictBanner onReload={edit.reload} onKeep={() => edit.update(keepEditing)} />
       )}
       <div ref={surface} className="relative min-h-0 flex-1 overflow-hidden bg-muted/30">
         <canvas
@@ -818,7 +850,6 @@ function MeshPreviewSurface({
                 Math.max(0.1, Math.min(20, value * Math.exp(-event.deltaY * 0.001))),
               );
           }}
-          onKeyDown={keyDown}
         />
       </div>
       {edit && <MeshValidationPanel validation={edit.validation} running={edit.validating} />}

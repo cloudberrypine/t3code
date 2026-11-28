@@ -2,6 +2,7 @@
 import type { EnvironmentId } from "@t3tools/contracts";
 import type { PolyzoniaMesh } from "@t3tools/client-runtime/polyzonia-mesh";
 
+import { meshEditSessionKey } from "./meshEditSession";
 import { saveMeshFile, validateMeshFile } from "./meshFileActions";
 import { PolyzoniaMeshPreview } from "./PolyzoniaMeshPreview";
 
@@ -23,11 +24,11 @@ export function FileMeshPreview(props: {
     <PolyzoniaMeshPreview
       mesh={props.mesh}
       editor={{
-        sessionKey: JSON.stringify([props.environmentId, props.cwd, props.relativePath]),
+        sessionKey: meshEditSessionKey(props.environmentId, props.cwd, props.relativePath),
         path: props.relativePath,
         contents: props.contents,
         canSave: props.canSave,
-        save: (contents) => saveMeshFile(target, contents),
+        save: (contents, expected) => saveMeshFile(target, contents, expected),
         validate: () => validateMeshFile(target),
         onDirtyChange: (dirty) => props.onPendingChange(props.relativePath, dirty),
       }}

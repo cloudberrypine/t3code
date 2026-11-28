@@ -1,7 +1,10 @@
 import {
   GitCommandError,
   OrchestrationDispatchCommandError,
+  PolyzoniaMeshSaveError,
   PolyzoniaMeshValidateError,
+  type PolyzoniaMeshSaveInput,
+  type PolyzoniaMeshSaveResult,
   type PolyzoniaMeshValidateInput,
 } from "@t3tools/contracts";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- A synchronous digest inside the pure provider mapping.
@@ -1599,13 +1602,46 @@ export const layerWsRpc = (
           relativePath: input.relativePath,
         });
         return yield* Effect.tryPromise({
-          try: () => validatePolyzoniaMesh(target.absolutePath),
+          // Interrupting the request (the client went away) stops the validator.
+          try: (signal) =>
+            validatePolyzoniaMesh(target.absolutePath, { workspaceRoot: input.cwd, signal }),
           catch: (cause) =>
             new PolyzoniaMeshValidateError({
               message: cause instanceof Error ? cause.message : String(cause),
               cause,
             }),
         });
+      });
+      // Compares and writes in one request, so a change on disk that the preview has not seen
+      // yet is never overwritten.
+      const savePolyzoniaMeshInWorkspace = Effect.fn("ws.polyzoniaMeshSave")(function* (
+        input: PolyzoniaMeshSaveInput,
+      ) {
+        const { cwd, relativePath } = input;
+        // readFile also reads host paths; the save reads only what it may write.
+        if (Option.isNone(knownWorkspaces))
+          return yield* new PolyzoniaMeshSaveError({ message: "This server cannot save files." });
+        yield* knownWorkspaces.value.assertContains(cwd);
+        yield* workspacePaths.resolveRelativePathWithinRoot({ workspaceRoot: cwd, relativePath });
+        const current = yield* workspaceFileSystem.readFile({
+          cwd,
+          relativePath,
+          allowMissing: true,
+          maxBytes: 4 * 1024 * 1024,
+        });
+        if (current.truncated)
+          return yield* new PolyzoniaMeshSaveError({
+            message: "The file is too large to compare before saving.",
+          });
+        // A deleted file counts as empty, so edits the user kept over its deletion write it again.
+        const gone = current.exists === false;
+        if ((gone ? "" : current.contents) !== input.expected)
+          return {
+            status: "changed",
+            contents: gone ? null : current.contents,
+          } satisfies PolyzoniaMeshSaveResult;
+        yield* workspaceFileSystem.writeFile({ cwd, relativePath, contents: input.contents });
+        return { status: "saved" } satisfies PolyzoniaMeshSaveResult;
       });
       const serverEnvironment = yield* ServerEnvironment.ServerEnvironment;
       const backgroundPolicy = yield* BackgroundPolicy.BackgroundPolicy;
@@ -2436,6 +2472,14 @@ export const layerWsRpc = (
               cause._tag === "PolyzoniaMeshValidateError"
                 ? cause
                 : new PolyzoniaMeshValidateError({ message: cause.message, cause }),
+            ),
+          ),
+        [WS_METHODS.polyzoniaMeshSave]: (input) =>
+          savePolyzoniaMeshInWorkspace(input).pipe(
+            Effect.mapError((cause) =>
+              cause._tag === "PolyzoniaMeshSaveError"
+                ? cause
+                : new PolyzoniaMeshSaveError({ message: cause.message, cause }),
             ),
           ),
         [WS_METHODS.serverProbe]: (_input) => Effect.succeed({}),

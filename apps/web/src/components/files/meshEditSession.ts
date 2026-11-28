@@ -18,7 +18,11 @@ export interface MeshEditState {
   readonly redo: readonly PolyzoniaMesh[];
   /** The contents the file view last reported, so only a new report counts as a change. */
   readonly seen: string;
-  /** Texts this session wrote: their echo from disk is not an outside change. */
+  /**
+   * Texts this session wrote whose echo from disk has not come yet: that echo is no outside
+   * change. Once one comes, it and the older ones are dropped, so the file going back to one
+   * later is.
+   */
   readonly saved: readonly string[];
   /** The file changed on disk over unsaved edits: its new text, until the user decides. */
   readonly conflict: string | null;
@@ -61,15 +65,24 @@ export function receiveContents(
 ): MeshEditState | null {
   if (contents === state.seen) return state;
   const seen = { ...state, seen: contents };
-  // Back to the text the edits are based on (or one this session wrote): no outside change.
-  if (contents === state.source.text || state.saved.includes(contents))
-    return { ...seen, conflict: null };
+  const echo = state.saved.indexOf(contents);
+  if (echo >= 0) return { ...seen, saved: state.saved.slice(echo + 1), conflict: null };
+  // Back to the text the edits are based on: no outside change.
+  if (contents === state.source.text) return { ...seen, conflict: null };
   if (isDirty(state)) {
     if (contents === state.overridden) return seen;
     return { ...seen, conflict: contents };
   }
   const reloaded = createMeshEditState(path, contents);
   return reloaded && { ...reloaded, saved: state.saved };
+}
+
+/** The text on disk a save must find there: the one the edits began on, or the one kept over. */
+export const expectedOnDisk = (state: MeshEditState) => state.overridden ?? state.source.text;
+
+/** A save found `contents` on disk instead (null: the file is gone) and wrote nothing. */
+export function saveRefused(state: MeshEditState, contents: string | null): MeshEditState {
+  return { ...state, conflict: contents ?? "" };
 }
 
 /** The user dropped their edits for the file on disk. */
@@ -150,11 +163,17 @@ function setSession(key: string, state: MeshEditState | null) {
   for (const listener of listeners.get(key) ?? []) listener();
 }
 
+/** Unsaved edits, or a change on disk waiting for the user: the session must outlive the view. */
+const holdsWork = (state: MeshEditState) => isDirty(state) || state.conflict !== null;
+
 /** Drops a session that holds nothing unsaved, so a closed file costs no memory. */
 function releaseMeshEditSession(key: string) {
   const state = sessions.get(key);
-  if (state && !isDirty(state) && state.conflict === null) sessions.delete(key);
+  if (state && !holdsWork(state)) sessions.delete(key);
 }
+
+export const meshEditSessionKey = (environmentId: string, cwd: string, path: string) =>
+  JSON.stringify([environmentId, cwd, path]);
 
 export function resetMeshEditSessionsForTest() {
   sessions.clear();
@@ -165,20 +184,33 @@ export function resetMeshEditSessionsForTest() {
  * The session for `key`, following `contents` (the file view's latest text). `update` runs a
  * transition against the latest state. The state is null when the file is not an editable mesh.
  */
+function subscribeTo(key: string, listener: () => void) {
+  const set = listeners.get(key) ?? new Set();
+  set.add(listener);
+  listeners.set(key, set);
+  return () => {
+    set.delete(listener);
+    if (!set.size) {
+      listeners.delete(key);
+      releaseMeshEditSession(key);
+    }
+  };
+}
+
+/**
+ * The edited mesh of a session that holds work, else null. The file panel keeps the editor open
+ * with it while the file on disk is no mesh (broken JSON, deleted), so the user can still decide.
+ */
+export function useHeldMeshEdit(key: string): PolyzoniaMesh | null {
+  // The React Compiler keeps this function's identity while `key` stays.
+  const subscribe = (listener: () => void) => subscribeTo(key, listener);
+  const state = useSyncExternalStore(subscribe, () => sessions.get(key) ?? null);
+  return state && holdsWork(state) ? state.current : null;
+}
+
 export function useMeshEditSession(key: string, path: string, contents: string) {
   // The React Compiler keeps this function's identity while `key` stays.
-  const subscribe = (listener: () => void) => {
-    const set = listeners.get(key) ?? new Set();
-    set.add(listener);
-    listeners.set(key, set);
-    return () => {
-      set.delete(listener);
-      if (!set.size) {
-        listeners.delete(key);
-        releaseMeshEditSession(key);
-      }
-    };
-  };
+  const subscribe = (listener: () => void) => subscribeTo(key, listener);
   const stored = useSyncExternalStore(subscribe, () => sessions.get(key) ?? null);
   // Follow the file during render, so the first paint after a change already shows it. The
   // transition depends only on the stored state and the contents, so repeating it is harmless.

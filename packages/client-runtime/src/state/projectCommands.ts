@@ -278,6 +278,34 @@ export function createProjectEnvironmentAtoms<R, E>(
             fileMetadata.refreshPath(environmentId, path, registry);
         }),
     }),
+    /** Fork: the mesh preview's save, which leaves a file that changed on disk alone. */
+    savePolyzoniaMesh: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:projects:save-polyzonia-mesh",
+      tag: WS_METHODS.polyzoniaMeshSave,
+      scheduler: fileScheduler,
+      concurrency: {
+        mode: "serial",
+        key: ({ environmentId, input }) =>
+          JSON.stringify([environmentId, input.cwd, input.relativePath]),
+      },
+      execute: (input) =>
+        requestGuarded(WS_METHODS.polyzoniaMeshSave, input).pipe(
+          Effect.tap((result) =>
+            result.status === "saved"
+              ? fileMetadata.invalidate(resolveWorkspaceFilePath(input.relativePath, input.cwd))
+              : Effect.void,
+          ),
+        ),
+      onSuccess: ({ environmentId, input }, registry, result) =>
+        Effect.sync(() => {
+          if (result.status === "saved")
+            fileMetadata.refreshPath(
+              environmentId,
+              resolveWorkspaceFilePath(input.relativePath, input.cwd),
+              registry,
+            );
+        }),
+    }),
     /** Fork: the mesh preview's check after it saves a Polyzonia mesh. */
     validatePolyzoniaMesh: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:projects:validate-polyzonia-mesh",

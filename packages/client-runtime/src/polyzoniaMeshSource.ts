@@ -19,6 +19,8 @@ type SourceNode =
       readonly text: string;
       /** A vertex or bounds `x` or `y`, as compact_mesh_json.py tells them. */
       readonly coordinate: boolean;
+      /** The field the value fills, its path with indices as `*`: `.vertices.*.x`. */
+      readonly field: string;
     };
 
 /**
@@ -32,7 +34,13 @@ export type MeshNumberStyle = "fixed" | "repr" | "compact";
 export interface MeshSource {
   readonly text: string;
   readonly root: SourceNode;
+  /** The file's style, for fields that show none of their own. */
   readonly style: MeshNumberStyle;
+  /**
+   * Fields whose own numbers show a different style. A file a script touched can hold one
+   * field in Python's style among fields the game wrote.
+   */
+  readonly fieldStyles: ReadonlyMap<string, MeshNumberStyle>;
 }
 
 export interface MeshValueEdit {
@@ -48,7 +56,11 @@ class SourceParser {
   index = 0;
   /** Whitespace between tokens rules out the compact layout; a final newline does not. */
   whitespaceBetweenTokens = false;
-  readonly numbers: { readonly text: string; readonly coordinate: boolean }[] = [];
+  readonly numbers: {
+    readonly text: string;
+    readonly coordinate: boolean;
+    readonly field: string;
+  }[] = [];
 
   readonly text: string;
 
@@ -58,7 +70,7 @@ class SourceParser {
 
   parse(): SourceNode {
     this.skipWhitespace(false);
-    const node = this.value(null, false);
+    const node = this.value(null, false, "");
     this.skipWhitespace(false);
     if (this.index !== this.text.length) throw new Error("trailing content");
     return node;
@@ -72,10 +84,10 @@ class SourceParser {
   }
 
   /** `parentKey` is compact_mesh_json.py's: the key a value sits under, passed through lists. */
-  value(parentKey: string | null, coordinate: boolean): SourceNode {
+  value(parentKey: string | null, coordinate: boolean, field: string): SourceNode {
     const char = this.text[this.index];
-    if (char === "{") return this.object(parentKey);
-    if (char === "[") return this.array(parentKey);
+    if (char === "{") return this.object(parentKey, field);
+    if (char === "[") return this.array(parentKey, field);
     const start = this.index;
     if (char === '"') this.string();
     else {
@@ -85,7 +97,7 @@ class SourceParser {
       const token = number ?? literal;
       if (token === undefined) throw new Error(`unexpected token at ${start}`);
       this.index += token.length;
-      if (number !== undefined) this.numbers.push({ text: number, coordinate });
+      if (number !== undefined) this.numbers.push({ text: number, coordinate, field });
     }
     return {
       kind: "value",
@@ -93,6 +105,7 @@ class SourceParser {
       end: this.index,
       text: this.text.slice(start, this.index),
       coordinate,
+      field,
     };
   }
 
@@ -108,9 +121,10 @@ class SourceParser {
     return JSON.parse(this.text.slice(start, this.index)) as string;
   }
 
-  object(parentKey: string | null): SourceNode {
+  object(parentKey: string | null, field: string): SourceNode {
     this.index++;
     const entries: (readonly [string, SourceNode])[] = [];
+    const keys = new Set<string>();
     this.skipWhitespace();
     if (this.text[this.index] === "}") {
       this.index++;
@@ -120,12 +134,15 @@ class SourceParser {
       this.skipWhitespace();
       if (this.text[this.index] !== '"') throw new Error(`expected a key at ${this.index}`);
       const key = this.string();
+      // Readers keep the last of two equal keys and the writer would edit the first.
+      if (keys.has(key)) throw new Error(`duplicate key ${key}`);
+      keys.add(key);
       this.skipWhitespace();
       if (this.text[this.index] !== ":") throw new Error(`expected ':' at ${this.index}`);
       this.index++;
       this.skipWhitespace();
       const coordinate = parentKey !== null && COORDINATE_KEYS.has(parentKey) && isXY(key);
-      entries.push([key, this.value(key, coordinate)]);
+      entries.push([key, this.value(key, coordinate, `${field}.${key}`)]);
       this.skipWhitespace();
       const next = this.text[this.index++];
       if (next === "}") return { kind: "object", entries };
@@ -133,7 +150,7 @@ class SourceParser {
     }
   }
 
-  array(parentKey: string | null): SourceNode {
+  array(parentKey: string | null, field: string): SourceNode {
     this.index++;
     const items: SourceNode[] = [];
     this.skipWhitespace();
@@ -143,7 +160,7 @@ class SourceParser {
     }
     for (;;) {
       this.skipWhitespace();
-      items.push(this.value(parentKey, false));
+      items.push(this.value(parentKey, false, `${field}.*`));
       this.skipWhitespace();
       const next = this.text[this.index++];
       if (next === "]") return { kind: "array", items };
@@ -158,19 +175,43 @@ function isXY(key: string) {
 
 const isFloatToken = (text: string) => /[.eE]/.test(text);
 
-function detectStyle(parser: SourceParser): MeshNumberStyle {
+/** Only Python writes an exponent, a float's `.0`, or more than ten decimals. */
+const showsRepr = (text: string) =>
+  /[eE]/.test(text) || /\.\d*0$/.test(text) || /\.\d{11,}/.test(text);
+/** The game's writer stops at ten decimals. (Ints say nothing: Python keeps ints as ints.) */
+const showsFixed = (text: string) => /\.\d{10}$/.test(text);
+
+function detectStyle(parser: SourceParser): Pick<MeshSource, "style" | "fieldStyles"> {
   const floats = parser.numbers.filter((number) => isFloatToken(number.text));
   if (
     !parser.whitespaceBetweenTokens &&
     parser.numbers.every((number) => !number.coordinate || !isFloatToken(number.text)) &&
     floats.every((number) => !/\.0+(?:$|[eE])/.test(number.text))
   )
-    return "compact";
-  return floats.some(
-    ({ text }) => /[eE]/.test(text) || /\.\d*0$/.test(text) || /\.\d{11,}/.test(text),
-  )
-    ? "repr"
-    : "fixed";
+    return { style: "compact", fieldStyles: new Map() };
+  const style = floats.some(({ text }) => showsRepr(text)) ? "repr" : "fixed";
+  // Per field, the style its own numbers show most; a field that shows neither takes the file's.
+  const votes = new Map<string, { repr: number; fixed: number }>();
+  for (const { text, field } of floats) {
+    const vote = votes.get(field) ?? { repr: 0, fixed: 0 };
+    if (showsRepr(text)) vote.repr++;
+    else if (showsFixed(text)) vote.fixed++;
+    votes.set(field, vote);
+  }
+  const fieldStyles = new Map<string, MeshNumberStyle>();
+  for (const [field, vote] of votes) {
+    const own = vote.repr > vote.fixed ? "repr" : vote.fixed > vote.repr ? "fixed" : style;
+    if (own !== style) fieldStyles.set(field, own);
+  }
+  return { style, fieldStyles };
+}
+
+const fieldOf = (path: MeshSourcePath) =>
+  path.map((step) => `.${typeof step === "number" ? "*" : step}`).join("");
+
+/** The style a value at `path` is written in. */
+export function meshFieldStyle(source: MeshSource, path: MeshSourcePath): MeshNumberStyle {
+  return source.fieldStyles.get(fieldOf(path)) ?? source.style;
 }
 
 /** Null when the text is not JSON this module can keep byte for byte. */
@@ -178,7 +219,7 @@ export function parseMeshSource(text: string): MeshSource | null {
   try {
     const parser = new SourceParser(text);
     const root = parser.parse();
-    return { text, root, style: detectStyle(parser) };
+    return { text, root, ...detectStyle(parser) };
   } catch {
     return null;
   }
@@ -280,7 +321,7 @@ export function writeMeshSource(source: MeshSource, edits: readonly MeshValueEdi
     } else {
       if (!/^-|^\d/.test(node.text)) throw new Error(`${edit.path.join(".")} is not a number`);
       if (Number(node.text) === edit.value) continue;
-      text = formatMeshNumber(edit.value, source.style, {
+      text = formatMeshNumber(edit.value, source.fieldStyles.get(node.field) ?? source.style, {
         previous: node.text,
         coordinate: node.coordinate,
       });

@@ -5,6 +5,7 @@ import { parsePolyzoniaMesh } from "@t3tools/client-runtime/polyzonia-mesh";
 import { act, render, stubGlobal, type Screen } from "../../../test/render";
 import { PolyzoniaMeshPreview, type MeshEditorBinding } from "./PolyzoniaMeshPreview";
 import { resetMeshEditSessionsForTest } from "./meshEditSession";
+import type { MeshSaveOutcome } from "./meshFileActions";
 
 vi.mock("~/components/ui/button", () => ({
   Button: (props: ComponentProps<"button">) => <button type="button" {...props} />,
@@ -374,7 +375,7 @@ function editorFor(contents: string, overrides: Partial<MeshEditorBinding> = {})
     path: "Square.json",
     contents,
     canSave: true,
-    save: vi.fn(async () => null),
+    save: vi.fn(async (): Promise<MeshSaveOutcome> => ({ status: "saved" })),
     validate: vi.fn(async () => ({
       status: "checked" as const,
       command: "./dev mesh check Square.json --format json",
@@ -419,7 +420,8 @@ it("moves a vertex with its twin, undoes and redoes it, saves only that and show
   await ui.click("Redo");
   await ui.click("Save");
   expect(editor.save).toHaveBeenCalledTimes(1);
-  expect(vi.mocked(editor.save).mock.calls[0]![0]).toBe(square({ x: 5, y: 1 }));
+  // Written only while the file still holds the text the edit began on.
+  expect(vi.mocked(editor.save).mock.calls[0]).toEqual([square({ x: 5, y: 1 }), square()]);
   expect(editor.validate).toHaveBeenCalledTimes(1);
   expect(screen.container.textContent).toContain("Mesh check: 0 errors, 1 warning, 0 notes");
   expect(screen.container.textContent).toContain("t-junction");
@@ -517,4 +519,86 @@ it("follows the file on disk, keeping the view, and asks before dropping unsaved
   await ui.click("Reload from disk");
   expect(screen.container.textContent).not.toContain("Unsaved edits");
   expect(vertex0()).toEqual([x + 25, y]);
+});
+
+const saveKey = (screen: Screen) =>
+  act(() => {
+    controls(screen)
+      .canvas()
+      .dispatchEvent(
+        new KeyboardEvent("keydown", { key: "s", metaKey: true, bubbles: true, cancelable: true }),
+      );
+  });
+
+it("saves nothing mid-drag, only the move once it ends", async () => {
+  using _fixture = canvasFixture();
+  resetMeshEditSessionsForTest();
+  const { editor, element } = editorFor(square());
+  await using screen = await render(element(), { router: false });
+  const ui = controls(screen);
+  await ui.click("Edit");
+  await ui.pointer("pointerdown", 32, 32);
+  await ui.pointer("pointermove", 82, 42);
+  await saveKey(screen);
+  expect(editor.save).not.toHaveBeenCalled();
+  await ui.pointer("pointerup", 82, 42);
+  await saveKey(screen);
+  expect(editor.save).toHaveBeenCalledTimes(1);
+});
+
+it("keeps the edits when a save finds the file changed on disk", async () => {
+  using _fixture = canvasFixture();
+  resetMeshEditSessionsForTest();
+  const onDisk = square({ x: 2, y: 0 });
+  const save = vi
+    .fn<MeshEditorBinding["save"]>()
+    .mockResolvedValueOnce({ status: "changed", contents: onDisk })
+    .mockResolvedValue({ status: "saved" });
+  const { editor, element } = editorFor(square(), { save });
+  await using screen = await render(element(), { router: false });
+  const ui = controls(screen);
+  await ui.click("Edit");
+  await ui.pointer("pointerdown", 32, 32);
+  await ui.pointer("pointermove", 82, 42);
+  await ui.pointer("pointerup", 82, 42);
+  await ui.click("Save");
+  expect(screen.container.textContent).toContain("Not saved: the file changed on disk");
+  expect(screen.container.textContent).toContain("The file changed on disk");
+  expect(editor.validate).not.toHaveBeenCalled();
+  // Saving waits for the choice; keeping the edits saves over the text now on disk.
+  expect(ui.button("Save").disabled).toBe(true);
+  await ui.click("Keep my edits");
+  await ui.click("Save");
+  expect(save).toHaveBeenCalledTimes(2);
+  expect(save.mock.calls[1]![1]).toBe(onDisk);
+  expect(screen.container.textContent).toContain("Saved");
+});
+
+it("applies a taken colour exactly, and takes shortcuts after a click on its buttons", async () => {
+  using _fixture = canvasFixture();
+  resetMeshEditSessionsForTest();
+  const { editor, element } = editorFor(square());
+  await using screen = await render(element(), { router: false });
+  const ui = controls(screen);
+  await ui.click("Edit");
+  await ui.click("Colour triangles");
+  // The blue triangle's own colour, applied back to it, is no edit.
+  await ui.pointer("pointerdown", 202, 202, { altKey: true });
+  await ui.pointer("pointerup", 202, 202, { altKey: true });
+  await ui.pointer("pointerdown", 202, 202);
+  await ui.pointer("pointerup", 202, 202);
+  await ui.click("Apply colour");
+  expect(screen.container.textContent).not.toContain("Unsaved edits");
+  // Painted onto the red one, then saved with the keyboard while the button has focus.
+  await ui.pointer("pointerdown", 52, 52);
+  await ui.pointer("pointerup", 52, 52);
+  const apply = ui.button("Apply colour");
+  await ui.click("Apply colour");
+  apply.focus();
+  await act(() => {
+    apply.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "s", metaKey: true, bubbles: true, cancelable: true }),
+    );
+  });
+  expect(editor.save).toHaveBeenCalledTimes(1);
 });

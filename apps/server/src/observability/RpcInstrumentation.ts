@@ -111,6 +111,7 @@ const RPC_AGGREGATES = {
   [WS_METHODS.commandWatchesStop]: "commandWatches",
   // Fork: the mesh preview's validator.
   [WS_METHODS.polyzoniaMeshValidate]: "workspace",
+  [WS_METHODS.polyzoniaMeshSave]: "workspace",
   [WS_METHODS.scheduledTasksUpsert]: "scheduledTasks",
   [WS_METHODS.scheduledTasksSetEnabled]: "scheduledTasks",
   [WS_METHODS.scheduledTasksDelete]: "scheduledTasks",

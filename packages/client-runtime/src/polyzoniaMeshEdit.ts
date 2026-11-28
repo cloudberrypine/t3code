@@ -6,13 +6,24 @@
  */
 import type { MeshJoint, MeshPoint, PolyzoniaMesh } from "./polyzoniaMesh.ts";
 import {
+  meshFieldStyle,
   meshSourceToken,
   storedMeshNumber,
   writeMeshSource,
   type MeshNumberStyle,
   type MeshSource,
+  type MeshSourcePath,
   type MeshValueEdit,
 } from "./polyzoniaMeshSource.ts";
+
+/** The file the edit will be saved to, or a style for a mesh that has none yet. */
+export type MeshNumberFormat = MeshNumberStyle | MeshSource;
+
+const styleAt = (format: MeshNumberFormat, path: MeshSourcePath) =>
+  typeof format === "string" ? format : meshFieldStyle(format, path);
+
+const isCompact = (format: MeshNumberFormat) =>
+  (typeof format === "string" ? format : format.style) === "compact";
 
 export interface MeshTriangleRef {
   readonly layer: number;
@@ -32,50 +43,86 @@ export function coincidentVertices(mesh: PolyzoniaMesh, index: number): number[]
   return found;
 }
 
-/** Positions the editor writes: whole units where the file rounds them, else hundredths. */
-function quantizeMeshPoint(
-  point: MeshPoint,
-  style: MeshNumberStyle,
-  coordinate: boolean,
-): MeshPoint {
-  // `+ 0` turns a negative zero positive, which no writer would print as `-0`.
-  const step = (value: number) =>
-    storedMeshNumber(Math.round(value * 100) / 100, style, coordinate) + 0;
-  return { x: step(point.x), y: step(point.y) };
+/**
+ * A drag moves by whole hundredths (whole units where the file rounds positions), so a value
+ * on an axis the drag did not move keeps every digit it had.
+ */
+function snapOffset(offset: number, format: MeshNumberFormat, coordinate: boolean) {
+  return coordinate && isCompact(format) ? Math.round(offset) : Math.round(offset * 100) / 100;
 }
 
-/** Moves the vertices so the first one lands on `target`, the rest by the same offset. */
+/** `value` moved by `offset`, as the file will hold it. */
+function shifted(
+  value: number,
+  offset: number,
+  format: MeshNumberFormat,
+  path: MeshSourcePath,
+  coordinate: boolean,
+) {
+  // `+ 0` turns a negative zero positive, which no writer would print as `-0`.
+  return offset === 0
+    ? value
+    : storedMeshNumber(value + offset, styleAt(format, path), coordinate) + 0;
+}
+
+/** Decal vertices sit on their triangle (barycentric), so they follow it and are not dragged. */
+export function decalVertices(mesh: PolyzoniaMesh): ReadonlySet<number> {
+  return new Set(mesh.decals.map((decal) => decal.vertexI));
+}
+
+/**
+ * Moves the vertices by the offset that brings the first onto `target`. Decal vertices on a
+ * triangle that moved follow it, as the posed mesh draws them.
+ */
 export function moveMeshVertices(
   mesh: PolyzoniaMesh,
   indices: readonly number[],
   target: MeshPoint,
-  style: MeshNumberStyle,
+  format: MeshNumberFormat,
 ): PolyzoniaMesh {
   const first = mesh.vertices[indices[0]!];
   if (!first) return mesh;
-  const moved = quantizeMeshPoint(target, style, true);
-  if (moved.x === first.x && moved.y === first.y) return mesh;
-  const dx = moved.x - first.x;
-  const dy = moved.y - first.y;
+  const dx = snapOffset(target.x - first.x, format, true);
+  const dy = snapOffset(target.y - first.y, format, true);
+  if (dx === 0 && dy === 0) return mesh;
   const set = new Set(indices);
-  return {
-    ...mesh,
-    vertices: mesh.vertices.map((vertex, i) =>
-      !set.has(i)
-        ? vertex
-        : i === indices[0]
-          ? moved
-          : quantizeMeshPoint({ x: vertex.x + dx, y: vertex.y + dy }, style, true),
-    ),
-  };
+  const vertices = mesh.vertices.map((vertex, i) =>
+    set.has(i)
+      ? {
+          x: shifted(vertex.x, dx, format, ["vertices", i, "x"], true),
+          y: shifted(vertex.y, dy, format, ["vertices", i, "y"], true),
+        }
+      : vertex,
+  );
+  for (const decal of mesh.decals) {
+    const triangle = mesh.layers[decal.layerI]?.triangles[decal.triangleI];
+    if (!triangle || !triangle.indices.some((index) => set.has(index))) continue;
+    const [a, b, c] = triangle.indices.map((index) => vertices[index]!) as [
+      MeshPoint,
+      MeshPoint,
+      MeshPoint,
+    ];
+    const w = decal.barycentric;
+    const i = decal.vertexI;
+    const store = (value: number, axis: "x" | "y") =>
+      storedMeshNumber(value, styleAt(format, ["vertices", i, axis]), true) + 0;
+    vertices[i] = {
+      x: store(a.x * w.x + b.x * w.y + c.x * w.z, "x"),
+      y: store(a.y * w.x + b.y * w.y + c.y * w.z, "y"),
+    };
+  }
+  return { ...mesh, vertices };
 }
 
-/** Sets red, green and blue; each triangle keeps its own alpha. */
+/**
+ * Sets red, green and blue (`x`, `y`, `z`, from 0 to 1, as the file holds them); each triangle
+ * keeps its own alpha. A colour taken from a triangle is passed exactly, so it writes no change.
+ */
 export function recolorMeshTriangles(
   mesh: PolyzoniaMesh,
   refs: readonly MeshTriangleRef[],
-  color: { readonly r: number; readonly g: number; readonly b: number },
-  style: MeshNumberStyle,
+  color: { readonly x: number; readonly y: number; readonly z: number },
+  format: MeshNumberFormat,
 ): PolyzoniaMesh {
   const byLayer = new Map<number, Set<number>>();
   for (const ref of refs) {
@@ -83,8 +130,10 @@ export function recolorMeshTriangles(
     set.add(ref.triangle);
     byLayer.set(ref.layer, set);
   }
-  const channel = (value: number) => storedMeshNumber(value / 255, style);
-  const next = { x: channel(color.r), y: channel(color.g), z: channel(color.b) };
+  // Every triangle's colour is one field, so the first triangle's path names its style.
+  const channel = (key: "x" | "y" | "z") =>
+    storedMeshNumber(color[key], styleAt(format, ["layers", 0, "triangles", 0, "color", key]));
+  const next = { x: channel("x"), y: channel("y"), z: channel("z") };
   let changed = false;
   const layers = mesh.layers.map((layer, l) => {
     const selected = byLayer.get(l);
@@ -127,48 +176,55 @@ export function moveMeshJoint(
   mesh: PolyzoniaMesh,
   index: number,
   target: MeshPoint,
-  style: MeshNumberStyle,
+  format: MeshNumberFormat,
   withDescendants = false,
 ): PolyzoniaMesh {
   const joint = mesh.joints[index];
   if (!joint) return mesh;
-  const moved = quantizeMeshPoint(target, style, false);
-  const dx = moved.x - joint.position.x;
-  const dy = moved.y - joint.position.y;
+  const dx = snapOffset(target.x - joint.position.x, format, false);
+  const dy = snapOffset(target.y - joint.position.y, format, false);
   if (dx === 0 && dy === 0) return mesh;
   const set = withDescendants ? descendantsOf(mesh.joints, index) : new Set([index]);
   const joints = mesh.joints.map((item, i) =>
-    !set.has(i)
-      ? item
-      : {
+    set.has(i)
+      ? {
           ...item,
-          position:
-            i === index
-              ? moved
-              : quantizeMeshPoint(
-                  { x: item.position.x + dx, y: item.position.y + dy },
-                  style,
-                  false,
-                ),
-        },
+          position: {
+            x: shifted(item.position.x, dx, format, ["joints", i, "position", "x"], false),
+            y: shifted(item.position.y, dy, format, ["joints", i, "position", "y"], false),
+          },
+        }
+      : item,
   );
-  const ikHandles = mesh.ikHandles.map((handle) => {
-    if (![handle.startJointI, handle.midJointI, handle.endJointI].some((i) => set.has(i)))
-      return handle;
+  const ikHandles = [];
+  for (const [h, handle] of mesh.ikHandles.entries()) {
+    if (![handle.startJointI, handle.midJointI, handle.endJointI].some((i) => set.has(i))) {
+      ikHandles.push(handle);
+      continue;
+    }
     const s = joints[handle.startJointI]!.position;
     const m = joints[handle.midJointI]!.position;
     const e = joints[handle.endJointI]!.position;
+    const length = (key: "rootToMidLength" | "midToTipLength", from: MeshPoint, to: MeshPoint) =>
+      storedMeshNumber(
+        Math.hypot(to.x - from.x, to.y - from.y),
+        styleAt(format, ["ikHandles", h, key]),
+      );
+    const rootToMidLength = length("rootToMidLength", s, m);
+    const midToTipLength = length("midToTipLength", m, e);
+    // A limb segment of no length is no IK chain: the move stops short of it.
+    if (rootToMidLength <= 0 || midToTipLength <= 0) return mesh;
     const reach = Math.hypot(e.x - s.x, e.y - s.y);
     const cross = (e.x - s.x) * (m.y - s.y) - (e.y - s.y) * (m.x - s.x);
-    return {
+    ikHandles.push({
       ...handle,
-      rootToMidLength: storedMeshNumber(Math.hypot(m.x - s.x, m.y - s.y), style),
-      midToTipLength: storedMeshNumber(Math.hypot(e.x - m.x, e.y - m.y), style),
+      rootToMidLength,
+      midToTipLength,
       // A straight leg keeps its side: the validator only judges a visible bend.
       midJointIsLeftOfLine:
         reach > 1e-6 && Math.abs(cross) / reach > 0.5 ? cross > 0 : handle.midJointIsLeftOfLine,
-    };
-  });
+    });
+  }
   return { ...mesh, joints, ikHandles };
 }
 
@@ -240,7 +296,7 @@ function meshValueEdits(
     if (token === null || before === after) return;
     if (
       Math.abs(Number(token) - before) <= 0.001 ||
-      Number(token) === storedMeshNumber(before, source.style, true)
+      Number(token) === storedMeshNumber(before, meshFieldStyle(source, [key, axis]), true)
     )
       edits.push({ path: [key, axis], value: after });
   };

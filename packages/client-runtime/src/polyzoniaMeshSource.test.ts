@@ -14,6 +14,7 @@ import {
 } from "./polyzoniaMeshEdit.ts";
 import {
   formatMeshNumber,
+  meshFieldStyle,
   parseMeshSource,
   pythonFloatRepr,
   roundHalfEven,
@@ -182,7 +183,7 @@ describe("saving a sample in each layout", () => {
       // Vertex 0 and its twin, vertex 3, move together; the bounds follow.
       const twins = coincidentVertices(mesh, 0);
       expect(twins).toEqual([0, 3]);
-      const moved = moveMeshVertices(mesh, twins, { x: 5.257, y: 21.5 }, style);
+      const moved = moveMeshVertices(mesh, twins, { x: 5.257, y: 21.5 }, source);
       const saved = saveMeshEdits(source, mesh, moved);
       expect(layout(saved)).toBe(layout(text));
       expect(changedPaths(text, saved)).toEqual([
@@ -204,27 +205,61 @@ describe("saving a sample in each layout", () => {
     const red = recolorMeshTriangles(
       mesh,
       [{ layer: 0, triangle: 1 }],
-      { r: 128, g: 0, b: 255 },
-      "fixed",
+      { x: 128 / 255, y: 0, z: 1 },
+      source,
     );
     expect(saveMeshEdits(source, mesh, red)).toContain(
       '"w": 1,\n                        "x": 0.5019607843,\n                        "y": 0,\n                        "z": 1\n',
     );
     const repr = load(layouts.repr);
-    const reprRed = recolorMeshTriangles(
+    const reprGreen = recolorMeshTriangles(
       repr.mesh,
       [{ layer: 0, triangle: 1 }],
-      { r: 128, g: 0, b: 255 },
-      "repr",
+      { x: 0, y: 128 / 255, z: 1 },
+      repr.source,
     );
-    expect(saveMeshEdits(repr.source, repr.mesh, reprRed)).toContain(
-      '"w": 1.0,\n            "x": 0.5019607843137255,\n            "y": 0.0,\n            "z": 1.0\n',
+    // `x` is written as the game wrote that field (the next test), `y` and `z` as Python.
+    expect(saveMeshEdits(repr.source, repr.mesh, reprGreen)).toContain(
+      '"w": 1.0,\n            "x": 0,\n            "y": 0.5019607843137255,\n            "z": 1.0\n',
     );
+  });
+
+  it("writes a field in the style its own numbers show, in a file that mixes them", () => {
+    // The Python file's colour `x` holds the game's ten decimals (0.2800000012): a value a script
+    // carried over. New values there keep that style, the rest of the file Python's.
+    const { source, mesh } = load(layouts.repr);
+    expect(source.style).toBe("repr");
+    expect(meshFieldStyle(source, ["layers", 0, "triangles", 1, "color", "x"])).toBe("fixed");
+    const painted = recolorMeshTriangles(
+      mesh,
+      [{ layer: 0, triangle: 1 }],
+      { x: 128 / 255, y: 128 / 255, z: 1 },
+      source,
+    );
+    expect(saveMeshEdits(source, mesh, painted)).toContain(
+      '"x": 0.5019607843,\n            "y": 0.5019607843137255,',
+    );
+    expect(load(saveMeshEdits(source, mesh, painted)).mesh.layers).toEqual(painted.layers);
+  });
+
+  it("refuses a file with a key twice, which readers and the writer would take differently", () => {
+    expect(parseMeshSource('{"vertices": [{"x": 1, "y": 2, "x": 3}]}')).toBeNull();
+  });
+
+  it("moves a vertex by whole hundredths, so an axis it did not move keeps its digits", () => {
+    const point = { x: 1.2345678901, y: 7.1922912598 };
+    const vertices = sample.vertices.map((vertex, i) => (i === 1 ? point : vertex));
+    const text = JSON.stringify({ ...sample, vertices }, null, 4);
+    const { source, mesh } = load(text);
+    // Three units right, and a hair's breadth down that rounds to no move.
+    const moved = moveMeshVertices(mesh, [1], { x: 4.2345678901, y: 7.1942912598 }, source);
+    expect(moved.vertices[1]).toEqual({ x: 4.2345678901, y: 7.1922912598 });
+    expect(changedPaths(text, saveMeshEdits(source, mesh, moved))).toEqual([".vertices.1.x"]);
   });
 
   it("moves a joint and keeps its IK handle true to the new rest pose", () => {
     const { source, mesh } = load(layouts.fixed);
-    const moved = moveMeshJoint(mesh, 1, { x: 20, y: 10 }, "fixed");
+    const moved = moveMeshJoint(mesh, 1, { x: 20, y: 10 }, source);
     const saved = saveMeshEdits(source, mesh, moved);
     expect(changedPaths(layouts.fixed, saved)).toEqual([
       ".joints.1.position.y",
@@ -232,13 +267,16 @@ describe("saving a sample in each layout", () => {
     ]);
     // The knee went to the other side of the hip-foot line; both bones keep their length.
     expect(load(saved).mesh.ikHandles[0]!.midJointIsLeftOfLine).toBe(false);
-    const longer = moveMeshJoint(mesh, 2, { x: 40, y: 20 }, "fixed");
+    const longer = moveMeshJoint(mesh, 2, { x: 40, y: 20 }, source);
     expect(changedPaths(layouts.fixed, saveMeshEdits(source, mesh, longer))).toEqual([
       ".joints.2.position.x",
       ".ikHandles.0.midToTipLength",
     ]);
     expect(longer.ikHandles[0]!.midToTipLength).toBe(22.360679775);
-    const all = moveMeshJoint(mesh, 0, { x: 11, y: 20 }, "fixed", true);
+    // A knee dragged onto the hip would leave a bone of no length: the move stops short of it.
+    const hip = mesh.joints[0]!.position;
+    expect(moveMeshJoint(mesh, 1, hip, source)).toBe(mesh);
+    const all = moveMeshJoint(mesh, 0, { x: 11, y: 20 }, source, true);
     expect(all.joints.map((joint) => joint.position.x)).toEqual([11, 21, 31]);
     expect(all.ikHandles).toEqual(mesh.ikHandles);
   });
@@ -267,7 +305,8 @@ describe.skipIf(meshFiles.length === 0)("Polyzonia's meshes", () => {
         if (node.kind === "object") for (const [, child] of node.entries) visit(child);
         else if (node.kind === "array") for (const child of node.items) visit(child);
         else if (/^-|^\d/.test(node.text)) {
-          const written = formatMeshNumber(Number(node.text), source.style, {
+          const style = source.fieldStyles.get(node.field) ?? source.style;
+          const written = formatMeshNumber(Number(node.text), style, {
             previous: node.text,
             coordinate: node.coordinate,
           });
@@ -292,17 +331,20 @@ describe.skipIf(meshFiles.length === 0)("Polyzonia's meshes", () => {
       const index = Math.floor(mesh.vertices.length / 2);
       const twins = coincidentVertices(mesh, index);
       const start = mesh.vertices[index]!;
-      const moved = moveMeshVertices(
-        mesh,
-        twins,
-        { x: start.x + 3.33, y: start.y - 2.71 },
-        source.style,
-      );
+      const moved = moveMeshVertices(mesh, twins, { x: start.x + 3.33, y: start.y - 2.71 }, source);
       const saved = saveMeshEdits(source, mesh, moved);
       expect(layout(saved), file).toBe(layout(text));
       const changed = changedPaths(text, saved);
+      // Decal vertices on a triangle through a moved vertex follow it.
+      const followers = mesh.decals.flatMap((decal) =>
+        mesh.layers[decal.layerI]!.triangles[decal.triangleI]!.indices.some((i) =>
+          twins.includes(i),
+        )
+          ? [decal.vertexI]
+          : [],
+      );
       const allowed = new Set(
-        twins
+        [...twins, ...followers]
           .flatMap((i) => [`.vertices.${i}.x`, `.vertices.${i}.y`])
           .concat([".boundsMin.x", ".boundsMin.y", ".boundsMax.x", ".boundsMax.y"]),
       );
@@ -310,9 +352,7 @@ describe.skipIf(meshFiles.length === 0)("Polyzonia's meshes", () => {
         changed.filter((path) => !allowed.has(path)),
         file,
       ).toEqual([]);
-      expect(changed.filter((path) => path.startsWith(".vertices")).length, file).toBe(
-        twins.length * 2,
-      );
+      for (const i of twins) expect(changed, file).toContain(`.vertices.${i}.x`);
       expect(parsePolyzoniaMesh(file, saved)!.vertices, file).toEqual(moved.vertices);
     }
   });
@@ -325,7 +365,12 @@ describe.skipIf(meshFiles.length === 0)("Polyzonia's meshes", () => {
         { layer, triangle: 0 },
         { layer, triangle: 1 },
       ];
-      const painted = recolorMeshTriangles(mesh, refs, { r: 201, g: 13, b: 77 }, source.style);
+      const painted = recolorMeshTriangles(
+        mesh,
+        refs,
+        { x: 201 / 255, y: 13 / 255, z: 77 / 255 },
+        source,
+      );
       const saved = saveMeshEdits(source, mesh, painted);
       expect(layout(saved), file).toBe(layout(text));
       const changed = changedPaths(text, saved);
@@ -344,12 +389,7 @@ describe.skipIf(meshFiles.length === 0)("Polyzonia's meshes", () => {
       const handle = mesh.ikHandles[0];
       const index = handle ? handle.midJointI : mesh.joints.length - 1;
       const start = mesh.joints[index]!.position;
-      const moved = moveMeshJoint(
-        mesh,
-        index,
-        { x: start.x + 4.5, y: start.y + 1.25 },
-        source.style,
-      );
+      const moved = moveMeshJoint(mesh, index, { x: start.x + 4.5, y: start.y + 1.25 }, source);
       const saved = saveMeshEdits(source, mesh, moved);
       expect(layout(saved), file).toBe(layout(text));
       const changed = changedPaths(text, saved);

@@ -14,21 +14,30 @@ export interface MeshFileTarget {
   readonly relativePath: string;
 }
 
-/** Null once the file is on disk, else why it is not. */
+/** The save's outcome: written, refused because the file changed on disk, or failed. */
+export type MeshSaveOutcome =
+  | { readonly status: "saved" }
+  | { readonly status: "changed"; readonly contents: string | null }
+  | { readonly status: "error"; readonly message: string };
+
+/** Writes `contents` only while the file on disk still holds `expected`. */
 export async function saveMeshFile(
   target: MeshFileTarget,
   contents: string,
-): Promise<string | null> {
+  expected: string,
+): Promise<MeshSaveOutcome> {
   const result = await runAtomCommand(
     appAtomRegistry,
-    projectEnvironment.writeFile,
+    projectEnvironment.savePolyzoniaMesh,
     {
       environmentId: target.environmentId,
-      input: { cwd: target.cwd, relativePath: target.relativePath, contents },
+      input: { cwd: target.cwd, relativePath: target.relativePath, contents, expected },
     },
     { reportFailure: false },
   );
-  return result._tag === "Success" ? null : formatEnvironmentQueryError(result.cause);
+  return result._tag === "Success"
+    ? result.value
+    : { status: "error", message: formatEnvironmentQueryError(result.cause) };
 }
 
 export async function validateMeshFile(target: MeshFileTarget): Promise<MeshValidation> {

@@ -10,6 +10,7 @@ import { SOURCE_REFERENCE_CSS } from "~/lib/angelScriptReferences";
 import { BEHAVIOUR_CSS } from "~/lib/behaviourRendering";
 import { ANGELSCRIPT_SYNTAX_LANGUAGE } from "~/lib/angelScriptSyntax";
 import { FileMeshPreview } from "./FileMeshPreview";
+import { meshEditSessionKey, useHeldMeshEdit } from "./meshEditSession";
 import { createFileRevealHighlight } from "./fileRevealHighlight";
 import { useFileSourceNavigation } from "./useFileSourceNavigation";
 import {
@@ -1381,11 +1382,13 @@ export default function FilePreviewPanel({
     serverConfig?.shellRevealInFileManager === true;
   // Everything preview-related keys off previewPath; a folder has no preview.
   const previewPath = isFolder ? null : relativePath;
-  // Polyzonia: mesh JSON is recognized by its contents, like the chat embed.
+  // Polyzonia: mesh JSON is recognized by its contents, like the chat embed. Unsaved mesh edits
+  // keep their editor while the file on disk is broken or gone, so the user still decides.
+  const heldMesh = useHeldMeshEdit(meshEditSessionKey(environmentId, cwd, previewPath ?? ""));
   const mesh =
-    file.data && previewPath
+    (file.data && previewPath
       ? parsePolyzoniaMesh(previewPath, file.data.contents, file.data.truncated)
-      : null;
+      : null) ?? heldMesh;
   const [renderMeshPreferred, setRenderMeshPreferred] = useState(true);
   const [explorerOpen, setExplorerOpen] = useState(initialExplorerOpen);
   const showExplorer = shouldShowFileExplorer({
@@ -1880,6 +1883,17 @@ export default function FilePreviewPanel({
               name={relativePath.split(/[\\/]/).at(-1) || relativePath}
               workspaceMutationId={workspaceMutationId}
               refreshRevision={fileRefreshRevision}
+            />
+          ) : relativePath && heldMesh && renderMesh && file.error && file.data === null ? (
+            <FileMeshPreview
+              key={`${environmentId}:${cwd}:${relativePath}`}
+              environmentId={environmentId}
+              cwd={cwd}
+              relativePath={relativePath}
+              contents=""
+              mesh={heldMesh}
+              canSave={canWriteFiles && !isHostFile}
+              onPendingChange={onPendingChange}
             />
           ) : relativePath && file.error && file.data === null ? (
             <div

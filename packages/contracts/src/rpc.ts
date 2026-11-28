@@ -448,6 +448,9 @@ import {
   CommandWatchStopResult,
 } from "./commandWatch.ts";
 import {
+  PolyzoniaMeshSaveError,
+  PolyzoniaMeshSaveInput,
+  PolyzoniaMeshSaveResult,
   PolyzoniaMeshValidateError,
   PolyzoniaMeshValidateInput,
   PolyzoniaMeshValidateResult,
@@ -647,6 +650,8 @@ export const WS_METHODS = {
   commandWatchesStop: "commandWatches.stop",
   /** Fork: runs the Polyzonia mesh validator on a saved mesh. */
   polyzoniaMeshValidate: "polyzonia.meshValidate",
+  /** Fork: saves a mesh only while the file still holds the text its edits began from. */
+  polyzoniaMeshSave: "polyzonia.meshSave",
 
   cloudGetRelayClientStatus: "cloud.getRelayClientStatus",
   cloudInstallRelayClient: "cloud.installRelayClient",
@@ -2400,6 +2405,13 @@ const WsPolyzoniaMeshValidateRpc = Rpc.make(WS_METHODS.polyzoniaMeshValidate, {
   error: Schema.Union([PolyzoniaMeshValidateError, EnvironmentAuthorizationError]),
 });
 
+/** Fork: the mesh preview's save, refused when the file changed on disk. */
+const WsPolyzoniaMeshSaveRpc = Rpc.make(WS_METHODS.polyzoniaMeshSave, {
+  payload: PolyzoniaMeshSaveInput,
+  success: PolyzoniaMeshSaveResult,
+  error: Schema.Union([PolyzoniaMeshSaveError, EnvironmentAuthorizationError]),
+});
+
 const WsSubscribeAuthAccessRpc = Rpc.make(WS_METHODS.subscribeAuthAccess, {
   payload: Schema.Struct({}),
   success: AuthAccessStreamEvent,
@@ -2513,6 +2525,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsCommandWatchesSubscribeRpc,
   WsCommandWatchesStopRpc,
   WsPolyzoniaMeshValidateRpc,
+  WsPolyzoniaMeshSaveRpc,
   WsServerReportClientActivityRpc,
   WsCloudGetRelayClientStatusRpc,
   WsCloudInstallRelayClientRpc,

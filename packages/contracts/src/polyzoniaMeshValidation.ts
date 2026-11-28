@@ -49,3 +49,28 @@ export class PolyzoniaMeshValidateError extends Schema.TaggedError<PolyzoniaMesh
     cause: Schema.optional(Schema.Defect()),
   },
 ) {}
+
+/** The mesh preview's save: written only while the file still holds `expected`. */
+export const PolyzoniaMeshSaveInput = Schema.Struct({
+  cwd: TrimmedNonEmptyString,
+  relativePath: Schema.NonEmptyString.check(Schema.isMaxLength(MESH_PATH_MAX_LENGTH)),
+  contents: Schema.String,
+  /** The text the edits were made on. A file that holds anything else is left alone. */
+  expected: Schema.String,
+});
+export type PolyzoniaMeshSaveInput = typeof PolyzoniaMeshSaveInput.Type;
+
+export const PolyzoniaMeshSaveResult = Schema.Union([
+  Schema.Struct({ status: Schema.Literal("saved") }),
+  /** The file changed on disk since the edits began: its text now, or null once it is gone. */
+  Schema.Struct({ status: Schema.Literal("changed"), contents: Schema.NullOr(Schema.String) }),
+]);
+export type PolyzoniaMeshSaveResult = typeof PolyzoniaMeshSaveResult.Type;
+
+export class PolyzoniaMeshSaveError extends Schema.TaggedError<PolyzoniaMeshSaveError>()(
+  "PolyzoniaMeshSaveError",
+  {
+    message: Schema.String,
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {}

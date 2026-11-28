@@ -12,6 +12,8 @@ import type { PolyzoniaMeshFinding, PolyzoniaMeshValidateResult } from "@t3tools
 
 const TIMEOUT_MS = 120_000;
 const MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
+/** Saves of several meshes at once each check theirs; more than this wait their turn. */
+const MAX_RUNNING = 2;
 
 export interface MeshValidatorRun {
   readonly code: number | null;
@@ -25,15 +27,24 @@ export type RunCommand = (
   command: string,
   args: readonly string[],
   cwd: string,
+  signal?: AbortSignal,
 ) => Promise<MeshValidatorRun>;
 
-const runCommand: RunCommand = (command, args, cwd) =>
+const runCommand: RunCommand = (command, args, cwd, signal) =>
   new Promise((resolve) => {
-    NodeChildProcess.execFile(
+    const child = NodeChildProcess.execFile(
       command,
       args,
-      { cwd, timeout: TIMEOUT_MS, maxBuffer: MAX_OUTPUT_BYTES, windowsHide: true },
+      // The timeout stops it for certain, even one that ignores SIGTERM.
+      {
+        cwd,
+        timeout: TIMEOUT_MS,
+        maxBuffer: MAX_OUTPUT_BYTES,
+        windowsHide: true,
+        killSignal: "SIGKILL",
+      },
       (error, stdout, stderr) => {
+        signal?.removeEventListener("abort", abandon);
         const code = error ? (typeof error.code === "number" ? error.code : null) : 0;
         // A non-zero exit is an answer (errors found), not a failure to run.
         const failed = error && (typeof error.code !== "number" || error.killed);
@@ -41,7 +52,27 @@ const runCommand: RunCommand = (command, args, cwd) =>
         resolve(failed ? { ...run, error } : run);
       },
     );
+    // An abandoned request stops it too. execFile's own `signal` would send SIGTERM only.
+    function abandon() {
+      child.kill("SIGKILL");
+    }
+    if (signal?.aborted) abandon();
+    else signal?.addEventListener("abort", abandon, { once: true });
   });
+
+let running = 0;
+const queued: (() => void)[] = [];
+
+async function limited<T>(task: () => Promise<T>): Promise<T> {
+  if (running >= MAX_RUNNING) await new Promise<void>((resolve) => queued.push(resolve));
+  running++;
+  try {
+    return await task();
+  } finally {
+    running--;
+    queued.shift()?.();
+  }
+}
 
 const exists = (path: string) =>
   NodeFSP.stat(path).then(
@@ -106,23 +137,46 @@ function tail(text: string) {
   return lines.slice(-6).join("\n").slice(-1200);
 }
 
-/** `file` is the mesh's real path, already checked to be inside a known workspace. */
+const inside = (root: string, path: string) => {
+  const relative = NodePath.relative(root, path);
+  return relative === "" || (!relative.startsWith("..") && !NodePath.isAbsolute(relative));
+};
+
+export interface ValidateMeshOptions {
+  /** The workspace the request named: the file's real path must lie inside its real path. */
+  readonly workspaceRoot?: string;
+  readonly run?: RunCommand;
+  readonly signal?: AbortSignal;
+}
+
+/** `file` is the mesh's path inside the workspace. */
 export async function validatePolyzoniaMesh(
   file: string,
-  run: RunCommand = runCommand,
+  options: ValidateMeshOptions = {},
 ): Promise<PolyzoniaMeshValidateResult> {
+  const { run = runCommand, signal } = options;
   const real = await NodeFSP.realpath(file).catch(() => null);
   if (!real) return { status: "unavailable", reason: "The file is not on disk." };
+  // A link inside the workspace to a mesh elsewhere would run that other checkout's validator.
+  if (options.workspaceRoot !== undefined) {
+    const workspace = await NodeFSP.realpath(options.workspaceRoot).catch(() => null);
+    if (!workspace || !inside(workspace, real))
+      return { status: "unavailable", reason: "The file links outside the workspace." };
+  }
   const root = await checkoutRoot(real);
   if (!root) return { status: "unavailable", reason: "The file is not in a Polyzonia checkout." };
-  const relative = NodePath.relative(root, real);
+  const inRoot = NodePath.relative(root, real);
+  // A path that starts with `-` would read as an option.
+  const relative = inRoot.startsWith("-") ? `.${NodePath.sep}${inRoot}` : inRoot;
   const rewrite = await exists(NodePath.join(root, "dev"));
   let command: string;
   let args: string[];
   let parse: (stdout: string) => PolyzoniaMeshFinding[] | string;
   if (rewrite && (await exists(NodePath.join(root, "tools", "mesh")))) {
-    command = "./dev";
-    args = ["mesh", "check", relative, "--format", "json"];
+    // ./dev is a Python script, started through Python: Windows cannot start it by its shebang,
+    // and Windows' Python is `python` (below).
+    command = "python3";
+    args = ["dev", "mesh", "check", relative, "--format", "json"];
     parse = parseDevMeshCheck;
   } else if (await exists(NodePath.join(root, "scripts", "validate_mesh.py"))) {
     command = "python3";
@@ -136,11 +190,11 @@ export async function validatePolyzoniaMesh(
         : "No mesh validator in this checkout.",
     };
   }
-  let result = await run(command, args, root);
+  let result = await limited(() => run(command, args, root, signal));
   // Windows installs Python as `python`.
   if (result.error?.code === "ENOENT" && command === "python3") {
     command = "python";
-    result = await run(command, args, root);
+    result = await limited(() => run(command, args, root, signal));
   }
   const shown = [command, ...args].join(" ");
   if (result.error) {
@@ -154,6 +208,9 @@ export async function validatePolyzoniaMesh(
         : result.error.message,
     };
   }
+  // ./dev refuses a Python older than it needs: no check to run here, as no validator is.
+  const needs = /^dev: needs Python .*$/m.exec(result.stderr)?.[0];
+  if (result.code === 2 && needs) return { status: "unavailable", reason: needs };
   const findings = parse(result.stdout);
   if (typeof findings === "string")
     return {

@@ -5,11 +5,13 @@ import {
   applyEdit,
   commitEdit,
   createMeshEditState,
+  expectedOnDisk,
   isDirty,
   keepEditing,
   receiveContents,
   redoEdit,
   reloadFromDisk,
+  saveRefused,
   savedEdit,
   showEdit,
   textToSave,
@@ -107,5 +109,31 @@ describe("mesh edit session", () => {
   it("saves over the disk once kept, even with the edits undone", () => {
     const kept = keepEditing(receiveContents(moved(start(), 5), PATH, file(3))!);
     expect(textToSave(undoEdit(kept))).toBe(file(0));
+  });
+
+  it("takes a save's echo once, so the file going back to an older save is a change", () => {
+    let state = moved(start(), 5);
+    state = savedEdit(state, textToSave(state)!, state.current);
+    state = moved(state, 7);
+    state = savedEdit(state, textToSave(state)!, state.current);
+    // The echoes come in order and change nothing.
+    state = receiveContents(state, PATH, file(5))!;
+    state = receiveContents(state, PATH, file(7))!;
+    expect(state.current.vertices[0]!.x).toBe(7);
+    expect(state.saved).toEqual([]);
+    // Someone restores the first save: the preview follows it.
+    state = receiveContents(state, PATH, file(5))!;
+    expect(state.current.vertices[0]!.x).toBe(5);
+  });
+
+  it("holds the edits when a save finds another text on disk, and saves over it once kept", () => {
+    const edited = moved(start(), 5);
+    expect(expectedOnDisk(edited)).toBe(file(0));
+    const refused = saveRefused(edited, file(3));
+    expect(refused.conflict).toBe(file(3));
+    expect(refused.current).toBe(edited.current);
+    expect(expectedOnDisk(keepEditing(refused))).toBe(file(3));
+    // A deleted file is an empty one to save over.
+    expect(saveRefused(edited, null).conflict).toBe("");
   });
 });
