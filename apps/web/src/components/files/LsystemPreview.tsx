@@ -60,15 +60,33 @@ import { PolyzoniaMeshPreview, type MeshEditorBinding } from "./PolyzoniaMeshPre
 import {
   drawSize,
   extentOf,
+  MAX_SCALE,
   panBy,
   screenRect,
   unionExtent,
   viewRequest,
+  visibleWindow,
   WHOLE,
   zoomAbout,
   type Zoom,
 } from "./plantPicture";
 import { observeResize } from "~/lib/observeResize";
+import {
+  cameraDestination,
+  cameraMoving,
+  CLOSEST_CM,
+  dragEnd,
+  dragStart,
+  dragTo,
+  pinchTo,
+  sameZoom,
+  stepCamera,
+  STILL,
+  wheelFactor,
+  zoomTowards,
+  type Camera,
+  type CameraLimits,
+} from "./plantCamera";
 
 /** What the file preview hands the L-system view so it can edit, save and grow the file. */
 export interface LsystemEditorBinding {
@@ -366,16 +384,57 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
       const queued = next >= 0 && next <= last && next !== generation ? job(next) : null;
       if (queued) behind.push(queued);
     }
-  // Zoomed: once the gesture rests, the panel's window drawn alone, sharp, over the whole plant.
-  const [zoom, setZoom] = useState<Zoom>(WHOLE);
+  // The camera, the game's (plantCamera.ts): the picture moves at once every frame, and where the
+  // camera comes to rest is drawn sharp REST_MS after the last input, over the whole plant.
+  const [camera, setCamera] = useState<Camera>(STILL);
+  const zoom = camera.shown;
   const [rested, setRested] = useState<Zoom>(WHOLE);
+  const [inputs, setInputs] = useState(0);
+  const wholeWindow = area && frame ? visibleWindow({ area, frame, zoom: WHOLE }) : null;
+  const limits: CameraLimits = {
+    half: { width: (area?.width ?? 0) / 2, height: (area?.height ?? 0) / 2 },
+    // The closest: a window CLOSEST_CM across.
+    maxScale: wholeWindow
+      ? Math.min(Math.max((wholeWindow.right - wholeWindow.left) / CLOSEST_CM, 1), MAX_SCALE)
+      : 1,
+  };
+  const moving = cameraMoving(camera);
+  // What the gestures' handlers and timers read, as of the last render.
+  const latest = useRef({ camera, limits });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the DOM's handlers and timers run outside render; they read the camera of the last one.
+  useEffect(() => {
+    latest.current = { camera, limits };
+  });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the camera eases on the display's frames, outside React; each frame sets it.
+  useEffect(() => {
+    if (!moving) return;
+    let last = performance.now();
+    let frameId = requestAnimationFrame(function tick(now) {
+      const dt = Math.min(Math.max((now - last) / 1000, 0), 0.1);
+      last = now;
+      setCamera((then) => stepCamera(then, dt, latest.current.limits));
+      frameId = requestAnimationFrame(tick);
+    });
+    return () => cancelAnimationFrame(frameId);
+  }, [moving, latest]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a gesture rests in time, outside React; a timer says when.
   useEffect(() => {
-    if (zoom === rested) return;
-    const timer = setTimeout(() => setRested(zoom), REST_MS);
+    if (inputs === 0) return;
+    const timer = setTimeout(() => {
+      const now = latest.current;
+      // A drag held rests once it is let go: the release is an input.
+      if (now.camera.drag) return;
+      const to = cameraDestination(now.camera, now.limits);
+      setRested((then) => (sameZoom(then, to) ? then : to));
+    }, REST_MS);
     return () => clearTimeout(timer);
-    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- keyed by the zoom; the rested one follows it.
-  }, [zoom]);
+  }, [inputs, latest]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the camera stopped where it was not foreseen (a clamp): that window, once.
+  useEffect(() => {
+    if (moving) return;
+    const at = latest.current.camera.shown;
+    setRested((then) => (sameZoom(then, at) ? then : at));
+  }, [moving, latest]);
   const layout = area && frame ? { area, frame, zoom } : null;
   // The window's shape follows the whole plant's frame at this generation.
   const asked =
@@ -443,12 +502,17 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
     const growing = running;
     return () => growing.current?.stop.abort();
   }, [running]);
-  // The gestures: a scroll or a pinch zooms about the pointer, a drag pans, both at once.
+  // The gestures: a scroll or a pinch zooms about the pointer, a drag pans with the game's glide.
   const pointers = useRef(new Map<number, { x: number; y: number }>());
   const pointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
     if (event.pointerType === "mouse" && event.button !== 0) return;
     event.currentTarget.setPointerCapture?.(event.pointerId);
     pointers.current.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    const at = { x: event.clientX, y: event.clientY };
+    const first = pointers.current.size === 1;
+    // One pointer drags. A second one pinches: the drag stops, with no glide.
+    setCamera((then) => (first ? dragStart(then, at) : pinchTo(then, then.shown)));
+    setInputs((count) => count + 1);
   };
   const pointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
     const was = pointers.current.get(event.pointerId);
@@ -458,8 +522,8 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
     const element = event.currentTarget;
     const other = others[0]?.[1];
     if (!other) {
-      const { half } = fromMiddle(element, event.clientX, event.clientY);
-      setZoom((last) => panBy(last, event.clientX - was.x, event.clientY - was.y, half));
+      const at = { x: event.clientX, y: event.clientY };
+      setCamera((then) => dragTo(then, at));
       return;
     }
     // Two fingers: the pinch's spread zooms about their middle, and the middle's move pans.
@@ -470,20 +534,33 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
       (event.clientX + other.x) / 2,
       (event.clientY + other.y) / 2,
     );
-    setZoom((last) =>
-      panBy(
-        zoomAbout(last, middle.at, before > 0 ? after / before : 1, middle.half),
-        (event.clientX - was.x) / 2,
-        (event.clientY - was.y) / 2,
-        middle.half,
-      ),
-    );
+    const { maxScale } = latest.current.limits;
+    setCamera((then) => {
+      const factor = before > 0 ? after / before : 1;
+      const scale = Math.min(Math.max(then.shown.scale * factor, 1), maxScale);
+      return pinchTo(
+        then,
+        panBy(
+          zoomAbout(then.shown, middle.at, scale / then.shown.scale, middle.half),
+          (event.clientX - was.x) / 2,
+          (event.clientY - was.y) / 2,
+          middle.half,
+        ),
+      );
+    });
+    setInputs((count) => count + 1);
   };
   const pointerUp = (event: React.PointerEvent<HTMLDivElement>) => {
-    pointers.current.delete(event.pointerId);
+    if (!pointers.current.delete(event.pointerId)) return;
+    const left = [...pointers.current.values()][0];
+    const at = { x: event.clientX, y: event.clientY };
+    const { limits: now } = latest.current;
+    // The last pointer let go glides on. One left of a pinch drags from where it is.
+    setCamera((then) => (left ? dragStart(then, left) : dragEnd(dragTo(then, at), now)));
+    setInputs((count) => count + 1);
   };
   const whole = () => {
-    setZoom(WHOLE);
+    setCamera(STILL);
     setRested(WHOLE);
   };
 
@@ -500,18 +577,19 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
     // Not passive: a wheel over the picture zooms it and scrolls nothing else.
     const zoomed = (event: WheelEvent) => {
       event.preventDefault();
-      const lines = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? 400 : 1;
       // A trackpad's pinch comes as a wheel with Ctrl held, in smaller steps.
-      const factor = Math.exp(-event.deltaY * lines * (event.ctrlKey ? 0.01 : 0.002));
-      const { at, half } = fromMiddle(areaElement, event.clientX, event.clientY);
-      setZoom((last) => zoomAbout(last, at, factor, half));
+      const factor = wheelFactor(event);
+      const { at } = fromMiddle(areaElement, event.clientX, event.clientY);
+      const now = latest.current.limits;
+      setCamera((then) => zoomTowards(then, at, factor, now));
+      setInputs((count) => count + 1);
     };
     areaElement.addEventListener("wheel", zoomed, { passive: false });
     return () => {
       unobserve?.();
       areaElement.removeEventListener("wheel", zoomed);
     };
-  }, [areaElement]);
+  }, [areaElement, latest]);
 
   const growAgain = () => {
     setKept((then) => ({ ...then, refused: new Map() }));

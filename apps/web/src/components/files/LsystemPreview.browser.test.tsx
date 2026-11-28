@@ -510,7 +510,7 @@ it("says when the checkout's CLI did not build and its last build grew the pictu
   expect(screen.container.textContent).toContain(warning);
 });
 
-it("zooms and pans the picture at once, then draws the window sharp once the gesture rests", async () => {
+it("zooms about the pointer and pans as the game does, easing, then draws the window sharp once it rests", async () => {
   selects.clear();
   resetEditSessionsForTest();
   const { editor, element } = editorFor();
@@ -521,23 +521,31 @@ it("zooms and pans the picture at once, then draws the window sharp once the ges
   const s = Math.min(room.width / 105, room.height / 210);
   const box = room.panel.getBoundingClientRect();
   const middle = { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 };
+  const width = () => Number.parseFloat(ui.image()!.style.width);
   const asks = () => vi.mocked(editor.grow).mock.calls.length;
   const before = asks();
-  // A scroll up zooms in about the pointer, here the middle: e times over the whole plant.
+  // Five notches up, about the pointer (here the middle): the target 1 + 5 x 0.075, eased to on
+  // the next frames, the picture moving every frame with no engine call.
   await act(() => {
     room.panel.dispatchEvent(
       new WheelEvent("wheel", { deltaY: -500, bubbles: true, cancelable: true, ...middle }),
     );
   });
-  const zoom = Math.exp(1);
-  expect(Number.parseFloat(ui.image()!.style.width)).toBeCloseTo(105 * s * zoom, 3);
-  expect(asks()).toBe(before);
-  // Once it rests, the panel's window alone, at the panel's device pixels.
+  const zoom = 1.375;
+  await vi.waitFor(() => expect(width()).toBeGreaterThan(105 * s * 1.05));
+  expect(width()).toBeLessThan(105 * s * zoom);
+  await vi.waitFor(() => expect(width()).toBeCloseTo(105 * s * zoom, 3));
+  // Where it came to rest: the panel's window alone, at the panel's device pixels.
   await vi.waitFor(() => expect(vi.mocked(editor.grow).mock.lastCall![0].view).toBeDefined());
   await settle();
-  const asked = vi.mocked(editor.grow).mock.calls.find(([request]) => request.view)![0];
+  const views = vi
+    .mocked(editor.grow)
+    .mock.calls.slice(before)
+    .filter(([request]) => request.view);
+  // Asked once, for where the ease ends, not on its way there.
+  expect(views).toHaveLength(1);
+  const asked = views[0]![0];
   expect(asked.generation).toBe(30);
-  // About the middle, to the pointer's whole pixels.
   expect(asked.view!.x).toBeCloseTo(0, 0);
   expect(asked.view!.y).toBeCloseTo(-105, 0);
   // The window's shape is the whole plant's (1 by 2), widened to cover the panel's.
@@ -546,33 +554,43 @@ it("zooms and pans the picture at once, then draws the window sharp once the ges
   expect(asked.view!.width).toBeCloseTo(Math.max(shownWidth, shownHeight / 2), 2);
   expect(asked.size % 64).toBe(0);
   const sharp = () => screen.container.querySelector<HTMLImageElement>("img[data-view]");
+  await vi.waitFor(() => expect(sharp()).not.toBeNull());
   expect(sharp()!.src).toContain(btoa(`view 30 ${asked.view!.x}`).slice(0, 8));
   expect(Number.parseFloat(sharp()!.style.width)).toBeCloseTo(asked.view!.width * s * zoom, 2);
-  // A drag pans both pictures at once.
+  // A flick: 30 px in one sample takes 0.4 of it, then glides on, each frame 0.9 of the last,
+  // both pictures together: 12 / (1 - 0.9) more.
   const left = Number.parseFloat(ui.image()!.style.left);
-  const sharpLeft = Number.parseFloat(sharp()!.style.left);
+  const at = (dx: number) => ({ clientX: middle.clientX + dx, clientY: middle.clientY });
   await act(() => {
     room.panel.dispatchEvent(
-      new PointerEvent("pointerdown", { bubbles: true, pointerId: 1, button: 0, ...middle }),
+      new PointerEvent("pointerdown", { bubbles: true, pointerId: 1, button: 0, ...at(0) }),
     );
     room.panel.dispatchEvent(
-      new PointerEvent("pointermove", {
-        bubbles: true,
-        pointerId: 1,
-        clientX: middle.clientX + 30,
-        clientY: middle.clientY,
-      }),
+      new PointerEvent("pointermove", { bubbles: true, pointerId: 1, ...at(30) }),
     );
-    room.panel.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1 }));
+    room.panel.dispatchEvent(
+      new PointerEvent("pointerup", { bubbles: true, pointerId: 1, ...at(30) }),
+    );
   });
-  expect(Number.parseFloat(ui.image()!.style.left)).toBeCloseTo(left + 30, 3);
-  expect(Number.parseFloat(sharp()!.style.left)).toBeCloseTo(sharpLeft + 30, 3);
+  expect(Number.parseFloat(ui.image()!.style.left)).toBeCloseTo(left + 12, 3);
+  // It glides to 12 / (1 - 0.9) past the release, the window there drawn sharp: the world moved
+  // right, so the window left.
+  await vi.waitFor(() =>
+    expect(Number.parseFloat(ui.image()!.style.left) - left).toBeCloseTo(132, 3),
+  );
+  await vi.waitFor(() => {
+    const next = vi.mocked(editor.grow).mock.lastCall![0];
+    expect(next.view!.x).toBeCloseTo(-132 / (s * zoom), 2);
+    expect(atob(sharp()!.src.split(",")[1]!)).toBe(
+      `view 30 ${next.view!.x} ${next.view!.y} ${next.view!.width}`,
+    );
+  });
   // A double-click shows the whole plant again, with no window over it.
   await act(() => {
     room.panel.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
   });
   expect(sharp()).toBeNull();
-  expect(Number.parseFloat(ui.image()!.style.width)).toBeCloseTo(105 * s, 3);
+  expect(width()).toBeCloseTo(105 * s, 3);
 });
 
 /** A fuller file: its growth's own fields and a branch type with every kind of field. */

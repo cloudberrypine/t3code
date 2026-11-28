@@ -97,7 +97,7 @@ export interface Zoom {
 
 export const WHOLE: Zoom = { scale: 1, x: 0, y: 0 };
 /** The closest zoom: a window of a few cm across the panel. */
-const MAX_SCALE = 512;
+export const MAX_SCALE = 512;
 
 /**
  * `zoom` scaled by `factor` about `at` (CSS pixels from the panel's middle), the point there
