@@ -1,5 +1,6 @@
 import {
   behaviourIncludeForms,
+  behaviourStem,
   joinBehaviourPath,
   rankBehaviourDefinitions,
   type BehaviourFile,
@@ -165,4 +166,48 @@ async function includingPrograms(
         species(a) - species(b) || stem(a).localeCompare(stem(b)) || a.path.localeCompare(b.path),
     )
     .slice(0, MAX_PROGRAMS);
+}
+
+/** A C function's definition on a line: its name at the start or after its return type, no `;`. */
+const definitionLine = (name: string) =>
+  new RegExp(`^(?:[A-Za-z_][\\w ]*[ *])?${escapeRegex(name)}[ \\t]*\\(`);
+
+/**
+ * The C function `name` a binding of `path` is implemented with: in the .c beside it first, where
+ * the build puts a bindings file's C (beh_layout.bindings_c), else where a search finds it
+ * defined in a .c file (engine.beh's, in the runtime).
+ */
+export async function resolveBehaviourNative(
+  path: string,
+  name: string,
+  reader: {
+    read: ScriptingApiReader["read"];
+    search: (query: string) => Promise<ProjectSearchContentsResult | null>;
+  },
+): Promise<AngelScriptDefinition[]> {
+  const pattern = definitionLine(name);
+  const definedIn = (file: string, contents: string) =>
+    contents
+      .split("\n")
+      .flatMap((row, index) =>
+        pattern.test(row) && !row.trimEnd().endsWith(";") ? [{ path: file, line: index + 1 }] : [],
+      );
+  // The C beside a .beh is named by its stem in snake case: Capybara.beh's is capybara.c.
+  const split = path.lastIndexOf("/") + 1;
+  const beside = `${path.slice(0, split)}${behaviourStem(path.slice(split))}.c`;
+  const local = await reader.read(beside);
+  if (local && !local.truncated) {
+    const found = definedIn(beside, local.contents);
+    if (found.length) return found.slice(0, 1);
+  }
+  const result = await reader.search(pattern.source);
+  const found = (result?.matches ?? []).filter(
+    (match) =>
+      /\.c$/.test(match.path) &&
+      pattern.test(match.lineContent) &&
+      !match.lineContent.trimEnd().endsWith(";"),
+  );
+  if (found.length)
+    return found.slice(0, 1).map((match) => ({ path: match.path, line: match.lineNumber }));
+  return [];
 }

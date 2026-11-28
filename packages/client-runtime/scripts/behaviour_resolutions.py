@@ -13,7 +13,8 @@ the column of a definition on its line, which the compiler keeps only by line.
 prints JSON: {"uses": [{file, line, name, form, kind, targets: [[file, line], ...]}], "errors": [...],
 "skipped": [...], "tree": [...], "findings": [...]}: an error is a program the build compiles that
 did not check, a skipped one a fixture of behaviours/tests/ok. "tree" holds each `// State tree`
-entry with its column and its state, "findings" each entry that names no state.
+entry with its column and its state, "findings" each entry that names no state, "natives" each
+binding declaration's C function and where the C defines it.
 `form` says which token on the line is meant: "name" a bare or qualified name (the click on its last
 part), "qualifier" the `Lib` of `Lib::x`, "field" a name after `.`, "designator" a `.field = e`. The
 engine's checkout is only read: run it with -B so no bytecode is written there."""
@@ -351,6 +352,28 @@ def main():
         return entries
 
     tree_uses, findings = [], []
+    natives = {}
+    from behc.emit_c import binding_symbol
+    from behc.behtypes import snake
+
+    def native_entries(checker):
+        """Each binding declaration's C function, named as emit_c.py names it (binding_fn,
+        condition_fn, solver_fn, run_fn), at the declaration's name."""
+        def add(where, name, cname):
+            path, line = word_line(where, name, 8)
+            if path.endswith(".beh") and not path.startswith("/"):
+                natives[(path, line, name)] = cname
+        for b in checker.bfns.values():
+            add(b.where, b.name, binding_symbol(b, snake(b.name)))
+        for c in checker.conds.values():
+            add(c.where, c.name, binding_symbol(c, f"cond_{snake(c.name)}"))
+            for solver in c.solves:
+                add(c.where, solver, binding_symbol(c, f"solve_{snake(solver)}"))
+        for r in checker.runs.values():
+            for m in r.modes:
+                add(m.where, m.name, binding_symbol(r, f"{snake(r.type)}_{snake(m.name)}"))
+            for f in [*r.fields, *r.reads]:
+                add(f.where, f.name, binding_symbol(r, f"{snake(r.type)}_{snake(f.name)}"))
 
     def tree_entries(checker, path):
         """Each entry resolved as check.py's resolve_state resolves `transition` where it is called:
@@ -402,6 +425,7 @@ def main():
                 checker.run()
                 annotations(checker)
                 tree_entries(checker, rel)
+                native_entries(checker)
                 break
             except BehError as error:
                 if not whole:
@@ -422,11 +446,22 @@ def main():
             except BehError as error:
                 if not whole:
                     skipped.append(f"{path}: {error}")
+    # Where the C defines each function (src/, and the .c beside a bindings file or a program,
+    # beh_layout.bindings_c): a line that names it before `(` and is no declaration.
+    defined = {}
+    wanted = set(natives.values())
+    for path in sorted(p for p in Path(".").rglob("*.c") if p.parts[0] not in ("build", "external")):
+        for n, row in enumerate(text_lines(str(path))):
+            m = re.match(r"^(?:[\w ]*[ *])?(beh_\w+)\s*\(", row)
+            if m and m.group(1) in wanted and not row.rstrip().endswith(";"):
+                defined.setdefault(m.group(1), [str(path), n + 1])
+    native_out = [{"file": f, "line": l, "name": n, "c": c, "defined": defined.get(c)}
+                  for (f, l, n), c in sorted(natives.items())]
     out = [{"file": f, "line": l, "name": n, "form": form, "kind": v["kind"],
             "targets": sorted([list(t) for t in v["targets"]])}
            for (f, l, n, form), v in sorted(uses.items())]
     json.dump({"programs": len(programs), "uses": out, "errors": errors, "skipped": skipped,
-               "tree": tree_uses, "findings": findings}, sys.stdout, indent=None)
+               "tree": tree_uses, "findings": findings, "natives": native_out}, sys.stdout, indent=None)
 
 
 if __name__ == "__main__":

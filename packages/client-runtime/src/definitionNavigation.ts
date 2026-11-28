@@ -4,10 +4,10 @@ import type {
 } from "@t3tools/shared/angelscriptNavigation";
 import { usesAngelScript, type AngelScriptApi } from "@t3tools/shared/angelscript";
 import { angelScriptCppSymbol, isCppPath } from "@t3tools/shared/cppNavigation";
-import { isBehaviourPath } from "@t3tools/shared/behaviour";
+import { behaviourNativeSymbol, isBehaviourPath } from "@t3tools/shared/behaviour";
 
 import { resolveAngelScriptDefinitions } from "./angelscript.ts";
-import { resolveBehaviourNavigation } from "./behaviourNavigation.ts";
+import { resolveBehaviourNative, resolveBehaviourNavigation } from "./behaviourNavigation.ts";
 import { resolveCppDefinitions } from "./cppNavigation.ts";
 
 export type { AngelScriptDefinition as Definition } from "@t3tools/shared/angelscriptNavigation";
@@ -32,8 +32,9 @@ export function supportsDefinitionNavigation(
 }
 
 /**
- * Every client resolves definitions the same way: C/C++ sources and AngelScript calls into the
- * native API go through the C++ resolver first, the rest through AngelScript's. An empty result
+ * Every client resolves definitions the same way: C/C++ sources, AngelScript calls into the
+ * native API and a .beh binding's declaration go through the C++ resolver first, the rest through
+ * AngelScript's or the behaviour resolver. An empty result
  * means nothing was found; more than one means equal-ranked overloads the user can choose from.
  */
 export async function resolveDefinitions({
@@ -46,8 +47,15 @@ export async function resolveDefinitions({
   offset: number;
   api: AngelScriptApi | null;
 }): Promise<AngelScriptDefinition[]> {
-  if (isBehaviourPath(source.path))
+  if (isBehaviourPath(source.path)) {
+    // A binding's own declaration opens the C function the engine implements it with.
+    const native = behaviourNativeSymbol(source, offset);
+    if (native) {
+      const definitions = await resolveBehaviourNative(source.path, native, reader);
+      if (definitions.length) return definitions;
+    }
     return resolveBehaviourNavigation({ source, offset, read: reader.read, search: reader.search });
+  }
   const angelScript = usesAngelScript(source.path, source.contents, api);
   const apiSymbol = angelScript ? angelScriptCppSymbol(source, offset) : null;
   if (isCppPath(source.path) || apiSymbol) {

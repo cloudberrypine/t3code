@@ -2450,3 +2450,61 @@ export function joinBehaviourPath(from: string, include: string): string {
 }
 
 export type BehaviourRevisionSemantics = ReturnType<typeof createBehaviourRevisionSemantics>;
+
+// Native code: the C function the engine implements a binding with.
+
+/** The C spelling of a .beh name (tools/behc/behtypes.py's snake). */
+function snake(name: string): string {
+  return name
+    .replaceAll("::", "_")
+    .replace(/(?<=[a-z0-9])(?=[A-Z])/g, "_")
+    .replace(/(?<=[A-Z])(?=[A-Z][a-z])/g, "_")
+    .toLowerCase();
+}
+
+/** A .beh file's stem as the build names its C (tools/beh_layout.py's stem): `capybara_baby`. */
+export function behaviourStem(fileName: string): string {
+  return snake(fileName.replace(/\.[^.]*$/, ""));
+}
+
+/**
+ * The C function behind the binding declaration at `offset` (tools/behc/emit_c.py's
+ * binding_symbol): `beh_<name>` for behaviours/engine.beh's, `beh_<file>_<name>` for another
+ * file's, `cond_<name>` for a condition, `solve_<solver>` for its solvers and `<run type>_<mode>`
+ * for a run's mode or field. Only a declaration's own name crosses over, as an API's does.
+ */
+export function behaviourNativeSymbol(source: { path: string; contents: string }, offset: number) {
+  if (isFlatBehaviour(source.contents)) return null;
+  const code = codeOf(source.contents);
+  const at = code.findIndex((token) => token.start <= offset && offset < token.end);
+  if (code[at]?.kind !== "name") return null;
+  const stem = behaviourStem(source.path.split("/").at(-1)!);
+  const scope = /(?:^|\/)behaviours\/engine\.beh$/.test(source.path) ? "" : `${stem}_`;
+  const symbol = (name: string) => `beh_${scope}${name}`;
+  let found: string | null = null;
+  walkScopes(code, (i, statement, current) => {
+    if (i !== at || !current?.bindings) return;
+    const first = code[statement];
+    const name = code[i]!.text;
+    if (current.kind === "bindings") {
+      // `query T f(...)`, `effect level T f(...)`, `condition c(...) wakes solve(A, B)`.
+      const open = code.findIndex((token, j) => j >= statement && isOp(token, "("));
+      const declared = open === i + 1;
+      if (declared && (isWord(first, "query") || isWord(first, "effect")))
+        found = symbol(snake(name));
+      else if (declared && isWord(first, "condition")) found = symbol(`cond_${snake(name)}`);
+      else if (isWord(first, "condition") && isWord(code[enclosing(code, i) - 1], "solve"))
+        found = symbol(`solve_${snake(name)}`);
+      return;
+    }
+    // `run GroundMovement walk { idle void stop(); int gap; const pos at; }`.
+    const header = current.header;
+    if (current.kind === "block" && isWord(header[0], "run") && header[1]?.kind === "name") {
+      const mode = isOp(code[i + 1], "(") && isWord(code[i - 1], "void");
+      const field = isOp(code[i + 1], ";") && i > statement && !isWord(first, "movement");
+      if (mode || field) found = symbol(`${snake(header[1].text)}_${snake(name)}`);
+    }
+  });
+  // Set in the walk's callback, which narrowing does not see.
+  return found as string | null;
+}

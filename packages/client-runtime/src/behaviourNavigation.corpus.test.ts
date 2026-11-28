@@ -12,12 +12,14 @@ import { describe, expect, it } from "vite-plus/test";
 import { navigationTargets } from "@t3tools/shared/angelscriptNavigation";
 import {
   analyzeBehaviour,
+  behaviourNativeSymbol,
   joinBehaviourPath,
   tokenizeBehaviour,
   type BehaviourTokenKind,
 } from "@t3tools/shared/behaviour";
 
 import { resolveBehaviourNavigation } from "./behaviourNavigation.ts";
+import { resolveDefinitions } from "./definitionNavigation.ts";
 
 const root = process.env.PZ_BEH_CORPUS;
 
@@ -82,6 +84,13 @@ describe.skipIf(!root)("behaviour corpus", () => {
         targets: Array<[string, number]>;
       }>;
       findings: Array<{ file: string; line: number; name: string; reason: string }>;
+      natives: Array<{
+        file: string;
+        line: number;
+        name: string;
+        c: string;
+        defined: [string, number] | null;
+      }>;
     };
     expect(oracle.errors).toEqual([]);
 
@@ -283,6 +292,66 @@ describe.skipIf(!root)("behaviour corpus", () => {
         "State tree entries that name no state:\n" +
           oracle.findings.map((f) => `${f.file}:${f.line} ${f.name}: ${f.reason}\n`).join(""),
       );
+
+    // A binding's declaration opens the C the engine implements it with: emit_c.py's name for
+    // it, found by the C resolver over the checkout's C (src/ and the .c beside a bindings file).
+    const cFiles = NodeFS.readdirSync(checkout, { recursive: true, encoding: "utf8" })
+      .map((path) => path.split(NodePath.sep).join("/"))
+      .filter((path) => /\.[ch]$/.test(path) && !/^(?:build|external)\//.test(path));
+    const cLines = new Map(cFiles.map((path) => [path, (text(path) ?? "").split("\n")]));
+    const cSearch = async (query: string) => {
+      const pattern = new RegExp(query, "m");
+      // Only lines holding the query's longest word can match it: a faster scan, the same hits.
+      const word = (query.match(/[A-Za-z_]\w{3,}/g) ?? []).sort((a, b) => b.length - a.length)[0];
+      const matches = [...cLines].flatMap(([path, rows]) =>
+        rows.flatMap((lineContent, index) =>
+          (!word || lineContent.includes(word)) && pattern.test(lineContent)
+            ? [{ path, lineNumber: index + 1, lineContent, matchRanges: [] }]
+            : [],
+        ),
+      );
+      return { matches, truncated: false };
+    };
+    const findFiles = async (name: string) => ({
+      entries: cFiles
+        .filter((path) => path.split("/").at(-1) === name)
+        .map((path) => ({ path, kind: "file" as const })),
+      truncated: false,
+    });
+    const nativeMisses: string[] = [];
+    for (const native of oracle.natives) {
+      const source = { path: native.file, contents: text(native.file)! };
+      const row = source.contents.split("\n")[native.line - 1]!;
+      const column = new RegExp(`(?<![\\w:])${native.name}(?!\\w)`).exec(
+        row.split("//")[0]!,
+      )?.index;
+      if (column === undefined) {
+        nativeMisses.push(`${native.file}:${native.line} ${native.name}: no token`);
+        continue;
+      }
+      const offset = lineStart(native.file, native.line) + column;
+      const symbol = behaviourNativeSymbol(source, offset);
+      if (symbol !== native.c) {
+        nativeMisses.push(
+          `${native.file}:${native.line} ${native.name}: ${symbol} for ${native.c}`,
+        );
+        continue;
+      }
+      if (!native.defined) continue;
+      const definitions = await resolveDefinitions({
+        source,
+        offset,
+        api: null,
+        read,
+        search: cSearch,
+        findFiles,
+      });
+      const want = `${native.defined[0]}:${native.defined[1]}`;
+      const got = definitions.map((d) => `${d.path}:${d.line}`).join();
+      if (got !== want)
+        nativeMisses.push(`${native.file}:${native.line} ${native.c}: ${got} for ${want}`);
+    }
+    expect(nativeMisses).toEqual([]);
 
     if (process.env.PZ_BEH_REPORT)
       NodeFS.writeFileSync(process.env.PZ_BEH_REPORT, JSON.stringify(report, null, 1));
