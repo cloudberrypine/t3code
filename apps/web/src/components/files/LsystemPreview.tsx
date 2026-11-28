@@ -7,7 +7,15 @@
 import { useGT } from "gt-react";
 import type { PolyzoniaPlantPicture } from "@t3tools/contracts";
 import { useEffect, useRef, useState } from "react";
-import { withLsystemRules } from "@t3tools/client-runtime/polyzonia-lsystem";
+import {
+  isLsystemTextProblem,
+  lsystemErrorField,
+  withLsystemRules,
+  withLsystemText,
+  lsystemFields,
+  withLsystemValues,
+  type LsystemField,
+} from "@t3tools/client-runtime/polyzonia-lsystem";
 
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -32,6 +40,15 @@ import {
 import type { LsystemInfo, PlantGrowth, PlantGrowthRequest } from "./lsystemFileActions";
 import { useLsystemEditSession } from "./lsystemEditSession";
 import { MeshConflictBanner } from "./MeshEditControls";
+import {
+  errorContextFor,
+  FieldGrid,
+  fieldAt,
+  Group,
+  LsystemFields,
+  samePath,
+  type FieldsContext,
+} from "./LsystemFields";
 import type { MeshSaveOutcome } from "./meshFileActions";
 import {
   drawSize,
@@ -162,6 +179,12 @@ function fromMiddle(element: Element, clientX: number, clientY: number) {
     at: { x: clientX - box.left - box.width / 2, y: clientY - box.top - box.height / 2 },
     half: { width: box.width / 2, height: box.height / 2 },
   };
+}
+
+/** A branch type's `name`, or "" for none. */
+function branchName(branch: LsystemField) {
+  const name = fieldAt(branch, "name");
+  return name?.kind === "value" && typeof name.value === "string" ? name.value : "";
 }
 
 const wholeNumber = (text: string, max: number) => {
@@ -471,7 +494,48 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
     setKept((then) => ({ ...then, refused: new Map() }));
   };
 
+  // The field a refused text names by its line, shown at the field.
+  const fieldError =
+    shownRefused?.status === "failed" && settled !== null
+      ? lsystemErrorField(settled, shownRefused.reason)
+      : null;
+
+  // The editor's tabs: the rules, the growth's own fields, the branch types, and the JSON.
+  const [tab, setTab] = useState<"rules" | "growth" | "branches" | "json">("rules");
+  // The JSON tab's text while it is no L-system: the draft stays the last one that was.
+  const [rawText, setRawText] = useState<string | null>(null);
+
   if (!state) return null;
+
+  const tabs = [
+    ["rules", gt("Rules")],
+    ["growth", gt("Growth", { $context: "the L-system's own fields, how it grows" })],
+    ["branches", gt("Branch types")],
+    ["json", gt("JSON", { $context: "the file's text" })],
+  ] as const;
+  const fields: FieldsContext = {
+    set: (edits) =>
+      update((latest) => showEdit(latest, withLsystemValues(latest.base, latest.current, edits))),
+    error: fieldError,
+  };
+  // The fields' tree: a part no edit changed is the same object, so it draws nothing again.
+  const tree = lsystemFields(state.current);
+  const listOf = (field: LsystemField | undefined) => (field?.kind === "array" ? field.items : []);
+  const contexts = listOf(fieldAt(tree, "ruleContexts"));
+  const branchTypes = listOf(fieldAt(tree, "branchTypes"));
+  const rawRead = rawText === null ? null : withLsystemText(state.base, state.current, rawText);
+  const rawError =
+    rawRead === null || !isLsystemTextProblem(rawRead)
+      ? null
+      : rawRead.problem === "json"
+        ? rawRead.detail
+        : rawRead.problem === "object"
+          ? gt("An L-system is a JSON object.")
+          : rawRead.problem === "contexts"
+            ? gt("An L-system has a list of ruleContexts.")
+            : rawRead.problem === "rule"
+              ? gt("Each of its ruleContexts needs a rule text.")
+              : gt("It holds a key twice.");
 
   const save = async () => {
     if (saving || state.conflict !== null || !editor.canSave) return;
@@ -661,25 +725,31 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
             {growthNote ?? (settings ? gt("Growing with the engine…") : null)}
           </span>
         )}
+        {picture && (editsNote || onScreen?.warning || growthNote) && (
+          // Over the picture's foot, so a note that comes and goes never changes the picture's
+          // room, which would draw every picture again at the new size.
+          <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col text-2xs">
+            {editsNote && (
+              <div className="border-t border-border/60 bg-background/90 px-3 py-1.5 text-muted-foreground">
+                {editsNote}
+              </div>
+            )}
+            {onScreen?.warning && (
+              <div className="whitespace-pre-wrap border-t border-border/60 bg-background/90 px-3 py-1.5 text-warning">
+                {onScreen.warning}
+              </div>
+            )}
+            {growthNote && (
+              <div
+                role="alert"
+                className="whitespace-pre-wrap border-t border-border/60 bg-background/90 px-3 py-1.5 text-warning"
+              >
+                {growthNote}
+              </div>
+            )}
+          </div>
+        )}
       </div>
-      {picture && editsNote && (
-        <div className="shrink-0 border-t border-border/60 px-3 py-1.5 text-2xs text-muted-foreground">
-          {editsNote}
-        </div>
-      )}
-      {picture && onScreen?.warning && (
-        <div className="shrink-0 whitespace-pre-wrap border-t border-border/60 px-3 py-1.5 text-2xs text-warning">
-          {onScreen.warning}
-        </div>
-      )}
-      {picture && growthNote && (
-        <div
-          role="alert"
-          className="shrink-0 whitespace-pre-wrap border-t border-border/60 px-3 py-1.5 text-2xs text-warning"
-        >
-          {growthNote}
-        </div>
-      )}
       {picture && generations !== null && (
         <div className="flex shrink-0 flex-col gap-1 border-t border-border/60 px-3 py-1.5 text-2xs text-muted-foreground">
           <div className="flex items-center gap-2">
@@ -707,7 +777,7 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
                       })}
             </span>
           </div>
-          <span className="tabular-nums">
+          <span className="truncate tabular-nums">
             {gt(
               "{segments, plural, one {{segments} segment} other {{segments} segments}}, {branches, plural, one {{branches} branch} other {{branches} branches}}, {leaves, plural, one {{leaves} leaf} other {{leaves} leaves}}, {flowers, plural, one {{flowers} flower} other {{flowers} flowers}}, {fruit} fruit",
               {
@@ -727,9 +797,25 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
           </span>
         </div>
       )}
-      <div className="flex max-h-[45%] shrink-0 flex-col border-t border-border/60">
+      <div className="flex h-[45%] min-h-0 shrink-0 flex-col border-t border-border/60">
         <div className="flex items-center gap-2 px-3 py-1.5 text-xs">
-          <span className="font-medium">{gt("Rules")}</span>
+          <div role="tablist" aria-label={gt("The L-system's parts")} className="flex gap-1">
+            {tabs.map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={tab === id}
+                className={`rounded px-2 py-0.5 ${tab === id ? "bg-accent font-medium text-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                onClick={() => {
+                  setTab(id);
+                  setRawText(null);
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
           <Button size="sm" disabled={!canSave} onClick={() => void save()}>
             {saving ? gt("Saving…") : gt("Save", { $context: "verb, writes the L-system file" })}
           </Button>
@@ -742,24 +828,98 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
             </span>
           )}
         </div>
-        <div className="flex min-h-0 flex-col gap-2 overflow-y-auto px-3 pb-2">
-          {state.current.rules.map((rule, i) => (
-            // oxlint-disable-next-line react/no-array-index-key -- a rule context's place in the file is its identity; their number never changes here.
-            <label key={i} className="flex flex-col gap-0.5 text-2xs text-muted-foreground">
-              {gt("Rule context {number}", { number: i + 1 })}
+        <div
+          role="tabpanel"
+          className="flex min-h-0 flex-col gap-2 overflow-y-auto px-3 pb-2 text-2xs"
+        >
+          {tab === "rules" &&
+            contexts.map((context, i) => (
+              // oxlint-disable-next-line react/no-array-index-key -- a rule context's place in the file is its identity; their number never changes here.
+              <div key={i} className="flex flex-col gap-1 rounded border border-border/60 p-2">
+                <label className="flex flex-col gap-0.5 text-muted-foreground">
+                  {gt("Rule context {number}", { number: i + 1 })}
+                  <textarea
+                    className="field-sizing-content max-h-64 min-h-10 w-full rounded-md border border-input bg-background px-2 py-1 font-mono text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                    spellCheck={false}
+                    value={state.current.rules[i] ?? ""}
+                    onChange={(event) => {
+                      const text = event.target.value;
+                      update((latest) =>
+                        showEdit(latest, withLsystemRules(latest.base, latest.current, i, text)),
+                      );
+                    }}
+                  />
+                </label>
+                {fieldError && samePath(fieldError.path, ["ruleContexts", i, "rule"]) && (
+                  <span className="text-destructive">{fieldError.message}</span>
+                )}
+                <FieldGrid>
+                  <LsystemFields
+                    field={context}
+                    context={errorContextFor(fields, context)}
+                    skip={["rule"]}
+                  />
+                </FieldGrid>
+              </div>
+            ))}
+          {tab === "growth" && (
+            <FieldGrid>
+              {tree && (
+                <LsystemFields
+                  field={tree}
+                  context={fields}
+                  skip={["ruleContexts", "branchTypes"]}
+                />
+              )}
+            </FieldGrid>
+          )}
+          {tab === "branches" &&
+            branchTypes.map((branch, i) => (
+              <Group
+                // oxlint-disable-next-line react/no-array-index-key -- a branch type's place in the file is its identity; their number never changes here.
+                key={i}
+                name={
+                  <span>
+                    {branchName(branch) || gt("Branch type {number}", { number: i + 1 })}{" "}
+                    <span className="text-muted-foreground">{i}</span>
+                  </span>
+                }
+                path={branch.path}
+                context={fields}
+                className="rounded border border-border/60"
+              >
+                <LsystemFields field={branch} context={errorContextFor(fields, branch)} />
+              </Group>
+            ))}
+          {tab === "json" && (
+            <>
               <textarea
-                className="field-sizing-content max-h-64 min-h-10 w-full rounded-md border border-input bg-background px-2 py-1 font-mono text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                aria-label={gt("The L-system's JSON")}
+                className="min-h-64 w-full flex-1 rounded-md border border-input bg-background px-2 py-1 font-mono text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-invalid:border-destructive"
                 spellCheck={false}
-                value={rule}
+                aria-invalid={rawError !== null}
+                value={rawText ?? state.current.text}
                 onChange={(event) => {
                   const text = event.target.value;
-                  update((latest) =>
-                    showEdit(latest, withLsystemRules(latest.base, latest.current, i, text)),
-                  );
+                  const read = withLsystemText(state.base, state.current, text);
+                  if (isLsystemTextProblem(read)) {
+                    setRawText(text);
+                    return;
+                  }
+                  setRawText(null);
+                  update((latest) => {
+                    const next = withLsystemText(latest.base, latest.current, text);
+                    return isLsystemTextProblem(next) ? latest : showEdit(latest, next);
+                  });
                 }}
               />
-            </label>
-          ))}
+              {rawError !== null && (
+                <span role="alert" className="text-destructive">
+                  {gt("Not grown, it is no L-system yet: {error}", { error: rawError })}
+                </span>
+              )}
+            </>
+          )}
         </div>
       </div>
     </div>

@@ -6,6 +6,8 @@
 
 export type MeshSourcePath = readonly (string | number)[];
 
+/** A parsed value: an object, an array, or a token at its place in the text. */
+export type MeshSourceNode = SourceNode;
 type SourceNode =
   | {
       readonly kind: "object";
@@ -48,6 +50,8 @@ export interface MeshSource {
 export interface MeshValueEdit {
   readonly path: MeshSourcePath;
   readonly value: number | boolean | string;
+  /** The value's token as another text wrote it (the file's own, for a value set back): written as is. */
+  readonly token?: string;
 }
 
 const COORDINATE_KEYS = new Set(["vertices", "boundsMin", "boundsMax"]);
@@ -243,8 +247,50 @@ function lookup(node: SourceNode | undefined, path: MeshSourcePath): SourceNode 
 
 /** The value's token as written, or null when the path names no number or boolean. */
 export function meshSourceToken(source: MeshSource, path: MeshSourcePath): string | null {
+  return meshSourceSpan(source, path)?.text ?? null;
+}
+
+/** Where the value's token is in the text, or null when the path names no number or boolean. */
+export function meshSourceSpan(
+  source: MeshSource,
+  path: MeshSourcePath,
+): { readonly start: number; readonly end: number; readonly text: string } | null {
   const node = lookup(source.root, path);
-  return node?.kind === "value" ? node.text : null;
+  return node?.kind === "value" ? { start: node.start, end: node.end, text: node.text } : null;
+}
+
+/**
+ * The path of the value whose token holds `offset`, else of the first value that starts after
+ * it and before `options.before`: what a compiler's `line:column` names. Null for neither.
+ */
+export function meshSourcePathAt(
+  source: MeshSource,
+  offset: number,
+  options: { readonly before?: number } = {},
+): MeshSourcePath | null {
+  let after: { readonly start: number; readonly path: MeshSourcePath } | null = null;
+  const visit = (node: SourceNode, path: MeshSourcePath): MeshSourcePath | null => {
+    if (node.kind === "value") {
+      if (offset >= node.start && offset < node.end) return path;
+      if (
+        node.start >= offset &&
+        node.start < (options.before ?? Number.POSITIVE_INFINITY) &&
+        (!after || node.start < after.start)
+      )
+        after = { start: node.start, path };
+      return null;
+    }
+    const children: readonly (readonly [string | number, SourceNode])[] =
+      node.kind === "object" ? node.entries : node.items.map((item, i) => [i, item] as const);
+    for (const [step, child] of children) {
+      const found = visit(child, [...path, step]);
+      if (found) return found;
+    }
+    return null;
+  };
+  return (
+    visit(source.root, []) ?? (after as { readonly path: MeshSourcePath } | null)?.path ?? null
+  );
 }
 
 /** Python's ints have no negative zero; the game's writer prints one as `-0`. */
@@ -339,7 +385,11 @@ export function writeMeshSource(source: MeshSource, edits: readonly MeshValueEdi
     const node = lookup(source.root, edit.path);
     if (node?.kind !== "value") throw new Error(`no value at ${edit.path.join(".")}`);
     let text: string;
-    if (typeof edit.value === "string") {
+    if (edit.token !== undefined) {
+      if (JSON.parse(edit.token) !== edit.value)
+        throw new Error(`${edit.path.join(".")}: its token is not its value`);
+      text = edit.token;
+    } else if (typeof edit.value === "string") {
       if (!node.text.startsWith('"')) throw new Error(`${edit.path.join(".")} is not a string`);
       if (JSON.parse(node.text) === edit.value) continue;
       text = formatJsonString(edit.value, source.asciiStrings);

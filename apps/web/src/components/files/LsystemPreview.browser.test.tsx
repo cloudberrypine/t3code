@@ -167,6 +167,18 @@ const settle = () =>
     for (let turn = 0; turn < 10; turn++) await Promise.resolve();
   });
 
+/** Waits until no growth is asked for between two looks: the neighbours' prefetch is done. */
+const idle = async (grow: LsystemEditorBinding["grow"]) => {
+  let last = -1;
+  await vi.waitFor(async () => {
+    await settle();
+    const now = vi.mocked(grow).mock.calls.length;
+    const was = last;
+    last = now;
+    expect(now).toBe(was);
+  });
+};
+
 /** Opens the view: its panel's size arrives from a resize observer, and then its first growth. */
 const opened = async (grow: LsystemEditorBinding["grow"]) => {
   await vi.waitFor(() => expect(grow).toHaveBeenCalled());
@@ -362,6 +374,7 @@ it("saves an edited rule in place, and a save of what was grown grows nothing ag
   await settle();
   expect(editor.onDirtyChange).toHaveBeenLastCalledWith(true);
   expect(ui.text()).toContain("Unsaved edits");
+  await idle(editor.grow);
   const grown = vi.mocked(editor.grow).mock.calls.length;
   await ui.click("Save");
   // Written only while the file still holds the text the edit began on.
@@ -560,4 +573,252 @@ it("zooms and pans the picture at once, then draws the window sharp once the ges
   });
   expect(sharp()).toBeNull();
   expect(Number.parseFloat(ui.image()!.style.width)).toBeCloseTo(105 * s, 3);
+});
+
+/** A fuller file: its growth's own fields and a branch type with every kind of field. */
+const fullFern = (maxLength = "40.5") =>
+  `{
+    "ruleContexts": [
+        {
+            "rule": "A = F[+A][-A]",
+            "stepLengthRange": {
+                "x": 20,
+                "y": 20
+            },
+            "evaluateRightAway": false
+        }
+    ],
+    "branchTypes": [
+        {
+            "name": "Stem",
+            "meshes": [],
+            "attributes": [
+                "LeafBranch"
+            ],
+            "underground": false,
+            "dimension": {
+                "maxLength": ${maxLength},
+                "taper": true
+            },
+            "color": {
+                "color1": {
+                    "x": 0.5,
+                    "y": 0.25,
+                    "z": 0,
+                    "w": 1
+                }
+            },
+            "leaf": {
+                "tipMesh": {
+                    "filePath": "meshes/FernLeaf.json",
+                    "filePathSentinel": true
+                }
+            }
+        }
+    ],
+    "initialGeneration": 2,
+    "maxGeneration": 0,
+    "previewSeed": 1000,
+    "previewGeneration": 0,
+    "generationDuration": 1.5,
+    "initialForwardDirection": {
+        "x": 0,
+        "y": -1
+    }
+}`;
+
+it("shows every field of the file in tabs, and each change writes its value in place and grows", async () => {
+  selects.clear();
+  resetEditSessionsForTest();
+  const { editor, element } = editorFor({ contents: fullFern() });
+  await using screen = await render(element(), { router: false });
+  await opened(editor.grow);
+  const ui = controls(screen);
+  const tab = async (name: string) => {
+    const button = [...screen.container.querySelectorAll('[role="tab"]')].find(
+      (node) => node.textContent === name,
+    ) as HTMLButtonElement;
+    await act(() => button.click());
+  };
+  const field = (label: string) =>
+    screen.container.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+  const grownAfter = async (text: string) => {
+    await vi.waitFor(() => expect(textsAsked(editor).at(-1)).toBe(text));
+    await settle();
+  };
+  // The rule context's other fields beside its rule.
+  expect(ui.text()).toContain("stepLengthRange");
+  expect(ui.text()).toContain("evaluateRightAway");
+  // The growth's own fields: typed in place, in the file's form.
+  await tab("Growth");
+  expect(ui.text()).toContain("initialForwardDirection");
+  await ui.set(field("generationDuration"), "2.25");
+  let text = fullFern().replace('"generationDuration": 1.5', '"generationDuration": 2.25');
+  await grownAfter(text);
+  // A number that is no number yet is kept as typed, and grows nothing.
+  await ui.set(field("generationDuration"), "2.");
+  expect(field("generationDuration").getAttribute("aria-invalid")).toBe("true");
+  await settle();
+  expect(textsAsked(editor).at(-1)).toBe(text);
+  // A branch type's card: a flag, a color, a dragged number, a mesh file's path.
+  await tab("Branch types");
+  const card = screen.container.querySelector("details")!;
+  expect(card.textContent).toContain("Stem");
+  await act(() => {
+    card.open = true;
+  });
+  for (const group of card.querySelectorAll("details")) await act(() => void (group.open = true));
+  expect(card.textContent).toContain("attributes");
+  expect(card.textContent).toContain("None. Add entries in the JSON tab.");
+  const flag = [...card.querySelectorAll('[role="checkbox"]')].find((node) =>
+    node.closest("label")?.textContent?.includes("underground"),
+  ) as HTMLElement;
+  await act(() => flag.click());
+  text = text.replace('"underground": false', '"underground": true');
+  await grownAfter(text);
+  const color = card.querySelector<HTMLInputElement>('input[type="color"]')!;
+  expect(color.value).toBe("#804000");
+  await ui.set(color, "#ff0000");
+  text = text.replace(
+    '"x": 0.5,\n                    "y": 0.25',
+    '"x": 1,\n                    "y": 0',
+  );
+  await grownAfter(text);
+  const drag = [...card.querySelectorAll("span")].find((node) => node.textContent === "maxLength")!;
+  const box = drag.getBoundingClientRect();
+  // A made pointer is no active one to capture.
+  drag.setPointerCapture = () => undefined;
+  await act(() => {
+    drag.dispatchEvent(
+      new PointerEvent("pointerdown", {
+        bubbles: true,
+        pointerId: 3,
+        button: 0,
+        clientX: box.left,
+        clientY: box.top,
+      }),
+    );
+    drag.dispatchEvent(
+      new PointerEvent("pointermove", {
+        bubbles: true,
+        pointerId: 3,
+        clientX: box.left + 40,
+        clientY: box.top,
+      }),
+    );
+    drag.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 3 }));
+  });
+  // Ten steps of a tenth: 40.5 to 41.5.
+  text = text.replace('"maxLength": 40.5', '"maxLength": 41.5');
+  await grownAfter(text);
+  await ui.set(field("tipMesh"), "meshes/OtherLeaf.json");
+  text = text.replace("meshes/FernLeaf.json", "meshes/OtherLeaf.json");
+  await grownAfter(text);
+  // The save writes those tokens and every other byte as the file had it.
+  await ui.click("Save");
+  expect(vi.mocked(editor.save).mock.calls[0]).toEqual([text, fullFern()]);
+});
+
+it("edits the same draft in the JSON tab, and says why a text that is no L-system does not grow", async () => {
+  selects.clear();
+  resetEditSessionsForTest();
+  const { editor, element } = editorFor({ contents: fullFern() });
+  await using screen = await render(element(), { router: false });
+  await opened(editor.grow);
+  const ui = controls(screen);
+  const json = async () => {
+    const button = [...screen.container.querySelectorAll('[role="tab"]')].find(
+      (node) => node.textContent === "JSON",
+    ) as HTMLButtonElement;
+    await act(() => button.click());
+    return screen.container.querySelector<HTMLTextAreaElement>(
+      'textarea[aria-label="The L-system\'s JSON"]',
+    )!;
+  };
+  const area = await json();
+  expect(area.value).toBe(fullFern());
+  // A field added there grows, and the other tabs show it.
+  const added = fullFern().replace(
+    '"maxGeneration": 0,',
+    '"maxGeneration": 0,\n    "allowSamePrefabClimbingSupport": true,',
+  );
+  await ui.set(area, added);
+  await vi.waitFor(() => expect(textsAsked(editor).at(-1)).toBe(added));
+  // Half typed, it says why and the last text keeps the picture.
+  await ui.set(area, `${added.slice(0, 40)}`);
+  expect(screen.container.querySelector('[role="alert"]')!.textContent).toMatch(
+    /^Not grown, it is no L-system yet: /,
+  );
+  expect(area.value).toBe(added.slice(0, 40));
+  await settle();
+  expect(textsAsked(editor).at(-1)).toBe(added);
+  // Back in the fields, the text is the last L-system's.
+  const growth = [...screen.container.querySelectorAll('[role="tab"]')].find(
+    (node) => node.textContent === "Growth",
+  ) as HTMLButtonElement;
+  await act(() => growth.click());
+  expect(ui.text()).toContain("allowSamePrefabClimbingSupport");
+  expect((await json()).value).toBe(added);
+});
+
+it("shows a value the compiler refuses at its field, its card opened", async () => {
+  selects.clear();
+  resetEditSessionsForTest();
+  const line =
+    fullFern()
+      .split("\n")
+      .findIndex((text) => text.includes('"maxLength"')) + 1;
+  const grow = vi.fn(async (request: PlantGrowthRequest): Promise<PlantGrowth> =>
+    request.draft.includes('"maxLength": 99')
+      ? {
+          status: "failed",
+          command: "python3 tools/gen_lsystems.py --one Fern.json",
+          reason: `Fern.json (as edited):${line}: error: maxLength is longer than the engine allows`,
+        }
+      : grown(request),
+  );
+  const { element } = editorFor({ contents: fullFern(), grow });
+  await using screen = await render(element(), { router: false });
+  await opened(grow);
+  const ui = controls(screen);
+  const branches = [...screen.container.querySelectorAll('[role="tab"]')].find(
+    (node) => node.textContent === "Branch types",
+  ) as HTMLButtonElement;
+  await act(() => branches.click());
+  const card = screen.container.querySelector("details")!;
+  await act(() => void (card.open = true));
+  for (const group of card.querySelectorAll("details")) await act(() => void (group.open = true));
+  await ui.set(
+    screen.container.querySelector<HTMLInputElement>('input[aria-label="maxLength"]')!,
+    "99",
+  );
+  await vi.waitFor(() =>
+    expect(card.textContent).toContain("maxLength is longer than the engine allows"),
+  );
+  // Its group stays open, and the picture is the last that grew.
+  const group = [...card.querySelectorAll("details")].find((node) =>
+    node.querySelector("summary")?.textContent?.startsWith("dimension"),
+  )!;
+  expect(group.open).toBe(true);
+  expect(ui.image()!.src).toBe(imageOf({ generation: 30, draft: fullFern() }));
+});
+
+it("keeps the picture's room as the tabs change, so no picture grows again", async () => {
+  selects.clear();
+  resetEditSessionsForTest();
+  const { editor, element } = editorFor({ contents: fullFern() });
+  await using screen = await render(element(), { router: false });
+  await opened(editor.grow);
+  await idle(editor.grow);
+  const room = panelRoom(screen);
+  const grown = vi.mocked(editor.grow).mock.calls.length;
+  for (const name of ["Growth", "Branch types", "JSON", "Rules"]) {
+    const button = [...screen.container.querySelectorAll('[role="tab"]')].find(
+      (node) => node.textContent === name,
+    ) as HTMLButtonElement;
+    await act(() => button.click());
+    expect(panelRoom(screen)).toMatchObject({ width: room.width, height: room.height });
+  }
+  await idle(editor.grow);
+  expect(vi.mocked(editor.grow).mock.calls.length).toBe(grown);
 });
