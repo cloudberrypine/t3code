@@ -1,0 +1,307 @@
+import type { ReactNode } from "react";
+import { expect, it, vi } from "vite-plus/test";
+
+import { act, render, type Screen } from "../../../test/render";
+import { resetEditSessionsForTest } from "./editSession";
+import type { LsystemInfo, PlantGrowth, PlantGrowthRequest } from "./lsystemFileActions";
+import { LsystemPreview, type LsystemEditorBinding } from "./LsystemPreview";
+import type { MeshSaveOutcome } from "./meshFileActions";
+
+// Each Select reports its latest props under its trigger's label, away from the dropdown's portal.
+interface SelectProps {
+  readonly value: unknown;
+  readonly onValueChange: (value: unknown) => void;
+  readonly children?: ReactNode;
+}
+const selects = vi.hoisted(() => new Map<string, SelectProps>());
+vi.mock("~/components/ui/select", async () => {
+  const { createContext, use } = await import("react");
+  const Current = createContext<SelectProps | null>(null);
+  return {
+    Select: (props: SelectProps) => <Current value={props}>{props.children}</Current>,
+    SelectTrigger: (props: { "aria-label"?: string; children?: ReactNode }) => {
+      const select = use(Current);
+      if (select && props["aria-label"]) selects.set(props["aria-label"], select);
+      return <button type="button">{props.children}</button>;
+    },
+    SelectValue: ({ children }: { children?: ReactNode }) => <span>{children}</span>,
+    SelectPopup: () => null,
+    SelectItem: () => null,
+  };
+});
+
+const PATH = "data/lsystems/Fern.json";
+const fern = (rule = "A = F[+A][-A]") =>
+  `${JSON.stringify(
+    {
+      ruleContexts: [
+        { rule: "angle = 25", evaluateRightAway: true },
+        { rule, evaluateRightAway: false },
+      ],
+      maxGeneration: 0,
+      previewSeed: 1000,
+      previewGeneration: 0,
+    },
+    null,
+    4,
+  )}\n`;
+
+const ready: LsystemInfo = {
+  status: "ready",
+  root: "/repo",
+  species: ["Fern", "TreeFern"],
+  plants: ["Cecropia", "Fern", "TreeFern"],
+};
+
+/** The engine's answer: a picture a generation, each one segment longer. */
+function grown(request: PlantGrowthRequest): PlantGrowth {
+  return {
+    status: "rendered",
+    command: `python3 dev plant render ${request.species} --seed ${request.seed}`,
+    root: "/repo",
+    species: request.species,
+    buildSeconds: 0.7,
+    seconds: 2.1,
+    pictures: Array.from({ length: request.generations + 1 }, (_, g) => ({
+      asked: g,
+      // The plant stops at generation 4.
+      generation: Math.min(g, 4),
+      seed: request.seed,
+      ticks: 31 * g,
+      alive: true,
+      done: g >= 4,
+      bounds: { left: -g, right: g, height: 10 * g, depth: 2 },
+      segments: g,
+      branches: 1,
+      leaves: g > 1 ? 2 : 0,
+      flowers: 0,
+      fruit: 0,
+      width: 100,
+      height: 200,
+      image: `data:image/png;base64,${btoa(`picture ${g}`)}`,
+    })),
+  };
+}
+
+function editorFor(overrides: Partial<LsystemEditorBinding> = {}) {
+  const editor: LsystemEditorBinding = {
+    sessionKey: `test:${Math.random()}`,
+    path: PATH,
+    contents: fern(),
+    canSave: true,
+    save: vi.fn(async (): Promise<MeshSaveOutcome> => ({ status: "saved" })),
+    info: vi.fn(async () => ready),
+    grow: vi.fn(async (request: PlantGrowthRequest) => grown(request)),
+    onDirtyChange: vi.fn(),
+    ...overrides,
+  };
+  return {
+    editor,
+    element: (next: Partial<LsystemEditorBinding> = {}) => (
+      <LsystemPreview editor={{ ...editor, ...next }} />
+    ),
+  };
+}
+
+/** Lets the server calls' answers arrive, a few promise turns deep. */
+const settle = () =>
+  act(async () => {
+    for (let turn = 0; turn < 10; turn++) await Promise.resolve();
+  });
+
+function controls(screen: Screen) {
+  const text = () => screen.container.textContent ?? "";
+  const button = (label: string) =>
+    [...screen.container.querySelectorAll("button")].find((node) => node.textContent === label)!;
+  const click = async (label: string) => {
+    await act(() => button(label).click());
+    await settle();
+  };
+  const select = async (label: string, value: unknown) => {
+    await act(() => selects.get(label)!.onValueChange(value));
+    await settle();
+  };
+  const set = async (element: HTMLInputElement | HTMLTextAreaElement, value: string) => {
+    const proto = Object.getPrototypeOf(element) as object;
+    await act(() => {
+      Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(element, value);
+      element.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  const rules = () => [...screen.container.querySelectorAll("textarea")];
+  const slider = () => screen.container.querySelector<HTMLInputElement>('input[type="range"]')!;
+  const image = () => screen.container.querySelector("img");
+  const key = async (target: Element, init: KeyboardEventInit) => {
+    await act(() => {
+      target.dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...init }),
+      );
+    });
+    await settle();
+  };
+  return { text, button, click, select, set, rules, slider, image, key };
+}
+
+it("grows the first plant on open and shows each generation on the slider", async () => {
+  selects.clear();
+  resetEditSessionsForTest();
+  const { editor, element } = editorFor();
+  await using screen = await render(element(), { router: false });
+  await settle();
+  const ui = controls(screen);
+  // The file's preview seed, and 30 generations where the file names no limit.
+  expect(editor.grow).toHaveBeenCalledTimes(1);
+  expect(editor.grow).toHaveBeenLastCalledWith({ species: "Fern", seed: 1000, generations: 30 });
+  expect(ui.text()).toContain("Grown in 2.1 s (build 0.7 s)");
+  // The last picture first: the plant stopped growing at generation 4.
+  expect(ui.slider().max).toBe("30");
+  expect(ui.text()).toContain("Generation 4 (grows no more)");
+  await ui.set(ui.slider(), "1");
+  expect(ui.image()!.src).toBe(`data:image/png;base64,${btoa("picture 1")}`);
+  expect(ui.text()).toContain("Generation 1");
+  expect(ui.text()).toContain("1 segment, 1 branch, 0 leaves, 0 flowers, 0 fruit");
+  expect(ui.text()).toContain("2 cm wide, 10 cm tall, roots 2 cm deep");
+  // A plant or a host grows at once; a new seed on Enter.
+  await ui.select("Plant", "TreeFern");
+  expect(editor.grow).toHaveBeenLastCalledWith({
+    species: "TreeFern",
+    seed: 1000,
+    generations: 30,
+  });
+  await ui.select("Host plant", "Cecropia");
+  expect(editor.grow).toHaveBeenLastCalledWith({
+    species: "TreeFern",
+    seed: 1000,
+    generations: 30,
+    host: "Cecropia",
+  });
+  const [seed, generations] = [
+    ...screen.container.querySelectorAll<HTMLInputElement>('input[inputmode="numeric"]'),
+  ];
+  await ui.set(seed!, "7");
+  await ui.set(generations!, "3");
+  expect(editor.grow).toHaveBeenCalledTimes(3);
+  await ui.key(generations!, { key: "Enter" });
+  expect(editor.grow).toHaveBeenLastCalledWith({
+    species: "TreeFern",
+    seed: 7,
+    generations: 3,
+    host: "Cecropia",
+  });
+  // A seed that is no whole number grows nothing.
+  await ui.set(seed!, "x");
+  expect(ui.button("Grow").disabled).toBe(true);
+});
+
+it("saves an edited rule in place and grows the file as saved", async () => {
+  selects.clear();
+  resetEditSessionsForTest();
+  const { editor, element } = editorFor();
+  await using screen = await render(element(), { router: false });
+  await settle();
+  const ui = controls(screen);
+  expect(ui.rules().map((rule) => rule.value)).toEqual(["angle = 25", "A = F[+A][-A]"]);
+  expect(ui.button("Save").disabled).toBe(true);
+  await ui.set(ui.rules()[1]!, "A = F[+A]");
+  expect(editor.onDirtyChange).toHaveBeenLastCalledWith(true);
+  expect(ui.text()).toContain("Unsaved edits");
+  // Unsaved text is not grown.
+  expect(editor.grow).toHaveBeenCalledTimes(1);
+  await ui.click("Save");
+  // Written only while the file still holds the text the edit began on.
+  expect(vi.mocked(editor.save).mock.calls[0]).toEqual([fern("A = F[+A]"), fern()]);
+  expect(ui.text()).toContain("Saved");
+  expect(editor.onDirtyChange).toHaveBeenLastCalledWith(false);
+  expect(editor.grow).toHaveBeenCalledTimes(2);
+  // The save's own echo from disk grows nothing again.
+  await screen.rerender(element({ contents: fern("A = F[+A]") }));
+  await settle();
+  expect(editor.grow).toHaveBeenCalledTimes(2);
+  // The keyboard saves from the rule's field.
+  await ui.set(ui.rules()[1]!, "A = F");
+  await ui.key(ui.rules()[1]!, { key: "s", metaKey: true });
+  expect(vi.mocked(editor.save).mock.calls[1]).toEqual([fern("A = F"), fern("A = F[+A]")]);
+  expect(editor.grow).toHaveBeenCalledTimes(3);
+});
+
+it("follows the file on disk, growing it again, and asks before dropping unsaved edits", async () => {
+  selects.clear();
+  resetEditSessionsForTest();
+  const { editor, element } = editorFor();
+  await using screen = await render(element(), { router: false });
+  await settle();
+  const ui = controls(screen);
+  // An agent changes the rule: the view reads it and grows it.
+  await screen.rerender(element({ contents: fern("A = FF") }));
+  await settle();
+  expect(ui.rules()[1]!.value).toBe("A = FF");
+  expect(editor.grow).toHaveBeenCalledTimes(2);
+  // Over an unsaved edit, the change waits for the user.
+  await ui.set(ui.rules()[1]!, "A = FFF");
+  await screen.rerender(element({ contents: fern("A = G") }));
+  await settle();
+  expect(ui.text()).toContain("The file changed on disk");
+  expect(ui.rules()[1]!.value).toBe("A = FFF");
+  expect(ui.button("Save").disabled).toBe(true);
+  await ui.click("Keep my edits");
+  expect(ui.text()).not.toContain("changed on disk");
+  expect(ui.text()).toContain("Unsaved edits");
+  await screen.rerender(element({ contents: fern("A = H") }));
+  await settle();
+  await ui.click("Reload from disk");
+  expect(ui.rules()[1]!.value).toBe("A = H");
+  expect(editor.grow).toHaveBeenCalledTimes(3);
+});
+
+it("keeps the edits when a save finds the file changed on disk", async () => {
+  selects.clear();
+  resetEditSessionsForTest();
+  const save = vi.fn(async (): Promise<MeshSaveOutcome> => ({
+    status: "changed",
+    contents: fern("A = Z"),
+  }));
+  const { editor, element } = editorFor({ save });
+  await using screen = await render(element(), { router: false });
+  await settle();
+  const ui = controls(screen);
+  await ui.set(ui.rules()[1]!, "A = Y");
+  await ui.click("Save");
+  expect(ui.text()).toContain("Not saved: the file changed on disk");
+  expect(ui.text()).toContain("The file changed on disk");
+  expect(ui.rules()[1]!.value).toBe("A = Y");
+  expect(editor.grow).toHaveBeenCalledTimes(1);
+});
+
+it("says why it grows nothing, and what a failed growth ran", async () => {
+  selects.clear();
+  resetEditSessionsForTest();
+  const unavailable = editorFor({
+    info: vi.fn(async (): Promise<LsystemInfo> => ({
+      status: "unavailable",
+      reason: "No prefab in data/prefabs grows this L-system.",
+    })),
+  });
+  {
+    await using screen = await render(unavailable.element(), { router: false });
+    await settle();
+    expect(screen.container.textContent).toContain(
+      "Not grown: No prefab in data/prefabs grows this L-system.",
+    );
+    expect(unavailable.editor.grow).not.toHaveBeenCalled();
+    // The rules stay editable.
+    expect(controls(screen).rules()).toHaveLength(2);
+  }
+  resetEditSessionsForTest();
+  const failing = editorFor({
+    grow: vi.fn(async (): Promise<PlantGrowth> => ({
+      status: "failed",
+      command: "python3 dev plant render Fern --seed 1000",
+      reason: "rule 2: unknown symbol Q.",
+    })),
+  });
+  await using screen = await render(failing.element(), { router: false });
+  await settle();
+  expect(screen.container.textContent).toContain(
+    "The growth failed (python3 dev plant render Fern --seed 1000): rule 2: unknown symbol Q.",
+  );
+});

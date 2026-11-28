@@ -3,6 +3,9 @@ import {
   OrchestrationDispatchCommandError,
   PolyzoniaMeshSaveError,
   PolyzoniaMeshValidateError,
+  PolyzoniaPlantError,
+  type PolyzoniaLsystemInfoInput,
+  type PolyzoniaPlantRenderInput,
   type PolyzoniaMeshSaveInput,
   type PolyzoniaMeshSaveResult,
   type PolyzoniaMeshValidateInput,
@@ -141,6 +144,7 @@ import * as DocumentText from "./provider/DocumentText.ts";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as CommandWatches from "./commandWatch/CommandWatchService.ts";
 import { validatePolyzoniaMesh } from "./polyzoniaMesh/MeshValidator.ts";
+import { polyzoniaLsystemInfo, renderPolyzoniaPlant } from "./polyzoniaPlant/PlantRender.ts";
 import * as SecretRequests from "./secrets/SecretRequests.ts";
 import * as GuestShareService from "./guest/GuestShareService.ts";
 import {
@@ -1612,6 +1616,52 @@ export const layerWsRpc = (
             }),
         });
       });
+      // The L-system view: a file inside a known workspace only, grown by its checkout's engine.
+      const lsystemFileInWorkspace = Effect.fn("ws.polyzoniaLsystemFile")(function* (input: {
+        readonly cwd: string;
+        readonly relativePath: string;
+      }) {
+        if (Option.isNone(knownWorkspaces))
+          return yield* new PolyzoniaPlantError({ message: "This server cannot read workspaces." });
+        yield* knownWorkspaces.value.assertContains(input.cwd);
+        const target = yield* workspacePaths.resolveRelativePathWithinRoot({
+          workspaceRoot: input.cwd,
+          relativePath: input.relativePath,
+        });
+        return target.absolutePath;
+      });
+      const plantFailure = (cause: unknown) =>
+        new PolyzoniaPlantError({
+          message: cause instanceof Error ? cause.message : String(cause),
+          cause,
+        });
+      const lsystemInfoInWorkspace = Effect.fn("ws.polyzoniaLsystemInfo")(function* (
+        input: PolyzoniaLsystemInfoInput,
+      ) {
+        const file = yield* lsystemFileInWorkspace(input);
+        return yield* Effect.tryPromise({
+          try: () => polyzoniaLsystemInfo(file, input.cwd),
+          catch: plantFailure,
+        });
+      });
+      const renderPlantInWorkspace = Effect.fn("ws.polyzoniaPlantRender")(function* (
+        input: PolyzoniaPlantRenderInput,
+      ) {
+        const file = yield* lsystemFileInWorkspace(input);
+        return yield* Effect.tryPromise({
+          // Interrupting the request (the client went away) stops the render.
+          try: (signal) =>
+            renderPolyzoniaPlant(file, {
+              workspaceRoot: input.cwd,
+              species: input.species,
+              host: input.host,
+              seed: input.seed,
+              generations: input.generations,
+              signal,
+            }),
+          catch: plantFailure,
+        });
+      });
       // Compares and writes in one request, so a change on disk that the preview has not seen
       // yet is never overwritten.
       const savePolyzoniaMeshInWorkspace = Effect.fn("ws.polyzoniaMeshSave")(function* (
@@ -2472,6 +2522,22 @@ export const layerWsRpc = (
               cause._tag === "PolyzoniaMeshValidateError"
                 ? cause
                 : new PolyzoniaMeshValidateError({ message: cause.message, cause }),
+            ),
+          ),
+        [WS_METHODS.polyzoniaLsystemInfo]: (input) =>
+          lsystemInfoInWorkspace(input).pipe(
+            Effect.mapError((cause) =>
+              cause._tag === "PolyzoniaPlantError"
+                ? cause
+                : new PolyzoniaPlantError({ message: cause.message, cause }),
+            ),
+          ),
+        [WS_METHODS.polyzoniaPlantRender]: (input) =>
+          renderPlantInWorkspace(input).pipe(
+            Effect.mapError((cause) =>
+              cause._tag === "PolyzoniaPlantError"
+                ? cause
+                : new PolyzoniaPlantError({ message: cause.message, cause }),
             ),
           ),
         [WS_METHODS.polyzoniaMeshSave]: (input) =>

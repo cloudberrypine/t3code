@@ -1,5 +1,5 @@
 /**
- * Polyzonia mesh JSON, edited in place. The meshes come in several layouts, so a save never
+ * Polyzonia mesh and L-system JSON, edited in place. The meshes come in several layouts, so a save never
  * re-serializes: it replaces only the edited values' tokens, each in the file's own number style
  * (MeshNumberStyle), and keeps every other byte. A save with no edits returns the file unchanged.
  */
@@ -41,11 +41,13 @@ export interface MeshSource {
    * field in Python's style among fields the game wrote.
    */
   readonly fieldStyles: ReadonlyMap<string, MeshNumberStyle>;
+  /** Strings write characters past ASCII as `\u` escapes, as Python's json does: no string in the file holds one raw. */
+  readonly asciiStrings: boolean;
 }
 
 export interface MeshValueEdit {
   readonly path: MeshSourcePath;
-  readonly value: number | boolean;
+  readonly value: number | boolean | string;
 }
 
 const COORDINATE_KEYS = new Set(["vertices", "boundsMin", "boundsMax"]);
@@ -56,6 +58,8 @@ class SourceParser {
   index = 0;
   /** Whitespace between tokens rules out the compact layout; a final newline does not. */
   whitespaceBetweenTokens = false;
+  /** A string holds a character past ASCII as it is, not escaped. */
+  rawNonAscii = false;
   readonly numbers: {
     readonly text: string;
     readonly coordinate: boolean;
@@ -118,7 +122,9 @@ class SourceParser {
     }
     if (this.index >= this.text.length) throw new Error("unterminated string");
     this.index++;
-    return JSON.parse(this.text.slice(start, this.index)) as string;
+    const token = this.text.slice(start, this.index);
+    if (/[^\x20-\x7e]/.test(token)) this.rawNonAscii = true;
+    return JSON.parse(token) as string;
   }
 
   object(parentKey: string | null, field: string): SourceNode {
@@ -219,7 +225,7 @@ export function parseMeshSource(text: string): MeshSource | null {
   try {
     const parser = new SourceParser(text);
     const root = parser.parse();
-    return { text, root, ...detectStyle(parser) };
+    return { text, root, ...detectStyle(parser), asciiStrings: !parser.rawNonAscii };
   } catch {
     return null;
   }
@@ -303,9 +309,28 @@ export function storedMeshNumber(
   return Number(formatMeshNumber(value, style, { coordinate }));
 }
 
+const SHORT_ESCAPES: Record<string, string> = {
+  '"': '\\"',
+  "\\": "\\\\",
+  "\n": "\\n",
+  "\r": "\\r",
+  "\t": "\\t",
+  "\b": "\\b",
+  "\f": "\\f",
+};
+
+/** A JSON string as Python's json and the game's writer write it: `\n`-style escapes, `\u00xx` below space. */
+export function formatJsonString(value: string, ascii: boolean): string {
+  const unsafe = ascii ? /["\\\x00-\x1f\x7f-\uffff]/g : /["\\\x00-\x1f]/g;
+  return `"${value.replace(
+    unsafe,
+    (char) => SHORT_ESCAPES[char] ?? `\\u${char.charCodeAt(0).toString(16).padStart(4, "0")}`,
+  )}"`;
+}
+
 /**
  * The file with each edit's token replaced, every other byte unchanged. Edits must name existing
- * number or boolean values (the mesh editor never adds or removes keys); an edit to a value that
+ * number, boolean or string values (the mesh editor never adds or removes keys); an edit to a value that
  * is already what the file holds keeps its token as written.
  */
 export function writeMeshSource(source: MeshSource, edits: readonly MeshValueEdit[]): string {
@@ -314,7 +339,11 @@ export function writeMeshSource(source: MeshSource, edits: readonly MeshValueEdi
     const node = lookup(source.root, edit.path);
     if (node?.kind !== "value") throw new Error(`no value at ${edit.path.join(".")}`);
     let text: string;
-    if (typeof edit.value === "boolean") {
+    if (typeof edit.value === "string") {
+      if (!node.text.startsWith('"')) throw new Error(`${edit.path.join(".")} is not a string`);
+      if (JSON.parse(node.text) === edit.value) continue;
+      text = formatJsonString(edit.value, source.asciiStrings);
+    } else if (typeof edit.value === "boolean") {
       if (node.text !== "true" && node.text !== "false")
         throw new Error(`${edit.path.join(".")} is not a boolean`);
       text = String(edit.value);

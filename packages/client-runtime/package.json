@@ -7,6 +7,10 @@
       "types": "./src/polyzoniaAnimation.ts",
       "default": "./src/polyzoniaAnimation.ts"
     },
+    "./polyzonia-lsystem": {
+      "types": "./src/polyzoniaLsystem.ts",
+      "default": "./src/polyzoniaLsystem.ts"
+    },
     "./polyzonia-mesh": {
       "types": "./src/polyzoniaMesh.ts",
       "default": "./src/polyzoniaMesh.ts"

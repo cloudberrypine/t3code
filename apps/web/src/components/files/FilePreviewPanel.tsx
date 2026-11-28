@@ -5,11 +5,14 @@ import { m, type MessageResolver } from "~/i18n/messages";
 import { namedClipboardTarget, useCopyToClipboard } from "~/hooks/useCopyToClipboard";
 import { Spinner } from "~/components/ui/spinner";
 import { parsePolyzoniaMesh } from "@t3tools/client-runtime/polyzonia-mesh";
+import { parsePolyzoniaLsystem } from "@t3tools/client-runtime/polyzonia-lsystem";
 import { ANGELSCRIPT_CSS, angelScriptCacheKey } from "~/lib/angelScriptRendering";
 import { SOURCE_REFERENCE_CSS } from "~/lib/angelScriptReferences";
 import { BEHAVIOUR_CSS } from "~/lib/behaviourRendering";
 import { ANGELSCRIPT_SYNTAX_LANGUAGE } from "~/lib/angelScriptSyntax";
+import { FileLsystemPreview } from "./FileLsystemPreview";
 import { FileMeshPreview } from "./FileMeshPreview";
+import { lsystemEditSessionKey, useHeldLsystemEdit } from "./lsystemEditSession";
 import { meshEditSessionKey, useHeldMeshEdit } from "./meshEditSession";
 import { createFileRevealHighlight } from "./fileRevealHighlight";
 import { useFileSourceNavigation } from "./useFileSourceNavigation";
@@ -1269,12 +1272,14 @@ function RenderedMarkdownSurface({
 }
 
 function renderedToggleLabel(
-  mode: "markdown" | "mermaid" | "html" | "table" | "mesh",
+  mode: "markdown" | "mermaid" | "html" | "table" | "mesh" | "lsystem",
   rendered: boolean,
   resolve: MessageResolver,
 ): string {
   if (mode === "mesh")
     return rendered ? resolve(msg("Show JSON source")) : resolve(msg("Show mesh preview"));
+  if (mode === "lsystem")
+    return rendered ? resolve(msg("Show JSON source")) : resolve(msg("Show L-system view"));
   if (mode === "mermaid")
     return rendered ? resolve(msg("Show Mermaid source")) : resolve(msg("Show rendered diagram"));
   if (mode === "markdown")
@@ -1390,6 +1395,17 @@ export default function FilePreviewPanel({
       ? parsePolyzoniaMesh(previewPath, file.data.contents, file.data.truncated)
       : null) ?? heldMesh;
   const [renderMeshPreferred, setRenderMeshPreferred] = useState(true);
+  // Polyzonia: a data/lsystems file of a rewrite checkout, grown by its engine, held the same way.
+  const heldLsystem = useHeldLsystemEdit(
+    lsystemEditSessionKey(environmentId, cwd, previewPath ?? ""),
+  );
+  const lsystem =
+    mesh === null
+      ? ((file.data && previewPath && !file.data.truncated
+          ? parsePolyzoniaLsystem(previewPath, file.data.contents)
+          : null) ?? heldLsystem)
+      : null;
+  const [renderLsystemPreferred, setRenderLsystemPreferred] = useState(true);
   const [explorerOpen, setExplorerOpen] = useState(initialExplorerOpen);
   const showExplorer = shouldShowFileExplorer({
     relativePath: previewPath,
@@ -1433,17 +1449,20 @@ export default function FilePreviewPanel({
   const renderBrowserFile = isPdf || (isHtml && renderBrowserFilePreferred && revealHandled);
   const renderTable = tableDelimiter !== null && renderTablePreferred && revealHandled;
   const renderMesh = mesh !== null && renderMeshPreferred && revealHandled;
+  const renderLsystem = lsystem !== null && renderLsystemPreferred && revealHandled;
   const renderedMode = mesh
     ? ("mesh" as const)
-    : isMermaid
-      ? ("mermaid" as const)
-      : isMarkdown
-        ? ("markdown" as const)
-        : tableDelimiter
-          ? ("table" as const)
-          : isHtml
-            ? ("html" as const)
-            : null;
+    : lsystem
+      ? ("lsystem" as const)
+      : isMermaid
+        ? ("mermaid" as const)
+        : isMarkdown
+          ? ("markdown" as const)
+          : tableDelimiter
+            ? ("table" as const)
+            : isHtml
+              ? ("html" as const)
+              : null;
   const canToggleRendered =
     previewPath !== null && attachment === undefined && renderedMode !== null;
   const showsRawText =
@@ -1454,6 +1473,7 @@ export default function FilePreviewPanel({
     !(tableDelimiter && renderTable) &&
     !renderBrowserFile &&
     !renderMesh &&
+    !renderLsystem &&
     !isDocument;
   const mayOpenEditor =
     previewPath !== null &&
@@ -1466,6 +1486,7 @@ export default function FilePreviewPanel({
     !renderBrowserFile &&
     !renderMermaid &&
     !renderMesh &&
+    !renderLsystem &&
     !(isMarkdown && renderMarkdown) &&
     !(tableDelimiter && renderTable);
   const copyableContents =
@@ -1526,22 +1547,26 @@ export default function FilePreviewPanel({
   };
   const rendered = mesh
     ? renderMesh
-    : isMermaid
-      ? renderMermaid
-      : isMarkdown
-        ? renderMarkdown
-        : tableDelimiter
-          ? renderTable
-          : renderBrowserFile;
+    : lsystem
+      ? renderLsystem
+      : isMermaid
+        ? renderMermaid
+        : isMarkdown
+          ? renderMarkdown
+          : tableDelimiter
+            ? renderTable
+            : renderBrowserFile;
   const setRenderedPreferred = mesh
     ? setRenderMeshPreferred
-    : isMermaid
-      ? setRenderMermaidPreferred
-      : isMarkdown
-        ? setRenderMarkdownPreferred
-        : tableDelimiter
-          ? setRenderTablePreferred
-          : setRenderBrowserFilePreferred;
+    : lsystem
+      ? setRenderLsystemPreferred
+      : isMermaid
+        ? setRenderMermaidPreferred
+        : isMarkdown
+          ? setRenderMarkdownPreferred
+          : tableDelimiter
+            ? setRenderTablePreferred
+            : setRenderBrowserFilePreferred;
   const canOpenInBrowser =
     canOperatePreview &&
     previewPath !== null &&
@@ -1895,6 +1920,16 @@ export default function FilePreviewPanel({
               canSave={canWriteFiles && !isHostFile}
               onPendingChange={onPendingChange}
             />
+          ) : relativePath && heldLsystem && renderLsystem && file.error && file.data === null ? (
+            <FileLsystemPreview
+              key={`${environmentId}:${cwd}:${relativePath}`}
+              environmentId={environmentId}
+              cwd={cwd}
+              relativePath={relativePath}
+              contents=""
+              canSave={canWriteFiles && !isHostFile}
+              onPendingChange={onPendingChange}
+            />
           ) : relativePath && file.error && file.data === null ? (
             <div
               role="alert"
@@ -1941,6 +1976,16 @@ export default function FilePreviewPanel({
                 contents={file.data.contents}
                 mesh={mesh}
                 canSave={canWriteFiles && !isHostFile}
+                onPendingChange={onPendingChange}
+              />
+            ) : lsystem && renderLsystem ? (
+              <FileLsystemPreview
+                key={`${environmentId}:${cwd}:${relativePath}`}
+                environmentId={environmentId}
+                cwd={cwd}
+                relativePath={relativePath}
+                contents={file.data.contents}
+                canSave={canWriteFiles && !isHostFile && !file.data.truncated}
                 onPendingChange={onPendingChange}
               />
             ) : renderMermaid ? (

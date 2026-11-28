@@ -70,6 +70,7 @@ export * from "./usage.ts";
 export * from "./scheduledTask.ts";
 export * from "./commandWatch.ts";
 export * from "./polyzoniaMeshValidation.ts";
+export * from "./polyzoniaPlant.ts";
 export * from "./worktreeMcp.ts";
 export * from "./resourceTelemetry.ts";
 export * from "./rpc.ts";

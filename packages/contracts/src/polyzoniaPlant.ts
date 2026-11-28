@@ -1,0 +1,104 @@
+/**
+ * Fork: the L-system view's server side. For a file in a polyzonia-rewrite checkout's
+ * data/lsystems, the server names the plants that grow it (from the checkout's prefabs) and grows
+ * one with that checkout's own `./dev plant render`: the engine grows it, never this app.
+ */
+import * as Schema from "effect/Schema";
+
+import { TrimmedNonEmptyString } from "./baseSchemas.ts";
+
+/** As projects.writeFile allows. */
+const PLANT_PATH_MAX_LENGTH = 512;
+/** A species name as the engine's prefabs spell it: Cecropia, LoveVine. */
+const SpeciesName = Schema.String.check(Schema.isPattern(/^[A-Za-z][A-Za-z0-9_]{0,63}$/));
+
+export const PolyzoniaLsystemInfoInput = Schema.Struct({
+  cwd: TrimmedNonEmptyString,
+  relativePath: Schema.NonEmptyString.check(Schema.isMaxLength(PLANT_PATH_MAX_LENGTH)),
+});
+export type PolyzoniaLsystemInfoInput = typeof PolyzoniaLsystemInfoInput.Type;
+
+export const PolyzoniaLsystemInfo = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("ready"),
+    /** The checkout the file is in, where `./dev plant render` runs. */
+    root: Schema.String,
+    /** The species whose prefab grows this L-system, sorted. */
+    species: Schema.Array(Schema.String),
+    /** Every species the engine grows from an L-system, for a vine's host. */
+    plants: Schema.Array(Schema.String),
+  }),
+  /** Not a file the engine can grow here: no checkout, no prefab for it, or no plant render yet. */
+  Schema.Struct({ status: Schema.Literal("unavailable"), reason: Schema.String }),
+]);
+export type PolyzoniaLsystemInfo = typeof PolyzoniaLsystemInfo.Type;
+
+export const PolyzoniaPlantRenderInput = Schema.Struct({
+  cwd: TrimmedNonEmptyString,
+  relativePath: Schema.NonEmptyString.check(Schema.isMaxLength(PLANT_PATH_MAX_LENGTH)),
+  species: SpeciesName,
+  /** A grown plant there first, for a vine to climb. */
+  host: Schema.optionalKey(SpeciesName),
+  seed: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(2 ** 31 - 1)),
+  /** The last generation: one picture each for 0 to this. */
+  generations: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(400)),
+});
+export type PolyzoniaPlantRenderInput = typeof PolyzoniaPlantRenderInput.Type;
+
+export const PolyzoniaPlantPicture = Schema.Struct({
+  /** The generation asked for, and the one it reached (lower once it grows no more). */
+  asked: Schema.Number,
+  generation: Schema.Number,
+  seed: Schema.Number,
+  ticks: Schema.Number,
+  alive: Schema.Boolean,
+  /** It grows no more. */
+  done: Schema.Boolean,
+  /** Its segments' bounds from its base, cm. */
+  bounds: Schema.Struct({
+    left: Schema.Number,
+    right: Schema.Number,
+    height: Schema.Number,
+    depth: Schema.Number,
+  }),
+  segments: Schema.Number,
+  branches: Schema.Number,
+  leaves: Schema.Number,
+  flowers: Schema.Number,
+  fruit: Schema.Number,
+  width: Schema.Number,
+  height: Schema.Number,
+  /** The PNG as a data URL. Every picture of one render has the same framing. */
+  image: Schema.String,
+});
+export type PolyzoniaPlantPicture = typeof PolyzoniaPlantPicture.Type;
+
+export const PolyzoniaPlantRenderResult = Schema.Union([
+  Schema.Struct({
+    status: Schema.Literal("rendered"),
+    /** As run, from `root`. */
+    command: Schema.String,
+    root: Schema.String,
+    species: Schema.String,
+    /** Seconds the checkout's build took, and the whole run. */
+    buildSeconds: Schema.Number,
+    seconds: Schema.Number,
+    pictures: Schema.Array(PolyzoniaPlantPicture),
+  }),
+  Schema.Struct({ status: Schema.Literal("unavailable"), reason: Schema.String }),
+  /** The render ran and failed (a rule the build refuses, a species it does not know). */
+  Schema.Struct({
+    status: Schema.Literal("failed"),
+    command: Schema.String,
+    reason: Schema.String,
+  }),
+]);
+export type PolyzoniaPlantRenderResult = typeof PolyzoniaPlantRenderResult.Type;
+
+export class PolyzoniaPlantError extends Schema.TaggedError<PolyzoniaPlantError>()(
+  "PolyzoniaPlantError",
+  {
+    message: Schema.String,
+    cause: Schema.optional(Schema.Defect()),
+  },
+) {}

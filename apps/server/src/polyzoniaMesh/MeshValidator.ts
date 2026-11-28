@@ -23,25 +23,36 @@ export interface MeshValidatorRun {
   readonly error?: { readonly code?: unknown; readonly killed?: boolean; readonly message: string };
 }
 
+export interface RunOptions {
+  readonly signal?: AbortSignal | undefined;
+  /** 120 s unless given. */
+  readonly timeoutMs?: number | undefined;
+  /** Added to the server's environment. */
+  readonly env?: Readonly<Record<string, string>> | undefined;
+}
+
 export type RunCommand = (
   command: string,
   args: readonly string[],
   cwd: string,
-  signal?: AbortSignal,
+  options?: RunOptions,
 ) => Promise<MeshValidatorRun>;
 
-const runCommand: RunCommand = (command, args, cwd, signal) =>
+/** One run of a checkout's script, the L-system view's plant render too. */
+export const runCommand: RunCommand = (command, args, cwd, options = {}) =>
   new Promise((resolve) => {
+    const { signal } = options;
     const child = NodeChildProcess.execFile(
       command,
       args,
       // The timeout stops it for certain, even one that ignores SIGTERM.
       {
         cwd,
-        timeout: TIMEOUT_MS,
+        timeout: options.timeoutMs ?? TIMEOUT_MS,
         maxBuffer: MAX_OUTPUT_BYTES,
         windowsHide: true,
         killSignal: "SIGKILL",
+        ...(options.env ? { env: { ...process.env, ...options.env } } : {}),
       },
       (error, stdout, stderr) => {
         signal?.removeEventListener("abort", abandon);
@@ -74,7 +85,7 @@ async function limited<T>(task: () => Promise<T>): Promise<T> {
   }
 }
 
-const exists = (path: string) =>
+export const exists = (path: string) =>
   NodeFSP.stat(path).then(
     () => true,
     () => false,
@@ -132,12 +143,12 @@ export function parseValidateMeshPy(stdout: string): PolyzoniaMeshFinding[] | st
   }
 }
 
-function tail(text: string) {
+export function tail(text: string) {
   const lines = text.trim().split("\n");
   return lines.slice(-6).join("\n").slice(-1200);
 }
 
-const inside = (root: string, path: string) => {
+export const inside = (root: string, path: string) => {
   const relative = NodePath.relative(root, path);
   return relative === "" || (!relative.startsWith("..") && !NodePath.isAbsolute(relative));
 };
@@ -147,6 +158,24 @@ export interface ValidateMeshOptions {
   readonly workspaceRoot?: string;
   readonly run?: RunCommand;
   readonly signal?: AbortSignal;
+}
+
+/** A checkout's Python script, through `python3`, else `python` (Windows' name for it). */
+export async function runPython(
+  run: RunCommand,
+  args: readonly string[],
+  cwd: string,
+  options: RunOptions,
+): Promise<{ command: string; result: MeshValidatorRun }> {
+  const result = await limited(() => run("python3", args, cwd, options));
+  if (result.error?.code !== "ENOENT") return { command: "python3", result };
+  return { command: "python", result: await limited(() => run("python", args, cwd, options)) };
+}
+
+/** ./dev's refusal of a Python older than it needs (exit 2), or null. */
+export function devNeedsPython(result: MeshValidatorRun): string | null {
+  const needs = /^dev: needs Python .*$/m.exec(result.stderr)?.[0];
+  return result.code === 2 && needs ? needs : null;
 }
 
 /** `file` is the mesh's path inside the workspace. */
@@ -190,12 +219,9 @@ export async function validatePolyzoniaMesh(
         : "No mesh validator in this checkout.",
     };
   }
-  let result = await limited(() => run(command, args, root, signal));
-  // Windows installs Python as `python`.
-  if (result.error?.code === "ENOENT" && command === "python3") {
-    command = "python";
-    result = await limited(() => run(command, args, root, signal));
-  }
+  const ran = await runPython(run, args, root, { signal });
+  command = ran.command;
+  const { result } = ran;
   const shown = [command, ...args].join(" ");
   if (result.error) {
     if (result.error.code === "ENOENT")
@@ -209,8 +235,8 @@ export async function validatePolyzoniaMesh(
     };
   }
   // ./dev refuses a Python older than it needs: no check to run here, as no validator is.
-  const needs = /^dev: needs Python .*$/m.exec(result.stderr)?.[0];
-  if (result.code === 2 && needs) return { status: "unavailable", reason: needs };
+  const needs = devNeedsPython(result);
+  if (needs) return { status: "unavailable", reason: needs };
   const findings = parse(result.stdout);
   if (typeof findings === "string")
     return {

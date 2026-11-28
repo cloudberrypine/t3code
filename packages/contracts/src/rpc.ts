@@ -456,6 +456,13 @@ import {
   PolyzoniaMeshValidateResult,
 } from "./polyzoniaMeshValidation.ts";
 import {
+  PolyzoniaLsystemInfo,
+  PolyzoniaLsystemInfoInput,
+  PolyzoniaPlantError,
+  PolyzoniaPlantRenderInput,
+  PolyzoniaPlantRenderResult,
+} from "./polyzoniaPlant.ts";
+import {
   ProjectCloneActionInput,
   ProjectCloneActionResult,
   ProjectCloneListEvent,
@@ -652,6 +659,10 @@ export const WS_METHODS = {
   polyzoniaMeshValidate: "polyzonia.meshValidate",
   /** Fork: saves a mesh only while the file still holds the text its edits began from. */
   polyzoniaMeshSave: "polyzonia.meshSave",
+  /** Fork: the plants that grow an L-system file, for the L-system view. */
+  polyzoniaLsystemInfo: "polyzonia.lsystemInfo",
+  /** Fork: grows a plant with its checkout's `./dev plant render`, one picture a generation. */
+  polyzoniaPlantRender: "polyzonia.plantRender",
 
   cloudGetRelayClientStatus: "cloud.getRelayClientStatus",
   cloudInstallRelayClient: "cloud.installRelayClient",
@@ -2405,6 +2416,20 @@ const WsPolyzoniaMeshValidateRpc = Rpc.make(WS_METHODS.polyzoniaMeshValidate, {
   error: Schema.Union([PolyzoniaMeshValidateError, EnvironmentAuthorizationError]),
 });
 
+/** Fork: the L-system view's plants for a file. */
+const WsPolyzoniaLsystemInfoRpc = Rpc.make(WS_METHODS.polyzoniaLsystemInfo, {
+  payload: PolyzoniaLsystemInfoInput,
+  success: PolyzoniaLsystemInfo,
+  error: Schema.Union([PolyzoniaPlantError, EnvironmentAuthorizationError]),
+});
+
+/** Fork: the L-system view's growth, by the engine. */
+const WsPolyzoniaPlantRenderRpc = Rpc.make(WS_METHODS.polyzoniaPlantRender, {
+  payload: PolyzoniaPlantRenderInput,
+  success: PolyzoniaPlantRenderResult,
+  error: Schema.Union([PolyzoniaPlantError, EnvironmentAuthorizationError]),
+});
+
 /** Fork: the mesh preview's save, refused when the file changed on disk. */
 const WsPolyzoniaMeshSaveRpc = Rpc.make(WS_METHODS.polyzoniaMeshSave, {
   payload: PolyzoniaMeshSaveInput,
@@ -2526,6 +2551,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsCommandWatchesStopRpc,
   WsPolyzoniaMeshValidateRpc,
   WsPolyzoniaMeshSaveRpc,
+  WsPolyzoniaLsystemInfoRpc,
+  WsPolyzoniaPlantRenderRpc,
   WsServerReportClientActivityRpc,
   WsCloudGetRelayClientStatusRpc,
   WsCloudInstallRelayClientRpc,

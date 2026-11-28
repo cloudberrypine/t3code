@@ -1,0 +1,403 @@
+/**
+ * Polyzonia: the L-system view. A data/lsystems file of a polyzonia-rewrite checkout, grown by that
+ * checkout's engine (`./dev plant render`, through the server) at a seed, one picture a
+ * generation for the slider, with each rule context's text editable in place. Saving writes only
+ * the edited rules and regrows; a change on disk regrows too, and over unsaved edits it asks.
+ */
+import { useGT } from "gt-react";
+import { useEffect, useState } from "react";
+import { withLsystemRules } from "@t3tools/client-runtime/polyzonia-lsystem";
+
+import { Button } from "~/components/ui/button";
+import { Input } from "~/components/ui/input";
+import {
+  Select,
+  SelectItem,
+  SelectPopup,
+  SelectTrigger,
+  SelectValue,
+} from "~/components/ui/select";
+
+import {
+  expectedOnDisk,
+  isDirty,
+  keepEditing,
+  reloadFromDisk,
+  saveRefused,
+  savedEdit,
+  showEdit,
+  textToSave,
+} from "./editSession";
+import type { LsystemInfo, PlantGrowth, PlantGrowthRequest } from "./lsystemFileActions";
+import { useLsystemEditSession } from "./lsystemEditSession";
+import { MeshConflictBanner } from "./MeshEditControls";
+import type { MeshSaveOutcome } from "./meshFileActions";
+
+/** What the file preview hands the L-system view so it can edit, save and grow the file. */
+export interface LsystemEditorBinding {
+  readonly sessionKey: string;
+  readonly path: string;
+  /** The file's text as the file view last read it. */
+  readonly contents: string;
+  readonly canSave: boolean;
+  /** Writes the file, only while it still holds `expected`. */
+  readonly save: (contents: string, expected: string) => Promise<MeshSaveOutcome>;
+  /** The plants that grow the file, from its checkout. */
+  readonly info: () => Promise<LsystemInfo>;
+  /** Grows the file as saved, by its checkout's engine. */
+  readonly grow: (request: PlantGrowthRequest) => Promise<PlantGrowth>;
+  readonly onDirtyChange?: (dirty: boolean) => void;
+}
+
+/** The generations a first growth shows when the file names no limit. */
+const DEFAULT_GENERATIONS = 30;
+const MAX_GENERATIONS = 400;
+const NO_HOST = "";
+
+const wholeNumber = (text: string, max: number) => {
+  if (!/^\d{1,10}$/.test(text.trim())) return null;
+  const value = Number(text);
+  return value <= max ? value : null;
+};
+
+export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
+  const gt = useGT();
+  const { state, update } = useLsystemEditSession(editor.sessionKey, editor.path, editor.contents);
+  const [info, setInfo] = useState<LsystemInfo | null>(null);
+  const [species, setSpecies] = useState<string | null>(null);
+  const [host, setHost] = useState(NO_HOST);
+  const base = state?.base;
+  const [seedText, setSeedText] = useState(() =>
+    String(base?.previewSeed && base.previewSeed > 0 ? base.previewSeed : 1),
+  );
+  const [generationsText, setGenerationsText] = useState(() =>
+    String(
+      base?.maxGeneration && base.maxGeneration > 0 ? base.maxGeneration : DEFAULT_GENERATIONS,
+    ),
+  );
+  // A growth asked for the file as saved (`text`); a newer one replaces it.
+  const [request, setRequest] = useState<{
+    readonly id: number;
+    readonly text: string;
+    readonly params: PlantGrowthRequest;
+  } | null>(null);
+  const [growth, setGrowth] = useState<{
+    readonly id: number;
+    readonly result: PlantGrowth;
+  } | null>(null);
+  const [shown, setShown] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [status, setStatus] = useState<{ text: string; error: boolean } | null>(null);
+  const dirty = state !== null && isDirty(state);
+  const { onDirtyChange } = editor;
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the file tab's unsaved marker lives in the parent panel's state, outside this view; the parent ignores a repeat.
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
+
+  const { info: readInfo, grow } = editor;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the plants come from the server, once a file.
+  useEffect(() => {
+    let live = true;
+    // Once a file, keyed by it: a new binding for the same file asks nothing again.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- keyed by the file, not by the binding's identity.
+    void readInfo().then((result) => {
+      if (live) setInfo(result);
+    });
+    return () => {
+      live = false;
+    };
+  }, [editor.sessionKey]);
+
+  const ready = info?.status === "ready" ? info : null;
+  const plant = species !== null && ready?.species.includes(species) ? species : ready?.species[0];
+  const seed = wholeNumber(seedText, 2 ** 31 - 1);
+  const generations = wholeNumber(generationsText, MAX_GENERATIONS);
+  const params: PlantGrowthRequest | null =
+    plant !== undefined && seed !== null && generations !== null
+      ? { species: plant, seed, generations, ...(host !== NO_HOST ? { host } : {}) }
+      : null;
+  const ask = (next: PlantGrowthRequest | null) => {
+    if (!state || !next) return;
+    setRequest({ id: (request?.id ?? 0) + 1, text: state.source.text, params: next });
+  };
+  // The file as saved changed (a save, or an agent's edit taken in): grow it again.
+  if (state && params && request?.text !== state.source.text) ask(params);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a growth is a server call; its answer arrives after this render.
+  useEffect(() => {
+    if (!request) return;
+    let live = true;
+    void grow(request.params)
+      .catch((cause: unknown): PlantGrowth => ({ status: "error", reason: String(cause) }))
+      .then((result) => {
+        if (live) setGrowth({ id: request.id, result });
+      });
+    return () => {
+      live = false;
+    };
+    // One call a request: a new binding must not grow the same request again.
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- keyed by the request, not by the binding's identity.
+  }, [request]);
+
+  if (!state) return null;
+  const growing = request !== null && growth?.id !== request.id;
+  const result = growth?.result;
+  const pictures = result?.status === "rendered" ? result.pictures : [];
+  const index = Math.min(shown ?? pictures.length - 1, pictures.length - 1);
+  const picture = index >= 0 ? pictures[index] : undefined;
+
+  const save = async () => {
+    if (saving || state.conflict !== null || !editor.canSave) return;
+    const text = textToSave(state);
+    const snapshot = state.current;
+    if (text === null) return;
+    setSaving(true);
+    setStatus(null);
+    const outcome = await editor
+      .save(text, expectedOnDisk(state))
+      .catch((cause: unknown): MeshSaveOutcome => ({ status: "error", message: String(cause) }));
+    setSaving(false);
+    if (outcome.status === "error") {
+      setStatus({ text: gt("Could not save: {error}", { error: outcome.message }), error: true });
+      return;
+    }
+    if (outcome.status === "changed") {
+      update((latest) => saveRefused(latest, outcome.contents));
+      setStatus({ text: gt("Not saved: the file changed on disk"), error: true });
+      return;
+    }
+    // The saved text differs from the one grown, so the view grows it again.
+    update((latest) => savedEdit(latest, text, snapshot));
+    setStatus({ text: gt("Saved", { $context: "the L-system file was written" }), error: false });
+  };
+
+  const keyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "s") {
+      event.preventDefault();
+      event.stopPropagation();
+      void save();
+    }
+  };
+  const growOnEnter = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Enter") ask(params);
+  };
+
+  const canSave = editor.canSave && state.conflict === null && dirty && !saving;
+  const growthNote =
+    info === null
+      ? gt("Finding the plants that grow this L-system…")
+      : info.status !== "ready"
+        ? gt("Not grown: {reason}", { reason: info.reason })
+        : result?.status === "unavailable" || result?.status === "error"
+          ? gt("Not grown: {reason}", { reason: result.reason })
+          : result?.status === "failed"
+            ? gt("The growth failed ({command}): {reason}", {
+                command: result.command,
+                reason: result.reason,
+              })
+            : null;
+  const shownStatus = status?.error
+    ? status
+    : dirty && !saving
+      ? { text: gt("Unsaved edits"), error: false }
+      : status;
+
+  return (
+    // The shortcuts reach it from its fields and buttons; it is no control itself.
+    <div className="flex min-h-0 flex-1 flex-col" onKeyDown={keyDown}>
+      <div className="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-1.5 text-xs">
+        {ready && ready.species.length > 1 ? (
+          <Select
+            value={plant ?? ""}
+            onValueChange={(value) => {
+              setSpecies(String(value));
+              if (params) ask({ ...params, species: String(value) });
+            }}
+          >
+            <SelectTrigger aria-label={gt("Plant")} size="compact" className="w-auto">
+              <SelectValue>{plant}</SelectValue>
+            </SelectTrigger>
+            <SelectPopup alignItemWithTrigger={false}>
+              {ready.species.map((name) => (
+                <SelectItem key={name} value={name}>
+                  {name}
+                </SelectItem>
+              ))}
+            </SelectPopup>
+          </Select>
+        ) : (
+          <span className="font-medium">{plant ?? editor.path.split(/[\\/]/).at(-1)}</span>
+        )}
+        {ready && (
+          <Select
+            value={host}
+            onValueChange={(value) => {
+              const next = String(value);
+              setHost(next);
+              if (!params) return;
+              const { host: _host, ...rest } = params;
+              ask(next === NO_HOST ? rest : { ...rest, host: next });
+            }}
+          >
+            <SelectTrigger aria-label={gt("Host plant")} size="compact" className="w-auto">
+              <SelectValue>
+                {host === NO_HOST ? gt("No host", { $context: "a vine grown alone" }) : host}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectPopup alignItemWithTrigger={false}>
+              <SelectItem value={NO_HOST}>
+                {gt("No host", { $context: "a vine grown alone" })}
+              </SelectItem>
+              {ready.plants.map((name) => (
+                <SelectItem key={name} value={name}>
+                  {name}
+                </SelectItem>
+              ))}
+            </SelectPopup>
+          </Select>
+        )}
+        <label className="flex items-center gap-1">
+          {gt("Seed", { $context: "the world's seed the plant grows from" })}
+          <Input
+            size="sm"
+            className="w-24"
+            inputMode="numeric"
+            aria-invalid={seed === null}
+            value={seedText}
+            onChange={(event) => setSeedText(event.target.value)}
+            onKeyDown={growOnEnter}
+          />
+        </label>
+        <label className="flex items-center gap-1">
+          {gt("Generations", { $context: "how many generations to grow" })}
+          <Input
+            size="sm"
+            className="w-16"
+            inputMode="numeric"
+            aria-invalid={generations === null}
+            value={generationsText}
+            onChange={(event) => setGenerationsText(event.target.value)}
+            onKeyDown={growOnEnter}
+          />
+        </label>
+        <Button size="sm" variant="outline" disabled={!params} onClick={() => ask(params)}>
+          {growing
+            ? gt("Growing…")
+            : gt("Grow", { $context: "verb, grows the plant with the engine" })}
+        </Button>
+        {result?.status === "rendered" && !growing && (
+          <span className="ml-auto text-2xs text-muted-foreground">
+            {gt("Grown in {seconds} s (build {build} s)", {
+              seconds: result.seconds.toFixed(1),
+              build: result.buildSeconds.toFixed(1),
+            })}
+          </span>
+        )}
+      </div>
+      {state.conflict !== null && (
+        <MeshConflictBanner
+          onReload={() => update((latest) => reloadFromDisk(latest, editor.path))}
+          onKeep={() => update(keepEditing)}
+        />
+      )}
+      <div className="relative flex min-h-40 flex-1 items-center justify-center overflow-hidden bg-muted/30 p-2">
+        {picture ? (
+          <img
+            src={picture.image}
+            alt={gt("{plant} at generation {generation}", {
+              plant: result?.status === "rendered" ? result.species : "",
+              generation: picture.generation,
+            })}
+            className={`max-h-full max-w-full object-contain ${growing ? "opacity-60" : ""}`}
+          />
+        ) : (
+          <span className="px-6 text-center text-xs text-muted-foreground">
+            {growthNote ?? (growing ? gt("Growing with the engine…") : null)}
+          </span>
+        )}
+      </div>
+      {picture && growthNote && (
+        <div className="shrink-0 whitespace-pre-wrap border-t border-border/60 px-3 py-1.5 text-2xs text-warning">
+          {growthNote}
+        </div>
+      )}
+      {pictures.length > 0 && picture && (
+        <div className="flex shrink-0 flex-col gap-1 border-t border-border/60 px-3 py-1.5 text-2xs text-muted-foreground">
+          <div className="flex items-center gap-2">
+            <input
+              type="range"
+              className="min-w-0 flex-1"
+              aria-label={gt("Generation")}
+              min={0}
+              max={pictures.length - 1}
+              value={index}
+              onChange={(event) => setShown(Number(event.target.value))}
+            />
+            <span className="shrink-0 tabular-nums text-foreground">
+              {picture.generation === picture.asked
+                ? gt("Generation {generation}", { generation: picture.generation })
+                : gt("Generation {generation} (grows no more)", {
+                    generation: picture.generation,
+                  })}
+            </span>
+          </div>
+          <span className="tabular-nums">
+            {gt(
+              "{segments, plural, one {{segments} segment} other {{segments} segments}}, {branches, plural, one {{branches} branch} other {{branches} branches}}, {leaves, plural, one {{leaves} leaf} other {{leaves} leaves}}, {flowers, plural, one {{flowers} flower} other {{flowers} flowers}}, {fruit} fruit",
+              {
+                segments: picture.segments,
+                branches: picture.branches,
+                leaves: picture.leaves,
+                flowers: picture.flowers,
+                fruit: picture.fruit,
+              },
+            )}
+            {" · "}
+            {gt("{width} cm wide, {height} cm tall, roots {depth} cm deep", {
+              width: picture.bounds.right - picture.bounds.left,
+              height: picture.bounds.height,
+              depth: picture.bounds.depth,
+            })}
+          </span>
+        </div>
+      )}
+      <div className="flex max-h-[45%] shrink-0 flex-col border-t border-border/60">
+        <div className="flex items-center gap-2 px-3 py-1.5 text-xs">
+          <span className="font-medium">{gt("Rules")}</span>
+          <Button size="sm" disabled={!canSave} onClick={() => void save()}>
+            {saving ? gt("Saving…") : gt("Save", { $context: "verb, writes the L-system file" })}
+          </Button>
+          {shownStatus && (
+            <span
+              role="status"
+              className={`ml-auto text-2xs ${shownStatus.error ? "text-destructive" : "text-muted-foreground"}`}
+            >
+              {shownStatus.text}
+            </span>
+          )}
+        </div>
+        <div className="flex min-h-0 flex-col gap-2 overflow-y-auto px-3 pb-2">
+          {state.current.rules.map((rule, i) => (
+            // oxlint-disable-next-line react/no-array-index-key -- a rule context's place in the file is its identity; their number never changes here.
+            <label key={i} className="flex flex-col gap-0.5 text-2xs text-muted-foreground">
+              {gt("Rule context {number}", { number: i + 1 })}
+              <textarea
+                className="field-sizing-content max-h-64 min-h-10 w-full rounded-md border border-input bg-background px-2 py-1 font-mono text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                spellCheck={false}
+                value={rule}
+                onChange={(event) => {
+                  const text = event.target.value;
+                  update((latest) =>
+                    showEdit(latest, withLsystemRules(latest.base, latest.current, i, text)),
+                  );
+                }}
+              />
+            </label>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

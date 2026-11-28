@@ -306,6 +306,23 @@ export function createProjectEnvironmentAtoms<R, E>(
             );
         }),
     }),
+    /** Fork: the plants that grow an L-system file. */
+    polyzoniaLsystemInfo: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:projects:polyzonia-lsystem-info",
+      tag: WS_METHODS.polyzoniaLsystemInfo,
+      scheduler: fileScheduler,
+    }),
+    /** Fork: the L-system view's growth; one at a time a file, as each builds the checkout. */
+    renderPolyzoniaPlant: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:projects:render-polyzonia-plant",
+      tag: WS_METHODS.polyzoniaPlantRender,
+      scheduler: fileScheduler,
+      concurrency: {
+        mode: "serial",
+        key: ({ environmentId, input }) =>
+          JSON.stringify([environmentId, input.cwd, input.relativePath, "plant"]),
+      },
+    }),
     /** Fork: the mesh preview's check after it saves a Polyzonia mesh. */
     validatePolyzoniaMesh: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:projects:validate-polyzonia-mesh",
