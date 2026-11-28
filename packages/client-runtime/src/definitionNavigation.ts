@@ -47,7 +47,7 @@ export async function resolveDefinitions({
   api: AngelScriptApi | null;
 }): Promise<AngelScriptDefinition[]> {
   if (isBehaviourPath(source.path))
-    return resolveBehaviourNavigation({ source, offset, read: reader.read });
+    return resolveBehaviourNavigation({ source, offset, read: reader.read, search: reader.search });
   const angelScript = usesAngelScript(source.path, source.contents, api);
   const apiSymbol = angelScript ? angelScriptCppSymbol(source, offset) : null;
   if (isCppPath(source.path) || apiSymbol) {

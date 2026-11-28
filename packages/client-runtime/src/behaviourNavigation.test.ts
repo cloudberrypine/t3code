@@ -125,3 +125,49 @@ it("follows behaviour locals and state arguments in their own block", async () =
   }
   expect(read).not.toHaveBeenCalled();
 });
+
+it("resolves a library's names in the first program that includes it", async () => {
+  const library = `library Flight {
+  state Fly() { if (distance(self.position, self.position) > 0) perform(Hunt); }
+}
+`;
+  const species = `#include "../../behaviours/engine.beh"
+#include "../../libraries/flight.beh"
+behaviour Bird {
+  initial state Main() { await Flight::Fly(); }
+}
+bindings {
+  enum Action { Hunt };
+}
+`;
+  const files: Record<string, string> = {
+    "libraries/flight.beh": library,
+    "species/Bird/Bird.beh": species,
+    "behaviours/tests/flight.beh": species,
+    "behaviours/engine.beh": "bindings {\n  query int distance(pos a, pos b);\n}\n",
+  };
+  const read = async (path: string) => (path in files ? file(files[path]!) : null);
+  const search = vi.fn(async (query: string) => ({
+    matches: Object.entries(files).flatMap(([path, contents]) =>
+      contents
+        .split("\n")
+        .flatMap((lineContent, index) =>
+          new RegExp(query).test(lineContent)
+            ? [{ path, lineNumber: index + 1, lineContent, matchRanges: [] }]
+            : [],
+        ),
+    ),
+    truncated: false,
+  }));
+  const resolve = (needle: string) =>
+    resolveBehaviourNavigation({
+      source: { path: "libraries/flight.beh", contents: library },
+      offset: library.indexOf(needle) + 1,
+      read,
+      search,
+    });
+  expect(await resolve("distance")).toEqual([{ path: "behaviours/engine.beh", line: 2 }]);
+  expect(search).toHaveBeenCalledWith('flight\\.beh"');
+  // The species' catalog, not the test program's: species come first.
+  expect(await resolve("Hunt")).toEqual([{ path: "species/Bird/Bird.beh", line: 7 }]);
+});
