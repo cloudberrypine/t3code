@@ -1,6 +1,7 @@
 // Polyzonia: chat code fences tagged `beh` or `pzb` (the prototype's behaviour language). The
 // syntax highlighter has no lexer for it, so the fence is coloured from the shared analyzer, and
-// a line that waits gets the same gutter stripe as in file previews and diffs.
+// a line that waits gets the same gutter stripe as in file previews and diffs. Fences of the
+// engine's text data format (`species`, `level`, ...) pass their own analyzer as `highlight`.
 import {
   behaviourColors,
   highlightBehaviour,
@@ -24,9 +25,9 @@ function lineStyle(
 }
 
 /** Keyed by source offset: a line or token keeps its key while a streamed fence grows. */
-function keyedLines(code: string) {
+function keyedLines(code: string, highlight: typeof highlightBehaviour) {
   let offset = 0;
-  return highlightBehaviour(code.endsWith("\n") ? code.slice(0, -1) : code).map((line) => {
+  return highlight(code.endsWith("\n") ? code.slice(0, -1) : code).map((line) => {
     const lineStart = offset;
     let tokenStart = lineStart;
     const tokens = line.tokens.map((token) => {
@@ -42,12 +43,14 @@ function keyedLines(code: string) {
 export function BehaviourCodeBlock({
   code,
   themeName,
+  highlight = highlightBehaviour,
 }: {
   code: string;
   themeName: DiffThemeName;
+  highlight?: typeof highlightBehaviour;
 }) {
   const palette = behaviourColors[themeName === DIFF_THEME_NAMES.dark ? "dark" : "light"];
-  const lines = keyedLines(code);
+  const lines = keyedLines(code, highlight);
   return (
     <div className="chat-markdown-shiki">
       <pre className="shiki" data-behaviour-language="">

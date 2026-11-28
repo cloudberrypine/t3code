@@ -4,6 +4,7 @@ import type { File as FileInstance, PostRenderPhase } from "@pierre/diffs";
 import type { EnvironmentId, ScopedThreadRef, ResolvedKeybindingsConfig } from "@t3tools/contracts";
 import { isAngelScriptPath, usesAngelScript } from "@t3tools/shared/angelscript";
 import { isBehaviourPath } from "@t3tools/shared/behaviour";
+import { isPolyzoniaTextPath } from "@t3tools/shared/polyzonia-text";
 import { isCppPath } from "@t3tools/shared/cppNavigation";
 import { resolveCppCounterpart } from "@t3tools/client-runtime/cpp-navigation";
 import { useAngelScript } from "~/hooks/useAngelScript";
@@ -65,7 +66,9 @@ export function useFileSourceNavigation({
   const painter = createAngelScriptPainter(api);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases the painter's CSS highlight ranges when it is replaced or unmounts
   useEffect(() => () => painter.dispose(), [painter]);
-  const behaviour = relativePath !== null && isBehaviourPath(relativePath);
+  // Polyzonia's behaviour language and its text data format are coloured and followed alike.
+  const behaviour =
+    relativePath !== null && (isBehaviourPath(relativePath) || isPolyzoniaTextPath(relativePath));
   const behaviourPainter = createBehaviourPainter();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- releases the behaviour painter's CSS highlight ranges when it is replaced or unmounts
   useEffect(() => () => behaviourPainter.dispose(), [behaviourPainter]);

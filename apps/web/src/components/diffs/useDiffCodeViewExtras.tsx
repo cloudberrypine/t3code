@@ -1,4 +1,4 @@
-// Local fork: AngelScript and behaviour-language colouring and definition navigation, back/forward through file jumps,
+// Local fork: AngelScript, behaviour-language and Polyzonia text-format colouring and definition navigation, back/forward through file jumps,
 // a jump back to a line in a diff, and the file the reader is in, layered on the shared viewer.
 // StyledDiffCodeView keeps upstream's shape and only wires these in.
 import { useAtomValue } from "@effect/atom-react";
@@ -13,6 +13,7 @@ import type { CodeViewHandle } from "@pierre/diffs/react";
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { isAngelScriptPath, usesAngelScript } from "@t3tools/shared/angelscript";
 import { isBehaviourPath } from "@t3tools/shared/behaviour";
+import { isPolyzoniaTextPath } from "@t3tools/shared/polyzonia-text";
 import { isCppPath } from "@t3tools/shared/cppNavigation";
 import { useGT } from "gt-react";
 import {
@@ -225,6 +226,7 @@ export function useDiffCodeViewExtras<LAnnotation>({
           diff &&
           (isCppPath(diff.name) ||
             isBehaviourPath(diff.name) ||
+            isPolyzoniaTextPath(diff.name) ||
             usesAngelScript(diff.name, diffSample(diff), api))
           ? diff
           : undefined,

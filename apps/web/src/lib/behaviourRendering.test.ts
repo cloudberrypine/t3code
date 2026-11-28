@@ -148,3 +148,23 @@ it("styles waiting rows with a gutter stripe only, no tint and no background on 
   expect(BEHAVIOUR_CSS).not.toMatch(/::highlight\(beh-wait\) \{[^}]*background-color/);
   expect(BEHAVIOUR_CSS).toContain("::highlight(beh-state)");
 });
+
+it("paints the engine's text data format, and leaves an XML file of a shared extension alone", () => {
+  stubHighlights();
+  const rows = [1, 2, 3, 4].map((line) => row(line));
+  const node = nodeWith(rows);
+  const painter = createBehaviourPainter();
+  const species =
+    "species Cecropia {\n  cost = 10bp; // a price\n  attributes = {Plant, Tree};\n}\n";
+  painter.paint(node, { name: "species/Cecropia/Cecropia.species", contents: species });
+  expect(CSS.highlights.get("beh-keyword")?.size).toBe(1);
+  expect(CSS.highlights.get("beh-type")?.size).toBe(1);
+  expect(CSS.highlights.get("beh-state")?.size).toBe(2);
+  expect(CSS.highlights.get("beh-number")?.size).toBe(1);
+  expect(CSS.highlights.get("beh-event")?.size).toBe(2);
+  expect(CSS.highlights.get("beh-comment")?.size).toBe(1);
+  expect(rows.every((entry) => entry.attributes.size === 0)).toBe(true);
+  painter.paint(node, { name: "forms/main.ui", contents: '<?xml version="1.0"?>\n<ui/>\n' });
+  expect(CSS.highlights.get("beh-keyword")?.size).toBe(0);
+  painter.dispose();
+});
