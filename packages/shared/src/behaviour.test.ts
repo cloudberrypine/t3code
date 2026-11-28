@@ -11,6 +11,7 @@ import {
   behaviourIncludes,
   behaviourLineSemantics,
   behaviourNavigationTargets,
+  behaviourStateTree,
   colorBehaviourTokens,
   createBehaviourRevisionSemantics,
   highlightBehaviour,
@@ -199,7 +200,10 @@ describe("tokens", () => {
       ["SlothDung::", "qualifier"],
       ["Params", "type"],
       ["dung", "param"],
+      // A Params initializer's designators are the library's params.
+      ["stop_above_ground_cells", "param"],
       ["1", "number"],
+      ["blend", "param"],
       ["45%", "number"],
     ]);
     expect(kindsOn(SLOTH, lineOf(SLOTH, "entity current_tree;"))).toEqual([
@@ -267,6 +271,7 @@ describe("tokens", () => {
     ]);
     expect(kindsOn(SLOTH, lineOf(SLOTH, "await fall.done()"))).toEqual([
       ["await", "wait"],
+      ["fall", "qualifier"], // a run, before its mode
       ["done", "function"],
     ]);
     expect(kindsOn(SLOTH, lineOf(SLOTH, "on event GroupMove"))).toEqual([
@@ -409,6 +414,49 @@ missed:
         source.indexOf("SlothBrowse") + 1,
       ),
     ).toEqual([{ path: "sloth.beh", line: 6 }]);
+  });
+
+  it("colours each name for what the compiler resolves it to", () => {
+    const source = `library Nest requires(walk) {
+  memory { int tries = 0; }
+  state Build() { walk.start(); }
+}
+behaviour Bird {
+  params {
+    Nest::Params nest = { .tries = 2 };
+  }
+  memory {
+    Nest::Object nest;
+  }
+  initial state Main() requests(Mate: wait, park) {
+    int dist = o.nest.tries + walk.gap;
+    send(self, Pong, .n = dist);
+    discard(Pong);
+    TargetQuery q = (TargetQuery){ .free = false };
+    if (!perform(Mate)) return Helper::handle(req, Resting);
+  }
+  state Resting() { wait_for(1t); }
+  on failed(walk) { restart; }
+  refusal exact Mate(req) { return available; }
+}
+`;
+    const kind = (needle: string, word: string) =>
+      kindsOn(source, lineOf(source, needle)).find(([text]) => text === word)?.[1];
+    expect(kind("requires(walk)", "walk")).toBe("qualifier");
+    expect(kind("walk.start", "walk")).toBe("qualifier");
+    expect(kind(".tries = 2", "tries")).toBe("param");
+    expect(kind("requests(Mate", "Mate")).toBe("constant");
+    expect(kind("requests(Mate", "park")).toBe("keyword");
+    expect(kind("int dist", "dist")).toBeUndefined();
+    expect(kind("int dist", "tries")).toBe("memory");
+    expect(kind("send(self", "Pong")).toBe("event");
+    expect(kind("send(self", "dist")).toBeUndefined();
+    expect(kind("discard(Pong", "Pong")).toBe("event");
+    expect(kind("(TargetQuery){", "TargetQuery")).toBe("type");
+    expect(kind("perform(Mate)", "Mate")).toBe("constant");
+    expect(kind("perform(Mate)", "Resting")).toBe("state");
+    expect(kind("on failed(walk)", "walk")).toBe("qualifier");
+    expect(kind("refusal exact Mate", "Mate")).toBe("constant");
   });
 
   it("reads a request policy as a keyword, never a wait", () => {
@@ -602,9 +650,8 @@ describe("navigation", () => {
       "SlothDung::ClimbDown",
       "SlothDung::DungInHollow",
     ]);
-    // An availability is a function of its action: a click on the action finds it.
+    // An availability names its action, a value of the Action catalog: it defines no fn.
     expect(sites.filter((site) => site.kind === "fn").map((site) => site.name)).toEqual([
-      "DungAtTree",
       "home_tree",
     ]);
     expect(sites.filter((site) => site.kind === "unit").map((site) => site.name)).toEqual([
@@ -678,14 +725,497 @@ describe("navigation", () => {
     expect(targets).not.toContain("self");
   });
 
+  it("reads `#include bindings`, and the unit after it", () => {
+    const source = `#include "../../behaviours/engine.beh"
+#include bindings "../../bindings/walk.beh"
+behaviour Armadillo {
+  initial state Rooting() { await Dig(); }
+  state Dig() { walk_arrival(); }
+}
+`;
+    const path = "species/Armadillo/Armadillo.beh";
+    expect(behaviourIncludes(source)).toEqual([
+      "../../behaviours/engine.beh",
+      "../../bindings/walk.beh",
+    ]);
+    const walk = "bindings {\n  query int walk_arrival();\n}\n";
+    const files = [
+      { path, contents: source },
+      { path: "bindings/walk.beh", contents: walk },
+    ];
+    const targets = behaviourNavigationTargets(source).map(({ start, end }) =>
+      source.slice(start, end),
+    );
+    expect(targets).toContain("../../bindings/walk.beh");
+    expect(resolveBehaviourDefinitions(files, source.indexOf("walk.beh") + 1)).toEqual([
+      { path: "bindings/walk.beh", line: 1 },
+    ]);
+    expect(resolveBehaviourDefinitions(files, source.indexOf("walk_arrival") + 1)).toEqual([
+      { path: "bindings/walk.beh", line: 2 },
+    ]);
+    // The states are the unit's: the include before it ends at its path.
+    expect(behaviourDefinitions(source)).toContainEqual({
+      name: "Dig",
+      unit: "Armadillo",
+      kind: "state",
+      line: 5,
+    });
+  });
+
+  describe("resolves as the compiler does", () => {
+    const engine = `bindings {
+  effect T random_in(range<T> r) draws(1);
+  query bool chance(percent p);
+}
+`;
+    const walk = `#include "../behaviours/engine.beh"
+bindings {
+  query int walk_arrival();
+  run GroundMovement walk {
+    void move_to(int x);
+    idle void start();
+    int gap;
+  };
+  struct WalkPlan { int x; tick at; };
+  query WalkPlan walk_plan(entity who);
+  event Pong { int n; };
+  enum Water::Level { Low, High };
+  query bool water_at(Water::Level level);
+}
+`;
+    const mating = `#include "../behaviours/engine.beh"
+#include bindings "../bindings/walk.beh"
+library Mating requires(walk) {
+  params {
+    tick partner_pause_duration = 10s;
+    WalkPlan plan;
+  }
+  memory {
+    entity partner;
+  }
+  state WalkToMate(entity mate) { walk.move_to(mate.position.x); }
+  bool due() { return o.partner != none; }
+}
+bindings {
+  query int mating_gap();
+}
+`;
+    const armadillo = `#include "../../behaviours/engine.beh"
+#include "../../libraries/mating.beh"
+#include bindings "../../bindings/walk.beh"
+behaviour Armadillo {
+  params {
+    int reach = 30cm;
+    Mating::Params mating = {
+      .partner_pause_duration = 30s,
+      .plan.at = 2s,
+    };
+  }
+  memory {
+    Mating::Object mating;
+  }
+  initial state Rooting() {
+    if (Mating::due()) await Mating::WalkToMate(o.mating.partner);
+    walk.start();
+    int gap = walk.gap + Mating::mating_gap() + walk_plan(self).x + p.mating.plan.at;
+    if (!walk_arrival()) fail Lost;
+    await any {
+      Pong b = event(Pong);
+      bool late = until(now + 5s);
+    }
+    if (b && b.n > 0 && water_at(High)) transition Rooting refuse Busy;
+    restart;
+  }
+  refusal availability Hunt() { return available; }
+  on request Hunt(req) { if (req.exact) refuse Busy; accept Rooting; }
+  on event Pong(m) { o.mating.partner = none; }
+  state Inner() requests(Hunt: wait) { perform(Hunt, .on = self); }
+}
+bindings {
+  enum Action { Hunt };
+  refusal { Busy };
+  failure { Lost };
+}
+`;
+    const files = [
+      { path: "species/Armadillo/Armadillo.beh", contents: armadillo },
+      { path: "libraries/mating.beh", contents: mating },
+      { path: "bindings/walk.beh", contents: walk },
+      { path: "behaviours/engine.beh", contents: engine },
+    ];
+    const at = (needle: string, inside = 0, from = 0) => armadillo.indexOf(needle, from) + inside;
+    const go = (offset: number) => resolveBehaviourDefinitions(files, offset);
+    const species = (needle: string) => ({ path: files[0]!.path, line: lineOf(armadillo, needle) });
+    const library = (needle: string) => ({ path: files[1]!.path, line: lineOf(mating, needle) });
+    const bindings = (needle: string) => ({ path: files[2]!.path, line: lineOf(walk, needle) });
+
+    it("opens a library's Params and Object at its params and memory", () => {
+      expect(go(at("Mating::Params", 9))).toEqual([library("params {")]);
+      expect(go(at("Mating::Object", 9))).toEqual([library("memory {")]);
+      expect(go(at("Mating::Object", 1))).toEqual([library("library Mating")]);
+    });
+
+    it("follows designators, fields through Params and Object, and calls' results", () => {
+      expect(go(at(".partner_pause_duration", 2))).toEqual([library("partner_pause_duration")]);
+      expect(go(at(".plan.at", 2))).toEqual([library("WalkPlan plan")]);
+      expect(go(at(".plan.at", 6))).toEqual([bindings("struct WalkPlan")]);
+      expect(go(at("o.mating.partner", 10))).toEqual([library("entity partner")]);
+      expect(go(at("o.mating.partner", 3))).toEqual([species("Mating::Object mating")]);
+      expect(go(at("p.mating.plan.at", 14))).toEqual([bindings("struct WalkPlan")]);
+      expect(go(at("walk_plan(self).x", 16))).toEqual([bindings("struct WalkPlan")]);
+      expect(go(at("p.mating", 0))).toEqual([species("params {")]);
+    });
+
+    it("follows runs, their modes and fields, and a library's own bindings", () => {
+      expect(go(at("walk.start", 1))).toEqual([bindings("run GroundMovement walk")]);
+      expect(go(at("walk.start", 6))).toEqual([bindings("idle void start")]);
+      expect(go(at("walk.gap", 6))).toEqual([bindings("int gap")]);
+      expect(go(at("Mating::mating_gap", 9))).toEqual([library("query int mating_gap")]);
+      expect(go(at("Mating::due", 9))).toEqual([library("bool due")]);
+      expect(go(at("Mating::WalkToMate", 9))).toEqual([library("state WalkToMate")]);
+      expect(
+        resolveBehaviourDefinitions(
+          [files[1]!, files[2]!, files[3]!],
+          mating.indexOf("requires(walk)") + 10,
+        ),
+      ).toEqual([bindings("run GroundMovement walk")]);
+    });
+
+    it("names actions, failures, refusals and events by where they stand", () => {
+      expect(go(at("availability Hunt", 14))).toEqual([species("enum Action")]);
+      expect(go(at("on request Hunt", 12))).toEqual([species("enum Action")]);
+      expect(go(at("requests(Hunt", 10))).toEqual([species("enum Action")]);
+      expect(go(at("perform(Hunt", 9))).toEqual([species("enum Action")]);
+      expect(go(at("fail Lost", 6))).toEqual([species("failure { Lost }")]);
+      expect(go(at("refuse Busy", 8))).toEqual([species("refusal { Busy }")]);
+      expect(go(at("on event Pong", 10))).toEqual([bindings("event Pong")]);
+      expect(go(at("event(Pong)", 7))).toEqual([bindings("event Pong")]);
+      expect(go(at("water_at(High)", 10))).toEqual([bindings("enum Water::Level")]);
+    });
+
+    it("keeps an `await any` binding after the wait, and a handler's", () => {
+      expect(go(at("b && b.n", 0))).toEqual([species("Pong b")]);
+      expect(go(at("b.n", 2))).toEqual([bindings("event Pong")]);
+      expect(go(at("req.exact", 0))).toEqual([species("on request Hunt(req)")]);
+    });
+  });
+
+  it("calls a fn and awaits a state of one name", () => {
+    const source = `library Hidden {
+  state Inner() { wait_for(1t); }
+  int Inner() { return 1; }
+}
+behaviour X {
+  initial state Main() {
+    int n = Hidden::Inner();
+    await Hidden::Inner();
+  }
+}
+`;
+    const files = [{ path: "x.beh", contents: source }];
+    expect(resolveBehaviourDefinitions(files, source.indexOf("Hidden::Inner()") + 9)).toEqual([
+      { path: "x.beh", line: 3 },
+    ]);
+    expect(resolveBehaviourDefinitions(files, source.indexOf("await Hidden") + 15)).toEqual([
+      { path: "x.beh", line: 2 },
+    ]);
+  });
+
+  it("opens the states a State tree comment names, as the compiler would resolve them", () => {
+    const library = `library Mating {
+  state WalkToMate() { transition MateWith; }
+  state MateWith() { wait_for(1t); }
+}
+`;
+    const source = `#include "mating.beh"
+// State tree:
+//
+//   Rooting [initial]         the routine, then
+//   |                         a continued description that names Hunting
+//   |-- Mating::WalkToMate ?
+//   |   \`-- MateWith         a library state's child is its library's
+//   \`-- Dig, Rest
+//   Hunting                   the Hunt request
+//
+//   Rooting                   prose after the tree, no entry
+behaviour Armadillo {
+  initial state Rooting() { wait_for(1t); }
+  state Dig() { wait_for(1t); }
+  state Rest() { wait_for(1t); }
+  state Hunting() { wait_for(1t); }
+  state MateWith() { wait_for(1t); }
+}
+`;
+    const entries = behaviourStateTree(source);
+    expect(entries.map((entry) => [entry.name, entry.scope])).toEqual([
+      ["Rooting", ""],
+      ["Mating::WalkToMate", ""],
+      ["MateWith", "Mating"],
+      ["Dig", ""],
+      ["Rest", ""],
+      ["Hunting", ""],
+    ]);
+    const links = behaviourNavigationTargets(source).map(({ start, end }) =>
+      source.slice(start, end),
+    );
+    for (const entry of entries) expect(links).toContain(entry.name);
+    const files = [
+      { path: "species/a.beh", contents: source },
+      { path: "species/mating.beh", contents: library },
+    ];
+    const go = (entry: number) => resolveBehaviourDefinitions(files, entries[entry]!.start);
+    expect(go(0)).toEqual([{ path: "species/a.beh", line: lineOf(source, "state Rooting") }]);
+    expect(go(1)).toEqual([{ path: "species/mating.beh", line: 2 }]);
+    expect(go(2)).toEqual([{ path: "species/mating.beh", line: 3 }]);
+    expect(go(4)).toEqual([{ path: "species/a.beh", line: lineOf(source, "state Rest") }]);
+    expect(go(5)).toEqual([{ path: "species/a.beh", line: lineOf(source, "state Hunting") }]);
+  });
+
+  it("links each part of a qualified name, and resolves a link at its start", () => {
+    const source = `library Pacing {
+  state PaceLap() { wait_for(1t); }
+}
+behaviour X {
+  initial state Main() { await Pacing::PaceLap(); }
+}
+`;
+    const files = [{ path: "x.beh", contents: source }];
+    const links = behaviourNavigationTargets(source).filter(
+      (link) => link.line === 5 && source.slice(link.start, link.end).startsWith("Pac"),
+    );
+    expect(links.map(({ start, end }) => source.slice(start, end))).toEqual([
+      "Pacing::",
+      "PaceLap",
+    ]);
+    expect(resolveBehaviourDefinitions(files, links[0]!.start)).toEqual([
+      { path: "x.beh", line: 1 },
+    ]);
+    expect(resolveBehaviourDefinitions(files, links[1]!.start)).toEqual([
+      { path: "x.beh", line: 2 },
+    ]);
+  });
+
+  it("keeps to the compiler's scopes and to the syntax around a name", () => {
+    const source = `bindings {
+  const int count;
+  const int limit;
+  struct Pair { int x; };
+  struct Data {
+    int field;
+  };
+  enum Shade { Light };
+  run GroundMovement walk {
+    void step();
+    int step;
+  };
+}
+library Lib {
+  int read() { return 1; }
+}
+bindings {
+  query int read();
+}
+behaviour X {
+  params { int field = 1; }
+  enum Shade { Light };
+  int Step(int amount) { return amount; }
+  state Step(int duration) { wait_for(1t); }
+  state Next() { wait_for(1t); }
+  initial state Main() {
+    if (limit > 0) { int count = count; }
+    for (int count = 0; count <= 1; count++) { int k = count; }
+    int after = count;
+    Data p = make_data();
+    int f = p.field;
+    int s = Step(.amount = 2);
+    int x = Pair(.x = 1).x;
+    int g = walk.step;
+    walk.step();
+    if (1 < limit) { int Next = 0; transition Next; }
+    Shade shade = Light;
+    int r = Lib::read();
+  }
+}
+`;
+    const files = [{ path: "x.beh", contents: source }];
+    const go = (needle: string, inside: number) =>
+      resolveBehaviourDefinitions(files, source.indexOf(needle) + inside);
+    const line = (needle: string) => [{ path: "x.beh", line: lineOf(source, needle) }];
+    expect(go("= count;", 2)).toEqual(line("const int count"));
+    expect(go("after = count", 8)).toEqual(line("const int count"));
+    expect(go("k = count", 4)).toEqual(line("for (int count"));
+    expect(go("p.field", 2)).toEqual(line("int field;"));
+    expect(go(".amount", 1)).toEqual(line("int Step(int amount)"));
+    expect(go("1).x", 3)).toEqual(line("struct Pair"));
+    expect(go("walk.step;", 5)).toEqual(line("int step;"));
+    expect(go("walk.step()", 5)).toEqual(line("void step();"));
+    expect(go("< limit", 2)).toEqual(line("const int limit"));
+    expect(go("transition Next", 11)).toEqual(line("state Next"));
+    expect(go("Shade shade", 0)).toEqual(line("enum Shade { Light };\n  run"));
+    expect(go("Lib::read()", 5)).toEqual(line("int read() { return 1; }"));
+  });
+
+  it("links no name the language builds in, and keeps every declaration a link", () => {
+    const source = `bindings {
+  effect T random_in(range<T> r) draws(1);
+  effect bool grow_up() leaves;
+  condition host_gone(entity host) wakes push(host.Life);
+  condition ready() wakes any_wake;
+  input { Life from sim_behaviour_rt };
+  run HunterLookout hunters { keeps_target; lookout; resolve void solve(); idle void stop(); };
+  run JointAnimator anim { movement; void finish(); };
+}
+library Mating requires(walk) {
+  params {
+    int reach = 80cm @pz(mating.contactDistance);
+  }
+  memory { list<entity, 4> seen; }
+  bool near(entity mate) {
+    o.seen.push(mate);
+    return abs(mate.position.x - self.position.x) <= min(p.reach, o.seen.count) && claim(mate);
+  }
+  state Go(entity mate) {
+    walk.follow(mate);
+    await walk.done();
+    if (walk.failed) return;
+  }
+}
+behaviour Bird {
+  on request Mate(req) inline { accept Courting(.at = req.site); }
+  state Courting() { wait_for(1t); }
+}
+`;
+    const links = behaviourNavigationTargets(source).map(
+      ({ line, start, end }) => `${line}:${source.slice(start, end)}`,
+    );
+    // Builtins: calls, members of builtin values, what every run has, a run's flags, @pz keys.
+    for (const inert of [
+      "2:T",
+      "3:leaves",
+      "5:any_wake",
+      "7:keeps_target",
+      "7:lookout",
+      "7:resolve",
+      "8:movement",
+      "12:pz",
+      "12:mating",
+      "12:contactDistance",
+      "16:push",
+      "17:abs",
+      "17:position",
+      "17:x",
+      "17:min",
+      "17:count",
+      "17:claim",
+      "21:done",
+      "22:failed",
+      "26:at",
+      "26:site",
+    ])
+      expect(links).not.toContain(inert);
+    // A binding's name whatever its word, a push's parameter and input, the input's module.
+    for (const link of ["7:solve", "8:finish", "4:host", "4:Life", "6:sim_behaviour_rt"])
+      expect(links).toContain(link);
+
+    const colours = analyzeBehaviour(source).tokens.map(
+      ({ line, start, end, kind }) => `${line}:${source.slice(start, end)}:${kind}`,
+    );
+    for (const colour of [
+      "3:leaves:keyword",
+      "5:any_wake:keyword",
+      "6:from:keyword",
+      "6:sim_behaviour_rt:qualifier",
+      "4:Life:constant",
+      "7:solve:function",
+      "7:keeps_target:keyword",
+      "8:finish:function",
+      "12:pz:keyword",
+      "12:contactDistance:string",
+      "26:inline:keyword",
+    ])
+      expect(colours).toContain(colour);
+  });
+
+  it("opens a declaration itself, and a push, a kept target and an accepted parameter", () => {
+    const source = `bindings {
+  struct Shape { int speed; };
+  query int gap(entity mate, Shape shape);
+  condition host_gone(entity host) wakes push(host.Life);
+  input { Life from sim_behaviour_rt };
+  run EntityMonitor monitor { keeps_target; void start(entity e); idle void stop(); };
+}
+behaviour Bird {
+  failure { Lost };
+  answer handle(request req, state activity = none) {
+    accept activity;
+  }
+  initial state Main() {
+    monitor.start(self);
+    entity seen = monitor.target;
+    Chewing: wait_for(1t);
+  }
+}
+`;
+    const files = [{ path: "x.beh", contents: source }];
+    const go = (needle: string, inside = 0) =>
+      resolveBehaviourDefinitions(files, source.indexOf(needle) + inside);
+    const line = (needle: string) => [{ path: "x.beh", line: lineOf(source, needle) }];
+    expect(go("speed")).toEqual(line("int speed"));
+    expect(go("mate,")).toEqual(line("entity mate"));
+    expect(go("host.Life")).toEqual(line("entity host"));
+    expect(go("Life)")).toEqual(line("input {"));
+    expect(go("Lost")).toEqual(line("failure { Lost"));
+    expect(go("Chewing")).toEqual(line("Chewing:"));
+    expect(go("monitor.target", 8)).toEqual(line("keeps_target"));
+    // check.py's accept: a request helper's state parameter before any state of the name.
+    expect(go("accept activity", 7)).toEqual(line("state activity"));
+    const colour = analyzeBehaviour(source).tokens.find(
+      (token) => token.start === source.indexOf("accept activity") + 7,
+    );
+    expect(colour).toBeUndefined();
+  });
+
+  it("links the State tree entries of a hunk that starts below the tree's heading", () => {
+    const hunk = `//   Main
+//   |-- LeaveWater
+//   \`-- Rest, Hide
+  initial state Main() { wait_for(1t); }
+`;
+    const links = behaviourNavigationTargets(hunk, true).map(({ start, end }) =>
+      hunk.slice(start, end),
+    );
+    expect(links).toEqual(expect.arrayContaining(["Main", "LeaveWater", "Rest", "Hide"]));
+    // Prose is no tree: a comment block that draws no branch stays text.
+    const prose = "//   Main waits here\n  wait_for(1t);\n";
+    expect(behaviourNavigationTargets(prose, true)).toEqual([]);
+  });
+
+  it("colours every value of a long list", () => {
+    // One pass finds each name's bracket (enclosingOpens): a long list costs its length.
+    const values = Array.from({ length: 16_000 }, (_, i) => `V${i}`);
+    const source = `bindings {\n  enum Big { ${values.join(", ")} };\n}\n`;
+    const constants = analyzeBehaviour(source).tokens.filter((token) => token.kind === "constant");
+    expect(constants).toHaveLength(values.length);
+  });
+
+  it("offers flat-form labels in a partial diff", () => {
+    const fragment = "activity SlothBrowse\n  step ApproachLeaf\n  follow to_leaf else missed\n";
+    const links = behaviourNavigationTargets(fragment, true).map(({ start, end }) =>
+      fragment.slice(start, end),
+    );
+    expect(links).toContain("missed");
+  });
+
   it("offers variable hits in a partial diff that omits their declarations", () => {
     const fragment = "  await Rest(cover, p.duration, self.position.x); // ignored";
     const targets = (partial: boolean) =>
       behaviourNavigationTargets(fragment, partial).map(({ start, end }) =>
         fragment.slice(start, end),
       );
-    expect(targets(false)).toEqual(["Rest"]);
-    expect(targets(true)).toEqual(["Rest", "cover", "duration"]);
+    // Every name that can have a definition is a link, in a file as in a fragment; what a
+    // fragment omits resolves against its full revision.
+    expect(targets(false)).toEqual(["Rest", "cover", "p", "duration"]);
+    expect(targets(true)).toEqual(["Rest", "cover", "p", "duration"]);
   });
 });
 
