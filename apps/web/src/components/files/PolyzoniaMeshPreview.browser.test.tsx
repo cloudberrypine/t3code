@@ -3,7 +3,8 @@ import { expect, it, vi } from "vite-plus/test";
 import { parsePolyzoniaMesh } from "@t3tools/client-runtime/polyzonia-mesh";
 
 import { act, render, stubGlobal, type Screen } from "../../../test/render";
-import { PolyzoniaMeshPreview } from "./PolyzoniaMeshPreview";
+import { PolyzoniaMeshPreview, type MeshEditorBinding } from "./PolyzoniaMeshPreview";
+import { resetMeshEditSessionsForTest } from "./meshEditSession";
 
 vi.mock("~/components/ui/button", () => ({
   Button: (props: ComponentProps<"button">) => <button type="button" {...props} />,
@@ -58,9 +59,10 @@ function canvasFixture() {
       "ResizeObserver",
       class {
         constructor(private callback: (entries: unknown[]) => void) {}
-        observe() {
-          this.callback([{ contentRect: { width: 264, height: 264 } }]);
+        observe(target: Element) {
+          this.callback([{ target, contentRect: { width: 264, height: 264 } }]);
         }
+        unobserve() {}
         disconnect() {}
       },
     ),
@@ -91,7 +93,12 @@ function canvasFixture() {
 
 function controls(screen: Screen) {
   const canvas = () => screen.container.querySelector("canvas")!;
-  const pointer = (type: string, clientX: number, clientY: number) =>
+  const pointer = (
+    type: string,
+    clientX: number,
+    clientY: number,
+    modifiers: { shiftKey?: boolean; altKey?: boolean } = {},
+  ) =>
     act(() => {
       canvas().dispatchEvent(
         new PointerEvent(type, {
@@ -102,6 +109,7 @@ function controls(screen: Screen) {
           pointerType: "mouse",
           clientX,
           clientY,
+          ...modifiers,
         }),
       );
     });
@@ -298,9 +306,15 @@ it("scrubs and plays animation geometry, stops at the end, and does no backgroun
     expect(callbacks.size).toBe(0);
     await ui.select("Mesh animation", "vertex:0");
     await ui.click("Play");
+    // The file read again (an agent's edit) keeps the clip playing while its clips stay.
     await screen.rerender(<PolyzoniaMeshPreview mesh={{ ...mesh }} />);
+    expect(callbacks.size).toBe(1);
+    expect(selects.get("Mesh animation")!.value).toBe("vertex:0");
+    // Other clips start over at the rest pose: no clip, so no animation controls.
+    selects.clear();
+    await screen.rerender(<PolyzoniaMeshPreview mesh={{ ...mesh, vertexAnimations: [] }} />);
     expect(callbacks.size).toBe(0);
-    expect(selects.get("Mesh animation")!.value).toBe("");
+    expect(selects.get("Mesh animation")).toBeUndefined();
   } finally {
     // The page's own property comes back once the override is removed.
     delete (document as { hidden?: boolean }).hidden;
@@ -328,4 +342,179 @@ it("leaves the wheel to the page when embedded and zooms with its buttons", asyn
   expect(context.moveTo).toHaveBeenLastCalledWith(32, 32);
   await ui.click("Zoom in");
   expect(context.moveTo).not.toHaveBeenLastCalledWith(32, 32);
+});
+
+// Editing. The 20-unit square below fills the same 200px area: world (x, y) is at
+// (32 + 10x, 32 + 10y) on screen.
+const square = (corner = { x: 0, y: 0 }) =>
+  `${JSON.stringify(
+    {
+      vertices: [corner, { x: 20, y: 0 }, { x: 0, y: 20 }, { x: 20, y: 20 }, corner],
+      layers: [
+        {
+          triangles: [
+            { indices: [0, 1, 2], color: red },
+            { indices: [1, 3, 2], color: { x: 0, y: 0, z: 1, w: 1 } },
+          ],
+        },
+      ],
+      joints: [
+        { name: "Root", parentI: -1, position: { x: 10, y: 10 } },
+        { name: "Tip", parentI: 0, position: { x: 20, y: 10 } },
+      ],
+      weights: [0, 1, 2, 3, 4].map(() => ({ jointWeights: [{ jointI: 0, value: 1 }] })),
+    },
+    null,
+    4,
+  )}\n`;
+
+function editorFor(contents: string, overrides: Partial<MeshEditorBinding> = {}) {
+  const editor: MeshEditorBinding = {
+    sessionKey: `test:${Math.random()}`,
+    path: "Square.json",
+    contents,
+    canSave: true,
+    save: vi.fn(async () => null),
+    validate: vi.fn(async () => ({
+      status: "checked" as const,
+      command: "./dev mesh check Square.json --format json",
+      root: "/repo",
+      findings: [{ severity: "warning" as const, code: "t-junction", message: "split the edge" }],
+    })),
+    onDirtyChange: vi.fn(),
+    ...overrides,
+  };
+  return {
+    editor,
+    element: (next: Partial<MeshEditorBinding> = {}) => {
+      const binding = { ...editor, ...next };
+      return (
+        <PolyzoniaMeshPreview
+          mesh={parsePolyzoniaMesh("Square.json", binding.contents)!}
+          editor={binding}
+        />
+      );
+    },
+  };
+}
+
+it("moves a vertex with its twin, undoes and redoes it, saves only that and shows the check", async () => {
+  using fixture = canvasFixture();
+  resetMeshEditSessionsForTest();
+  const { context } = fixture;
+  const { editor, element } = editorFor(square());
+  await using screen = await render(element(), { router: false });
+  const ui = controls(screen);
+  await ui.click("Edit");
+  await ui.pointer("pointerdown", 32, 32);
+  await ui.pointer("pointermove", 82, 42);
+  await ui.pointer("pointerup", 82, 42);
+  // The first triangle starts at vertex 0, which moved with its twin, vertex 4.
+  expect(context.moveTo.mock.calls.some(([x, y]) => x === 82 && y === 42)).toBe(true);
+  expect(editor.onDirtyChange).toHaveBeenLastCalledWith(true);
+  expect(screen.container.textContent).toContain("Unsaved edits");
+  await ui.click("Undo");
+  expect(context.moveTo).toHaveBeenCalledWith(32, 32);
+  expect(editor.onDirtyChange).toHaveBeenLastCalledWith(false);
+  await ui.click("Redo");
+  await ui.click("Save");
+  expect(editor.save).toHaveBeenCalledTimes(1);
+  expect(vi.mocked(editor.save).mock.calls[0]![0]).toBe(square({ x: 5, y: 1 }));
+  expect(editor.validate).toHaveBeenCalledTimes(1);
+  expect(screen.container.textContent).toContain("Mesh check: 0 errors, 1 warning, 0 notes");
+  expect(screen.container.textContent).toContain("t-junction");
+  expect(screen.container.textContent).toContain("Saved");
+  expect(editor.onDirtyChange).toHaveBeenLastCalledWith(false);
+  // The save's own echo from disk changes nothing.
+  await screen.rerender(element({ contents: square({ x: 5, y: 1 }) }));
+  expect(screen.container.textContent).not.toContain("changed on disk");
+});
+
+it("recolours a selection, takes a triangle's colour and saves with the keyboard", async () => {
+  using _fixture = canvasFixture();
+  resetMeshEditSessionsForTest();
+  const { editor, element } = editorFor(square());
+  await using screen = await render(element(), { router: false });
+  const ui = controls(screen);
+  await ui.click("Edit");
+  await ui.click("Colour triangles");
+  const picker = () =>
+    screen.container.querySelector<HTMLInputElement>('input[aria-label="Triangle colour"]')!;
+  // Option-click takes the blue triangle's colour; a plain click selects the red one.
+  await ui.pointer("pointerdown", 202, 202, { altKey: true });
+  await ui.pointer("pointerup", 202, 202, { altKey: true });
+  expect(picker().value).toBe("#0000ff");
+  expect(ui.button("Apply colour").disabled).toBe(true);
+  await ui.pointer("pointerdown", 52, 52);
+  await ui.pointer("pointerup", 52, 52);
+  await ui.click("Apply colour");
+  // Shift-click adds the second; both are then selected.
+  await ui.pointer("pointerdown", 202, 202, { shiftKey: true });
+  await ui.pointer("pointerup", 202, 202, { shiftKey: true });
+  expect(ui.button("Apply to 2")).toBeDefined();
+  await act(() => {
+    ui.canvas().dispatchEvent(
+      new KeyboardEvent("keydown", { key: "s", metaKey: true, bubbles: true, cancelable: true }),
+    );
+  });
+  const saved = JSON.parse(vi.mocked(editor.save).mock.calls[0]![0]);
+  expect(saved.layers[0].triangles.map((t: { color: unknown }) => t.color)).toEqual([
+    { x: 0, y: 0, z: 1, w: 1 },
+    { x: 0, y: 0, z: 1, w: 1 },
+  ]);
+});
+
+it("moves a joint's rest position", async () => {
+  using _fixture = canvasFixture();
+  resetMeshEditSessionsForTest();
+  const { editor, element } = editorFor(square());
+  await using screen = await render(element(), { router: false });
+  const ui = controls(screen);
+  await ui.click("Edit");
+  await ui.click("Move joints");
+  await ui.pointer("pointerdown", 232, 132);
+  await ui.pointer("pointermove", 232, 162);
+  await ui.pointer("pointerup", 232, 162);
+  await ui.click("Save");
+  const saved = JSON.parse(vi.mocked(editor.save).mock.calls[0]![0]);
+  expect(saved.joints[1].position).toEqual({ x: 20, y: 13 });
+  expect(saved.vertices).toEqual(JSON.parse(square()).vertices);
+});
+
+it("follows the file on disk, keeping the view, and asks before dropping unsaved edits", async () => {
+  using fixture = canvasFixture();
+  resetMeshEditSessionsForTest();
+  const { context } = fixture;
+  const { element } = editorFor(square());
+  await using screen = await render(element(), { router: false });
+  const ui = controls(screen);
+  // Bones are drawn with moveTo too: hide them so only triangles start paths.
+  await ui.click("Joints");
+  await ui.click("Zoom in");
+  const zoomed = context.lineTo.mock.lastCall!;
+  // An agent moves vertex 0: the view keeps its zoom, so the far corner stays put.
+  context.moveTo.mockClear();
+  await screen.rerender(element({ contents: square({ x: 1, y: 0 }) }));
+  expect(context.lineTo.mock.lastCall).toEqual(zoomed);
+  expect(screen.container.textContent).not.toContain("changed on disk");
+  // With an unsaved edit, the next change waits for the user. The first triangle starts at
+  // vertex 0, drawn second to last (the second triangle is last).
+  const vertex0 = () => context.moveTo.mock.calls.at(-2) as [number, number];
+  const [x, y] = vertex0();
+  await ui.click("Edit");
+  await ui.pointer("pointerdown", x, y);
+  await ui.pointer("pointermove", x + 25, y + 25);
+  await ui.pointer("pointerup", x + 25, y + 25);
+  expect(vertex0()).toEqual([x + 25, y + 25]);
+  await screen.rerender(element({ contents: square({ x: 2, y: 0 }) }));
+  expect(screen.container.textContent).toContain("The file changed on disk");
+  expect(vertex0()).toEqual([x + 25, y + 25]);
+  await ui.click("Keep my edits");
+  expect(screen.container.textContent).not.toContain("changed on disk");
+  expect(screen.container.textContent).toContain("Unsaved edits");
+  // Another change asks again; reloading takes the file as it is on disk (x 3, 12.5px a unit).
+  await screen.rerender(element({ contents: square({ x: 3, y: 0 }) }));
+  await ui.click("Reload from disk");
+  expect(screen.container.textContent).not.toContain("Unsaved edits");
+  expect(vertex0()).toEqual([x + 25, y]);
 });

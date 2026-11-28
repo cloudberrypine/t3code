@@ -448,6 +448,11 @@ import {
   CommandWatchStopResult,
 } from "./commandWatch.ts";
 import {
+  PolyzoniaMeshValidateError,
+  PolyzoniaMeshValidateInput,
+  PolyzoniaMeshValidateResult,
+} from "./polyzoniaMeshValidation.ts";
+import {
   ProjectCloneActionInput,
   ProjectCloneActionResult,
   ProjectCloneListEvent,
@@ -640,6 +645,8 @@ export const WS_METHODS = {
   // Fork: command watches
   commandWatchesSubscribe: "commandWatches.subscribe",
   commandWatchesStop: "commandWatches.stop",
+  /** Fork: runs the Polyzonia mesh validator on a saved mesh. */
+  polyzoniaMeshValidate: "polyzonia.meshValidate",
 
   cloudGetRelayClientStatus: "cloud.getRelayClientStatus",
   cloudInstallRelayClient: "cloud.installRelayClient",
@@ -2386,6 +2393,13 @@ const WsCommandWatchesStopRpc = Rpc.make(WS_METHODS.commandWatchesStop, {
   error: Schema.Union([CommandWatchError, EnvironmentAuthorizationError]),
 });
 
+/** Fork: the mesh preview's check after a save. */
+const WsPolyzoniaMeshValidateRpc = Rpc.make(WS_METHODS.polyzoniaMeshValidate, {
+  payload: PolyzoniaMeshValidateInput,
+  success: PolyzoniaMeshValidateResult,
+  error: Schema.Union([PolyzoniaMeshValidateError, EnvironmentAuthorizationError]),
+});
+
 const WsSubscribeAuthAccessRpc = Rpc.make(WS_METHODS.subscribeAuthAccess, {
   payload: Schema.Struct({}),
   success: AuthAccessStreamEvent,
@@ -2498,6 +2512,7 @@ export const WsRpcGroup = RpcGroup.make(
   WsScheduledTasksGetWebhookDeliveryRpc,
   WsCommandWatchesSubscribeRpc,
   WsCommandWatchesStopRpc,
+  WsPolyzoniaMeshValidateRpc,
   WsServerReportClientActivityRpc,
   WsCloudGetRelayClientStatusRpc,
   WsCloudInstallRelayClientRpc,

@@ -135,6 +135,8 @@ export const RPC_REQUIRED_SCOPES = {
   [WS_METHODS.scheduledTasksGetWebhookDelivery]: AuthOrchestrationOperateScope,
   [WS_METHODS.commandWatchesSubscribe]: AuthOrchestrationReadScope,
   [WS_METHODS.commandWatchesStop]: AuthOrchestrationOperateScope,
+  // Runs the checkout's own validator script, so it needs what running a command needs.
+  [WS_METHODS.polyzoniaMeshValidate]: AuthTerminalOperateScope,
   [WS_METHODS.cloudGetRelayClientStatus]: AuthRelayReadScope,
   [WS_METHODS.cloudInstallRelayClient]: AuthRelayWriteScope,
   [WS_METHODS.pullRequestsList]: AuthOrchestrationReadScope,

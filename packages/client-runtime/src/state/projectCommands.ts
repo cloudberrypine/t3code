@@ -278,5 +278,16 @@ export function createProjectEnvironmentAtoms<R, E>(
             fileMetadata.refreshPath(environmentId, path, registry);
         }),
     }),
+    /** Fork: the mesh preview's check after it saves a Polyzonia mesh. */
+    validatePolyzoniaMesh: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:projects:validate-polyzonia-mesh",
+      tag: WS_METHODS.polyzoniaMeshValidate,
+      scheduler: fileScheduler,
+      concurrency: {
+        mode: "serial",
+        key: ({ environmentId, input }) =>
+          JSON.stringify([environmentId, input.cwd, input.relativePath, "validate"]),
+      },
+    }),
   };
 }

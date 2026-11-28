@@ -9,7 +9,7 @@ import { ANGELSCRIPT_CSS, angelScriptCacheKey } from "~/lib/angelScriptRendering
 import { SOURCE_REFERENCE_CSS } from "~/lib/angelScriptReferences";
 import { BEHAVIOUR_CSS } from "~/lib/behaviourRendering";
 import { ANGELSCRIPT_SYNTAX_LANGUAGE } from "~/lib/angelScriptSyntax";
-import { PolyzoniaMeshPreview } from "./PolyzoniaMeshPreview";
+import { FileMeshPreview } from "./FileMeshPreview";
 import { createFileRevealHighlight } from "./fileRevealHighlight";
 import { useFileSourceNavigation } from "./useFileSourceNavigation";
 import {
@@ -1919,7 +1919,16 @@ export default function FilePreviewPanel({
             </div>
           ) : relativePath && file.data ? (
             mesh && renderMesh ? (
-              <PolyzoniaMeshPreview key={`${environmentId}:${cwd}:${relativePath}`} mesh={mesh} />
+              <FileMeshPreview
+                key={`${environmentId}:${cwd}:${relativePath}`}
+                environmentId={environmentId}
+                cwd={cwd}
+                relativePath={relativePath}
+                contents={file.data.contents}
+                mesh={mesh}
+                canSave={canWriteFiles && !isHostFile}
+                onPendingChange={onPendingChange}
+              />
             ) : renderMermaid ? (
               <Suspense fallback={<FileSurfaceLoading />}>
                 <MermaidFilePreview text={file.data.contents} />

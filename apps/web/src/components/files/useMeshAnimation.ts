@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 
 import {
   advanceMeshPlayback,
@@ -7,26 +7,32 @@ import {
 } from "@t3tools/client-runtime/polyzonia-animation";
 import type { PolyzoniaMesh } from "@t3tools/client-runtime/polyzonia-mesh";
 
-const initial = (mesh: PolyzoniaMesh) => ({
-  mesh,
+const initial = (key: string) => ({
+  key,
   id: "",
   time: 0,
   playing: false,
   loop: true,
   speed: 1,
 });
+/**
+ * Playback state follows the mesh's clips, not the mesh object: an edit or a reload of the file
+ * keeps the selected clip and its time while the clips stay the same.
+ */
 export function useMeshAnimation(mesh: PolyzoniaMesh) {
-  const [stored, setStored] = useState(() => initial(mesh));
-  const state = stored.mesh === mesh ? stored : initial(mesh);
-  const clips = useMemo(() => meshAnimationClips(mesh), [mesh]);
+  const clips = meshAnimationClips(mesh);
+  const key = clips.map((clip) => `${clip.id}\u0000${clip.label}\u0000${clip.duration}`).join("\n");
+  const [stored, setStored] = useState(() => initial(key));
+  const state = stored.key === key ? stored : initial(key);
   const clip = clips.find((item) => item.id === state.id) ?? null;
   const { playing, loop, speed } = state;
-  const sample = useMemo(
-    () => (clip ? sampleMeshAnimation(mesh, clip, state.time, loop) : null),
-    [mesh, clip, state.time, loop],
-  );
+  const sample = clip ? sampleMeshAnimation(mesh, clip, state.time, loop) : null;
+  // Primitives, so an edited or re-read mesh with the same clip keeps the loop running.
+  const clipId = clip?.id ?? null;
+  const duration = clip?.duration ?? 0;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- runs the playback clock on requestAnimationFrame while a clip plays.
   useEffect(() => {
-    if (!playing || !clip) return;
+    if (!playing || clipId === null) return;
     let frame: number | null = null;
     let last: number | null = null;
     const tick = (now: number) => {
@@ -34,11 +40,11 @@ export function useMeshAnimation(mesh: PolyzoniaMesh) {
       if (last !== null) {
         const elapsed = ((now - last) / 1000) * speed;
         setStored((current) =>
-          current.mesh !== mesh
+          current.key !== key
             ? current
             : {
                 ...current,
-                ...advanceMeshPlayback(current.time, elapsed, clip.duration, loop),
+                ...advanceMeshPlayback(current.time, elapsed, duration, loop),
               },
         );
       }
@@ -57,9 +63,9 @@ export function useMeshAnimation(mesh: PolyzoniaMesh) {
       if (frame !== null) cancelAnimationFrame(frame);
       document.removeEventListener("visibilitychange", syncVisibility);
     };
-  }, [mesh, playing, clip, loop, speed]);
+  }, [key, playing, clipId, duration, loop, speed]);
   const update = (change: Partial<Omit<ReturnType<typeof initial>, "mesh">>) =>
-    setStored((current) => ({ ...(current.mesh === mesh ? current : initial(mesh)), ...change }));
+    setStored((current) => ({ ...(current.key === key ? current : initial(key)), ...change }));
   return {
     ...state,
     clips,

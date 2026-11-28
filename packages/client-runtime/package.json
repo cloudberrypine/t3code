@@ -11,6 +11,14 @@
       "types": "./src/polyzoniaMesh.ts",
       "default": "./src/polyzoniaMesh.ts"
     },
+    "./polyzonia-mesh-edit": {
+      "types": "./src/polyzoniaMeshEdit.ts",
+      "default": "./src/polyzoniaMeshEdit.ts"
+    },
+    "./polyzonia-mesh-source": {
+      "types": "./src/polyzoniaMeshSource.ts",
+      "default": "./src/polyzoniaMeshSource.ts"
+    },
     "./polyzonia-play": {
       "types": "./src/polyzoniaPlay.ts",
       "default": "./src/polyzoniaPlay.ts"

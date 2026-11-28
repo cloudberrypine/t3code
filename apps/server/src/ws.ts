@@ -1,4 +1,9 @@
-import { GitCommandError, OrchestrationDispatchCommandError } from "@t3tools/contracts";
+import {
+  GitCommandError,
+  OrchestrationDispatchCommandError,
+  PolyzoniaMeshValidateError,
+  type PolyzoniaMeshValidateInput,
+} from "@t3tools/contracts";
 // @effect-diagnostics-next-line nodeBuiltinImport:off -- A synchronous digest inside the pure provider mapping.
 import * as NodeCrypto from "node:crypto";
 import * as FeatureFlags from "@t3tools/shared/FeatureFlags";
@@ -132,6 +137,7 @@ import * as ThreadMessageIntake from "./orchestration-v2/ThreadMessageIntake.ts"
 import * as DocumentText from "./provider/DocumentText.ts";
 import * as ScheduledTasks from "./scheduledTasks/ScheduledTaskService.ts";
 import * as CommandWatches from "./commandWatch/CommandWatchService.ts";
+import { validatePolyzoniaMesh } from "./polyzoniaMesh/MeshValidator.ts";
 import * as SecretRequests from "./secrets/SecretRequests.ts";
 import * as GuestShareService from "./guest/GuestShareService.ts";
 import {
@@ -1577,6 +1583,30 @@ export const layerWsRpc = (
       const workspaceFolders = yield* WorkspaceFolders.WorkspaceFolders;
       const taskFolders = yield* TaskFolders.TaskFolders;
       const workspaceFileSystem = yield* WorkspaceFileSystem.WorkspaceFileSystem;
+      const workspacePaths = yield* WorkspacePaths.WorkspacePaths;
+      // Fork: optional so the RPC layer needs nothing new; without it the validator refuses.
+      const knownWorkspaces = yield* Effect.serviceOption(KnownWorkspaces.KnownWorkspaces);
+      const validatePolyzoniaMeshInWorkspace = Effect.fn("ws.polyzoniaMeshValidate")(function* (
+        input: PolyzoniaMeshValidateInput,
+      ) {
+        if (Option.isNone(knownWorkspaces))
+          return yield* new PolyzoniaMeshValidateError({
+            message: "This server cannot check workspaces.",
+          });
+        yield* knownWorkspaces.value.assertContains(input.cwd);
+        const target = yield* workspacePaths.resolveRelativePathWithinRoot({
+          workspaceRoot: input.cwd,
+          relativePath: input.relativePath,
+        });
+        return yield* Effect.tryPromise({
+          try: () => validatePolyzoniaMesh(target.absolutePath),
+          catch: (cause) =>
+            new PolyzoniaMeshValidateError({
+              message: cause instanceof Error ? cause.message : String(cause),
+              cause,
+            }),
+        });
+      });
       const serverEnvironment = yield* ServerEnvironment.ServerEnvironment;
       const backgroundPolicy = yield* BackgroundPolicy.BackgroundPolicy;
       const rpcClientIds = yield* Ref.make(new Set<RpcClientId>());
@@ -2399,6 +2429,15 @@ export const layerWsRpc = (
         // Fork: command watches.
         [WS_METHODS.commandWatchesSubscribe]: (_input) => commandWatches.subscribe(),
         [WS_METHODS.commandWatchesStop]: (input) => commandWatches.unwatch(input),
+        // Fork: the mesh preview checks a mesh it saved, inside a known workspace only.
+        [WS_METHODS.polyzoniaMeshValidate]: (input) =>
+          validatePolyzoniaMeshInWorkspace(input).pipe(
+            Effect.mapError((cause) =>
+              cause._tag === "PolyzoniaMeshValidateError"
+                ? cause
+                : new PolyzoniaMeshValidateError({ message: cause.message, cause }),
+            ),
+          ),
         [WS_METHODS.serverProbe]: (_input) => Effect.succeed({}),
         [WS_METHODS.serverGetConfig]: (_input) =>
           loadServerConfig({
