@@ -2869,6 +2869,70 @@ export function behaviourNativeSymbol(source: { path: string; contents: string }
   return found as string | null;
 }
 
+// Outline: what a file declares, for a reader to jump to.
+
+export type BehaviourOutlineKind =
+  | "behaviour"
+  | "library"
+  | "params"
+  | "memory"
+  | "param"
+  | "field"
+  | "state"
+  | "fn"
+  | "enum"
+  | "binding"
+  | "run"
+  | "run mode"
+  | "struct"
+  | "event"
+  | "const";
+
+export interface BehaviourOutlineEntry {
+  name: string;
+  kind: BehaviourOutlineKind;
+  /** 1-based line of its name. */
+  line: number;
+  /** 0 for a unit and a file's bindings, 1 for what a unit or run holds, 2 for a block's fields. */
+  depth: number;
+}
+
+/**
+ * A file's outline, by line: each unit (its params and memory with their fields, its states,
+ * fns and enums) and the bindings (queries, effects, conditions, runs and their modes,
+ * structs, events, enums and constants).
+ */
+export function behaviourOutline(path: string, source: string): BehaviourOutlineEntry[] {
+  if (isFlatBehaviour(source)) return [];
+  const index = behaviourIndex(path, source);
+  const lines = source.split("\n");
+  const entries: BehaviourOutlineEntry[] = [];
+  const add = (name: string, kind: BehaviourOutlineKind, line: number, depth: number) =>
+    entries.push({ name, kind, line, depth });
+  for (const [name, unit] of index.units) {
+    const word = /^\s*(\w+)/.exec(lines[unit.line - 1] ?? "")?.[1];
+    add(name, word === "library" ? "library" : "behaviour", unit.line, 0);
+    if (unit.paramsBlock) add("params", "params", unit.paramsBlock.line, 1);
+    for (const [field, site] of unit.params) add(field, "param", site.line, 2);
+    if (unit.memoryBlock) add("memory", "memory", unit.memoryBlock.line, 1);
+    for (const [field, site] of unit.memory) add(field, "field", site.line, 2);
+    for (const [state, site] of unit.states) add(state, "state", site.line, 1);
+    for (const [fn, site] of unit.fns) add(fn, "fn", site.line, 1);
+    for (const [name, site] of unit.enums) add(name, "enum", site.line, 1);
+  }
+  for (const [name, site] of index.bindings) add(name, "binding", site.line, 0);
+  for (const [name, run] of index.runs) {
+    add(name, "run", run.line, 0);
+    for (const [mode, site] of run.modes) add(mode, "run mode", site.line, 1);
+  }
+  for (const [name, site] of index.structs) add(name, "struct", site.line, 0);
+  for (const [name, site] of index.events) add(name, "event", site.line, 0);
+  for (const [name, site] of index.enums) add(name, "enum", site.line, 0);
+  for (const [name, site] of index.consts) add(name, "const", site.line, 0);
+  // A unit's members sit inside it, so its line order nests them under it.
+  return entries.sort((a, b) => a.line - b.line);
+}
+
 // Uses: from a library's state or fn back to where programs call it.
 
 /**

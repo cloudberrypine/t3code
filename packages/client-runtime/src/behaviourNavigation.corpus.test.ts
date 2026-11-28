@@ -12,6 +12,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { navigationTargets } from "@t3tools/shared/angelscriptNavigation";
 import {
   behaviourDeclarationAt,
+  behaviourOutline,
   analyzeBehaviour,
   behaviourNativeSymbol,
   joinBehaviourPath,
@@ -519,8 +520,12 @@ describe.skipIf(!root)("behaviour corpus", () => {
     expect(await references(new Set(["state", "fn"]))).toEqual([]);
   });
 
-  it("lists the uses of bindings and runs", async () => {
-    const kinds = new Set(["binding", "run", "run mode", "run field", "parameter", "input"]);
+  it("lists the uses of bindings and inputs", async () => {
+    expect(await references(new Set(["binding", "input"]))).toEqual([]);
+  });
+
+  it("lists the uses of runs, their modes and fields, and parameters", async () => {
+    const kinds = new Set(["run", "run mode", "run field", "parameter"]);
     expect(await references(kinds)).toEqual([]);
   });
 
@@ -532,6 +537,33 @@ describe.skipIf(!root)("behaviour corpus", () => {
   it("lists the uses of catalogs, enums, types and units", async () => {
     const kinds = new Set(["enum value", "failure", "refusal", "type", "unit", "event"]);
     expect(await references(new Set([...kinds, "struct", "const"]))).toEqual([]);
+  });
+
+  // The outline: each entry on a line that names it, and every state and fn the compiler
+  // resolves a name to in its file's outline.
+  it("outlines every file's declarations", async () => {
+    const { oracle, text, behFiles } = await context();
+    const misses: string[] = [];
+    const outlined = new Set<string>();
+    for (const file of behFiles) {
+      const rows = text(file)!.split("\n");
+      for (const entry of behaviourOutline(file, text(file)!)) {
+        outlined.add(`${file}:${entry.line}:${entry.name}`);
+        if (!rows[entry.line - 1]!.includes(entry.name))
+          misses.push(`${file}:${entry.line} ${entry.kind} ${entry.name}`);
+      }
+    }
+    let declarations = 0;
+    for (const use of oracle.uses) {
+      if (use.kind !== "state" && use.kind !== "fn") continue;
+      for (const [file, line] of use.targets) {
+        const key = `${file}:${line}:${use.name.split("::").at(-1)}`;
+        declarations++;
+        if (!outlined.has(key)) misses.push(`not outlined: ${key}`);
+      }
+    }
+    process.stderr.write(`outline: ${outlined.size} entries, ${declarations} state and fn uses\n`);
+    expect([...new Set(misses)]).toEqual([]);
   });
 
   // Every link in the game's .beh opens something. A file alone cannot tell a builtin member of

@@ -223,5 +223,22 @@ export function useFileSourceNavigation({
       }
     },
   } satisfies ComponentProps<"div">;
-  return { angelScript, onFilePostRender, containerProps, hover, picker, closePicker };
+  // The outline's choice: its line in this file, a step Back returns from.
+  const revealSymbol = (line: number) => {
+    if (relativePath === null) return;
+    const from = {
+      path: relativePath,
+      line: navigation.currentLine(relativePath, revealLine ?? 1),
+    };
+    useRightPanelStore.getState().jumpToFile(threadRef, cwd, from, { path: relativePath, line });
+  };
+  return {
+    angelScript,
+    onFilePostRender,
+    containerProps,
+    hover,
+    picker,
+    closePicker,
+    revealSymbol,
+  };
 }

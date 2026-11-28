@@ -17,6 +17,8 @@ import { meshEditSessionKey, useHeldMeshEdit } from "./meshEditSession";
 import { createFileRevealHighlight } from "./fileRevealHighlight";
 import { SourceDefinitionHover } from "./SourceDefinitionHover";
 import { SourceDefinitionPicker } from "./SourceDefinitionPicker";
+import { isBehaviourPath } from "@t3tools/shared/behaviour";
+import { SourceOutlineMenu } from "./SourceOutlineMenu";
 import { useFileSourceNavigation } from "./useFileSourceNavigation";
 import {
   type AssetResource,
@@ -1592,20 +1594,27 @@ export default function FilePreviewPanel({
         : null;
   const revealFileLine = useFileLineReveal(relativePath, revealLine, revealRequestId);
   // Polyzonia: AngelScript and C++ navigation, reference colouring and Back/Forward jumps.
-  const { angelScript, onFilePostRender, containerProps, hover, picker, closePicker } =
-    useFileSourceNavigation({
-      environmentId,
-      cwd,
-      relativePath: previewPath,
-      contents: file.data?.contents ?? "",
-      isHostFile,
-      previewRevision: JSON.stringify([workspaceMutationId, fileRefreshRevision]),
-      threadRef,
-      keybindings,
-      revealLine,
-      revealRequestId,
-      revealFileLine,
-    });
+  const {
+    angelScript,
+    onFilePostRender,
+    containerProps,
+    hover,
+    picker,
+    closePicker,
+    revealSymbol,
+  } = useFileSourceNavigation({
+    environmentId,
+    cwd,
+    relativePath: previewPath,
+    contents: file.data?.contents ?? "",
+    isHostFile,
+    previewRevision: JSON.stringify([workspaceMutationId, fileRefreshRevision]),
+    threadRef,
+    keybindings,
+    revealLine,
+    revealRequestId,
+    revealFileLine,
+  });
   // Mounting the file read under the workspace mutation id refetches it after each mutation.
   useAtomMount(
     canReadFiles &&
@@ -1752,6 +1761,13 @@ export default function FilePreviewPanel({
                 <EyeIcon className="size-3.5" />
               )}
             </FileSurfaceAction>
+          ) : null}
+          {showsRawText && previewPath !== null && isBehaviourPath(previewPath) && !isHostFile ? (
+            <SourceOutlineMenu
+              path={previewPath}
+              contents={file.data?.contents ?? ""}
+              onReveal={revealSymbol}
+            />
           ) : null}
           {showsRawText ? (
             <FileSurfaceAction
