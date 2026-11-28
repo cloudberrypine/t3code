@@ -179,6 +179,17 @@ describe("validatePolyzoniaMesh", () => {
     for (const pid of pids) await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow());
   });
 
+  it("starts nothing for a request abandoned before its turn", async () => {
+    const { root } = checkout({});
+    const controller = new AbortController();
+    controller.abort();
+    const result = await runCommand("python3", ["-c", 'open("ran", "w")'], root, {
+      signal: controller.signal,
+    });
+    expect(result).toMatchObject({ error: { killed: true } });
+    expect(NodeFS.existsSync(NodePath.join(root, "ran"))).toBe(false);
+  });
+
   it("kills a run that ignores SIGTERM once its grace is over", async () => {
     const { root } = checkout({});
     const script = [

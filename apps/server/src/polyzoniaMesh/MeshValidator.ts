@@ -48,6 +48,11 @@ export type RunCommand = (
 export const runCommand: RunCommand = (command, args, cwd, options = {}) =>
   new Promise((resolve) => {
     const { signal } = options;
+    // Abandoned while it waited for its turn: nothing starts.
+    if (signal?.aborted) {
+      resolve({ code: null, stdout: "", stderr: "", error: { killed: true, message: "stopped" } });
+      return;
+    }
     const output = { stdout: [] as Buffer[], stderr: [] as Buffer[], bytes: 0 };
     let stopped: string | null = null;
     let settled = false;

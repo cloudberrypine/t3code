@@ -179,9 +179,38 @@ export interface RenderPlantOptions {
   readonly run?: RunCommand;
 }
 
-/** A CLI older than installed L-systems, or none built: the checkout's CLI is built once. */
-const needsCliBuild = (reason: string) =>
-  reason.includes("./dev build release:cli") || reason.includes("unknown option --lsystem");
+/**
+ * The tool's own answers for a checkout whose CLI predates installed L-systems or is not built:
+ * the CLI is built once. Matched whole, so an error that quotes them (a rule's text) is not one.
+ */
+const CLI_BUILD_NEEDED = [
+  /^build\/polyzonia plant-render failed: plant-render: unknown option --lsystem(?: \(|$)/,
+  /^.+[\\/]build[\\/]\S+ is not built: run \.\/dev build release:cli first$/,
+  /^build\/polyzonia (?:did not report the installed L-system look|rejected the L-system table format \(.*\)): run \.\/dev build release:cli once$/s,
+];
+const needsCliBuild = (reason: string) => CLI_BUILD_NEEDED.some((pattern) => pattern.test(reason));
+
+/** Whether `dir` is in a polyzonia-rewrite checkout (a folder above with `dev` and data/lsystems). */
+async function inAnyCheckout(dir: string): Promise<boolean> {
+  for (let at = dir; ; at = NodePath.dirname(at)) {
+    if (
+      (await exists(NodePath.join(at, "dev"))) &&
+      (await exists(NodePath.join(at, "data", "lsystems")))
+    )
+      return true;
+    if (NodePath.dirname(at) === at) return false;
+  }
+}
+
+/** A folder for one render outside every checkout, where the tool takes an edited copy. */
+async function renderFolder(): Promise<string | null> {
+  for (const base of [NodeOS.tmpdir(), "/tmp", NodeOS.homedir()]) {
+    const real = await NodeFSP.realpath(base).catch(() => null);
+    if (real && !(await inAnyCheckout(real)))
+      return NodeFSP.mkdtemp(NodePath.join(real, "polycode-plant-"));
+  }
+  return null;
+}
 
 /** One render a checkout at a time: each builds it first. */
 const checkoutQueues = new Map<string, Promise<unknown>>();
@@ -259,9 +288,12 @@ export async function renderPolyzoniaPlant(
     // A request abandoned while it waited its turn runs nothing.
     if (signal?.aborted) return { status: "unavailable", reason: "The growth was stopped." };
     // The pictures and the tool's own work go to a folder of this render's, outside the checkout.
-    const folder = await NodeFSP.realpath(
-      await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "polycode-plant-")),
-    );
+    const folder = await renderFolder();
+    if (!folder)
+      return {
+        status: "unavailable",
+        reason: "No temporary folder outside a checkout to grow in.",
+      };
     try {
       const out = NodePath.join(folder, `${species}.sheet.png`);
       // The copy outside every checkout, so the engine takes its rules without a build. A plain
@@ -289,8 +321,11 @@ export async function renderPolyzoniaPlant(
       const shownArgs = args.map((arg) =>
         arg === copy || arg === out ? NodePath.basename(arg) : arg,
       );
+      const began = performance.now();
       let { command, result } = await runPython(run, args, root, runOptions, renders);
       let buildSeconds = 0;
+      // The first try and the build, when it took one: the retry adds its own seconds.
+      let before = 0;
       const first = result.error ? null : parsePlantResult(result.stdout);
       if (typeof first === "string" && needsCliBuild(first)) {
         // Once after the checkout updates: then every edit grows with no build.
@@ -302,7 +337,9 @@ export async function renderPolyzoniaPlant(
           runOptions,
           renders,
         );
-        buildSeconds = (performance.now() - started) / 1000;
+        const built = performance.now();
+        buildSeconds = (built - started) / 1000;
+        before = (built - began) / 1000;
         if (build.result.error || build.result.code !== 0)
           return {
             status: "failed",
@@ -394,7 +431,7 @@ export async function renderPolyzoniaPlant(
         root,
         species,
         buildSeconds: buildSeconds + parsed.buildSeconds,
-        seconds: parsed.seconds,
+        seconds: before + parsed.seconds,
         pictures,
       };
     } finally {

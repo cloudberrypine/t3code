@@ -3,7 +3,7 @@ import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
-import { afterEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { runCommand, type RunCommand } from "../polyzoniaMesh/MeshValidator.ts";
 import {
@@ -246,7 +246,8 @@ describe("growing a plant", () => {
     const answers = [
       {
         ok: false,
-        error: "build/polyzonia plant-render failed: plant-render: unknown option --lsystem",
+        error:
+          "build/polyzonia plant-render failed: plant-render: unknown option --lsystem (polyzonia with no command lists each command's options)",
       },
       { ok: true },
       { ok: true, pictures: [], build_s: 0, s: 0.4 },
@@ -266,7 +267,11 @@ describe("growing a plant", () => {
         draft: DRAFT,
         run,
       });
-    expect(await grow()).toMatchObject({ status: "rendered", pictures: [] });
+    const grown = await grow();
+    expect(grown).toMatchObject({ status: "rendered", pictures: [] });
+    // The whole wait: the first try and the build, then the retry's own 0.4 s.
+    if (grown.status === "rendered")
+      expect(grown.seconds).toBeGreaterThanOrEqual(grown.buildSeconds + 0.4);
     expect(calls.map((args) => args.slice(0, 3).join(" "))).toEqual([
       "dev plant render",
       "dev build release:cli",
@@ -279,7 +284,11 @@ describe("growing a plant", () => {
       return calls.length === 1
         ? {
             code: 1,
-            stdout: JSON.stringify({ ok: false, error: "run ./dev build release:cli once" }),
+            stdout: JSON.stringify({
+              ok: false,
+              error:
+                "build/polyzonia did not report the installed L-system look: run ./dev build release:cli once",
+            }),
             stderr: "",
           }
         : { code: 1, stdout: "", stderr: "ninja: error: compile failed" };
@@ -298,6 +307,53 @@ describe("growing a plant", () => {
       command: "python3 dev build release:cli",
       reason: "ninja: error: compile failed",
     });
+  });
+
+  it("builds nothing for an error in the text that quotes the old CLI's words", async () => {
+    const { root, fern } = checkout();
+    const calls: string[][] = [];
+    const error = "Fern.json:3:9: error: unexpected 'unknown option --lsystem'";
+    const run: RunCommand = async (_command, args) => {
+      calls.push([...args]);
+      return { code: 1, stdout: JSON.stringify({ ok: false, error }), stderr: "" };
+    };
+    expect(
+      await renderPolyzoniaPlant(fern, {
+        workspaceRoot: root,
+        species: "Fern",
+        seed: 1,
+        generations: 0,
+        draft: DRAFT,
+        run,
+      }),
+    ).toMatchObject({ status: "failed", reason: `${error}.` });
+    expect(calls).toHaveLength(1);
+  });
+
+  it("puts its copy outside every checkout, even when the temporary folder is in one", async () => {
+    const { root, fern } = checkout();
+    const local = NodePath.join(root, ".tmp");
+    NodeFS.mkdirSync(local);
+    vi.stubEnv("TMPDIR", local);
+    try {
+      let copy = "";
+      const run: RunCommand = async (_command, args) => {
+        copy = args[args.indexOf("--lsystem") + 1]!;
+        return { code: 1, stdout: JSON.stringify({ ok: false, error: "stop here" }), stderr: "" };
+      };
+      await renderPolyzoniaPlant(fern, {
+        workspaceRoot: root,
+        species: "Fern",
+        seed: 1,
+        generations: 0,
+        draft: DRAFT,
+        run,
+      });
+      expect(copy).not.toBe("");
+      expect(NodePath.relative(root, copy).startsWith("..")).toBe(true);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("passes a host, and the tool's work goes to a folder of its own that is gone after", async () => {

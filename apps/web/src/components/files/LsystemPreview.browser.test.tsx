@@ -370,3 +370,67 @@ it("grows the rules as typed, before a save, and a save of what was grown grows 
   await settle();
   expect(grownText(editor)).toBe(fern("A = G"));
 });
+
+it("grows edits typed while a save of the grown text runs only when asked", async () => {
+  selects.clear();
+  resetEditSessionsForTest();
+  let finishSave: (outcome: MeshSaveOutcome) => void = () => {};
+  const save = vi.fn(
+    () =>
+      new Promise<MeshSaveOutcome>((resolve) => {
+        finishSave = resolve;
+      }),
+  );
+  const { editor, element } = editorFor({ save });
+  await using screen = await render(element(), { router: false });
+  await settle();
+  const ui = controls(screen);
+  await ui.set(ui.rules()[1]!, "A = F[+A]");
+  await ui.click("Grow");
+  await ui.click("Save");
+  await ui.set(ui.rules()[1]!, "A = FFF");
+  await act(() => finishSave({ status: "saved" }));
+  await settle();
+  expect(grownText(editor)).toBe(fern("A = F[+A]"));
+  expect(editor.grow).toHaveBeenCalledTimes(2);
+  expect(ui.text()).toContain("Your latest edits are not grown yet. Grow shows them.");
+});
+
+it("grows a text again on save when its growth failed", async () => {
+  selects.clear();
+  resetEditSessionsForTest();
+  let fail = true;
+  const grow = vi.fn(async (request: PlantGrowthRequest) =>
+    request.draft === fern("A = F[+A]") && fail
+      ? ({ status: "error", reason: "the build failed" } as PlantGrowth)
+      : grown(request),
+  );
+  const { editor, element } = editorFor({ grow });
+  await using screen = await render(element(), { router: false });
+  await settle();
+  const ui = controls(screen);
+  await ui.set(ui.rules()[1]!, "A = F[+A]");
+  await ui.click("Grow");
+  expect(ui.text()).toContain("Not grown: the build failed");
+  fail = false;
+  await ui.click("Save");
+  expect(editor.grow).toHaveBeenCalledTimes(3);
+  expect(grownText(editor)).toBe(fern("A = F[+A]"));
+  expect(ui.image()).not.toBeNull();
+});
+
+it("says the picture is of an older text while the latest edits grow", async () => {
+  selects.clear();
+  resetEditSessionsForTest();
+  const grow = vi.fn((request: PlantGrowthRequest) =>
+    request.draft === fern() ? Promise.resolve(grown(request)) : new Promise<PlantGrowth>(() => {}),
+  );
+  const { element } = editorFor({ grow });
+  await using screen = await render(element(), { router: false });
+  await settle();
+  const ui = controls(screen);
+  await ui.set(ui.rules()[1]!, "A = F");
+  await ui.click("Grow");
+  expect(ui.image()).not.toBeNull();
+  expect(ui.text()).toContain("The picture is of an older text. Your latest edits are growing.");
+});

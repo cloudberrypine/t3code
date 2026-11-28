@@ -129,11 +129,15 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
     if (draft === null || !next) return;
     setRequest({ id: (request?.id ?? 0) + 1, params: { ...next, draft } });
   };
-  // The file changed (opened, saved, or an agent's edit taken in): grow it, unless that text is
-  // the one grown already (a save of what was grown).
+  const growing = request !== null && growth?.id !== request.id;
+  // The file changed (opened, saved, or an agent's edit taken in): grow it when the view shows
+  // it as it is, unless that text is growing or grown already (a save of what was grown). Edits
+  // typed since grow only when asked.
   if (state && params && followed !== state.source.text) {
     setFollowed(state.source.text);
-    if (request?.params.draft !== draft) ask(params);
+    const grown = growth?.result.status === "rendered" ? growth.draft : null;
+    const inFlight = growing ? request.params.draft : null;
+    if (draft === state.source.text && draft !== grown && draft !== inFlight) ask(params);
   }
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a growth is a server call; its answer arrives after this render.
@@ -153,7 +157,6 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
   }, [request]);
 
   if (!state) return null;
-  const growing = request !== null && growth?.id !== request.id;
   const result = growth?.result;
   const pictures = result?.status === "rendered" ? result.pictures : [];
   // First the file's preview generation, else the last one grown.
@@ -219,10 +222,12 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
             : null;
   // Whether the picture shows the rules as they are now.
   const editsNote =
-    growth === null || growing
+    growth === null
       ? null
       : growth.draft !== draft
-        ? gt("Your latest edits are not grown yet. Grow shows them.")
+        ? growing && request.params.draft === draft
+          ? gt("The picture is of an older text. Your latest edits are growing.")
+          : gt("Your latest edits are not grown yet. Grow shows them.")
         : dirty
           ? gt("Grown from your unsaved edits.")
           : null;
