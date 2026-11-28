@@ -11,8 +11,9 @@ the column of a definition on its line, which the compiler keeps only by line.
     python3 -B behaviour_resolutions.py <polyzonia-rewrite checkout>
 
 prints JSON: {"uses": [{file, line, name, form, kind, targets: [[file, line], ...]}], "errors": [...],
-"skipped": [...]}: an error is a program the build compiles that did not check, a skipped one a
-fixture of behaviours/tests/ok.
+"skipped": [...], "tree": [...], "findings": [...]}: an error is a program the build compiles that
+did not check, a skipped one a fixture of behaviours/tests/ok. "tree" holds each `// State tree`
+entry with its column and its state, "findings" each entry that names no state.
 `form` says which token on the line is meant: "name" a bare or qualified name (the click on its last
 part), "qualifier" the `Lib` of `Lib::x`, "field" a name after `.`, "designator" a `.field = e`. The
 engine's checkout is only read: run it with -B so no bytecode is written there."""
@@ -307,6 +308,74 @@ def main():
 
         walk([checker.program.units, checker.program.bindings], set(), visit)
 
+    tree_name = re.compile(r"[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*")
+
+    def state_tree(path):
+        """A `// State tree` comment's entries, [line, column, name, scope], read as the comment is
+        written (the compiler skips comments): a root at the first entry's indent (2 spaces or more, past
+        the comment's prose), a child after
+        `|-- ` or `` `-- `` (4 columns a level), a list `A, B`, each name before its markers and
+        words. A child's scope is its nearest qualified ancestor's library, else "" (the file's)."""
+        entries, active, base, parents = [], False, -1, []
+        for n, text in enumerate(text_lines(path)):
+            if re.match(r"\s*//\s*State tree\b", text):
+                active, base, parents = True, -1, []
+                continue
+            if not active:
+                continue
+            m = re.match(r"(\s*)//(.*?)\r?$", text)
+            if not m or (not m.group(2).strip() and base >= 0):
+                active = False
+                continue
+            body = m.group(2)
+            prefix = re.match(r"[ |`-]*", body).group(0)
+            root = set(prefix) <= {" "} and (len(prefix) == base or base < 0 and len(prefix) >= 2)
+            col = len(prefix)
+            name = tree_name.match(body, col) if root or prefix.endswith("-- ") else None
+            if not name:
+                continue
+            if base < 0:
+                base = len(prefix)
+            depth = (len(prefix) - base) // 4
+            parent = parents[depth - 1] if 0 < depth <= len(parents) else None
+            scope = "" if parent is None else parent[0].rsplit("::", 1)[0] if "::" in parent[0] else parent[1]
+            while name:
+                entries.append([n + 1, len(m.group(1)) + 2 + col, name.group(0), scope])
+                parents[depth:] = [(name.group(0), scope)]
+                col = name.end()
+                comma = re.compile(r",\s*").match(body, col)
+                if not comma:
+                    break
+                col = comma.end()
+                name = tree_name.match(body, col)
+        return entries
+
+    tree_uses, findings = [], []
+
+    def tree_entries(checker, path):
+        """Each entry resolved as check.py's resolve_state resolves `transition` where it is called:
+        `Lib::S` in library Lib, `S` in its scope, else in the file's unit after the tree."""
+        for line, column, name, scope in state_tree(path):
+            if "::" in name:
+                unit, last = name.rsplit("::", 1)
+                lib = checker.units.get(unit)
+                if lib is None or lib.kind != "library":
+                    findings.append({"file": path, "line": line, "name": name, "reason": f"no library {unit}"})
+                    continue
+            else:
+                unit, last = scope, name
+                if not unit:
+                    after = [(loc(u.where)[1], u.name) for u in checker.units.values()
+                             if loc(u.where)[0] == path and loc(u.where)[1] > line]
+                    unit = min(after)[1] if after else ""
+            st = checker.state_by.get((unit, last))
+            if st is None:
+                findings.append({"file": path, "line": line, "name": name,
+                                 "reason": f"no state {last} in {unit or 'the file'}"})
+                continue
+            tree_uses.append({"file": path, "line": line, "column": column, "name": name, "scope": scope,
+                              "targets": [word_line(st.decl.where, st.decl.name)]})
+
     errors = []
     programs = [str(p) for p in driver.program_files()]
     # The compiler's own fixtures that must compile (behaviours/tests/ok), each a program of its
@@ -332,14 +401,32 @@ def main():
                 checker.read_unit_types()
                 checker.run()
                 annotations(checker)
+                tree_entries(checker, rel)
                 break
             except BehError as error:
                 if not whole:
                     failed.append(f"{rel}: {error}")
+    # Trees in files no program above is: the compiler's own fixtures (tools/behc/tests).
+    for path in sorted(str(p) for p in Path(".").rglob("*.beh")):
+        if path in programs or path.startswith("build/") or not any(
+                re.match(r"\s*//\s*State tree\b", row) for row in text_lines(path)):
+            continue
+        for whole in (True, False):
+            try:
+                checker = Checker(parse_program(Path(path), path), None, whole=whole)
+                checker.read_bindings()
+                checker.read_unit_types()
+                checker.run()
+                tree_entries(checker, path)
+                break
+            except BehError as error:
+                if not whole:
+                    skipped.append(f"{path}: {error}")
     out = [{"file": f, "line": l, "name": n, "form": form, "kind": v["kind"],
             "targets": sorted([list(t) for t in v["targets"]])}
            for (f, l, n, form), v in sorted(uses.items())]
-    json.dump({"programs": len(programs), "uses": out, "errors": errors, "skipped": skipped}, sys.stdout, indent=None)
+    json.dump({"programs": len(programs), "uses": out, "errors": errors, "skipped": skipped,
+               "tree": tree_uses, "findings": findings}, sys.stdout, indent=None)
 
 
 if __name__ == "__main__":

@@ -11,6 +11,7 @@ import {
   behaviourIncludes,
   behaviourLineSemantics,
   behaviourNavigationTargets,
+  behaviourStateTree,
   colorBehaviourTokens,
   createBehaviourRevisionSemantics,
   highlightBehaviour,
@@ -871,6 +872,148 @@ behaviour X {
     expect(resolveBehaviourDefinitions(files, source.indexOf("await Hidden") + 15)).toEqual([
       { path: "x.beh", line: 2 },
     ]);
+  });
+
+  it("opens the states a State tree comment names, as the compiler would resolve them", () => {
+    const library = `library Mating {
+  state WalkToMate() { transition MateWith; }
+  state MateWith() { wait_for(1t); }
+}
+`;
+    const source = `#include "mating.beh"
+// State tree:
+//
+//   Rooting [initial]         the routine, then
+//   |                         a continued description that names Hunting
+//   |-- Mating::WalkToMate ?
+//   |   \`-- MateWith         a library state's child is its library's
+//   \`-- Dig, Rest
+//   Hunting                   the Hunt request
+//
+//   Rooting                   prose after the tree, no entry
+behaviour Armadillo {
+  initial state Rooting() { wait_for(1t); }
+  state Dig() { wait_for(1t); }
+  state Rest() { wait_for(1t); }
+  state Hunting() { wait_for(1t); }
+  state MateWith() { wait_for(1t); }
+}
+`;
+    const entries = behaviourStateTree(source);
+    expect(entries.map((entry) => [entry.name, entry.scope])).toEqual([
+      ["Rooting", ""],
+      ["Mating::WalkToMate", ""],
+      ["MateWith", "Mating"],
+      ["Dig", ""],
+      ["Rest", ""],
+      ["Hunting", ""],
+    ]);
+    const links = behaviourNavigationTargets(source).map(({ start, end }) =>
+      source.slice(start, end),
+    );
+    for (const entry of entries) expect(links).toContain(entry.name);
+    const files = [
+      { path: "species/a.beh", contents: source },
+      { path: "species/mating.beh", contents: library },
+    ];
+    const go = (entry: number) => resolveBehaviourDefinitions(files, entries[entry]!.start);
+    expect(go(0)).toEqual([{ path: "species/a.beh", line: lineOf(source, "state Rooting") }]);
+    expect(go(1)).toEqual([{ path: "species/mating.beh", line: 2 }]);
+    expect(go(2)).toEqual([{ path: "species/mating.beh", line: 3 }]);
+    expect(go(4)).toEqual([{ path: "species/a.beh", line: lineOf(source, "state Rest") }]);
+    expect(go(5)).toEqual([{ path: "species/a.beh", line: lineOf(source, "state Hunting") }]);
+  });
+
+  it("links each part of a qualified name, and resolves a link at its start", () => {
+    const source = `library Pacing {
+  state PaceLap() { wait_for(1t); }
+}
+behaviour X {
+  initial state Main() { await Pacing::PaceLap(); }
+}
+`;
+    const files = [{ path: "x.beh", contents: source }];
+    const links = behaviourNavigationTargets(source).filter(
+      (link) => link.line === 5 && source.slice(link.start, link.end).startsWith("Pac"),
+    );
+    expect(links.map(({ start, end }) => source.slice(start, end))).toEqual([
+      "Pacing::",
+      "PaceLap",
+    ]);
+    expect(resolveBehaviourDefinitions(files, links[0]!.start)).toEqual([
+      { path: "x.beh", line: 1 },
+    ]);
+    expect(resolveBehaviourDefinitions(files, links[1]!.start)).toEqual([
+      { path: "x.beh", line: 2 },
+    ]);
+  });
+
+  it("keeps to the compiler's scopes and to the syntax around a name", () => {
+    const source = `bindings {
+  const int count;
+  const int limit;
+  struct Pair { int x; };
+  struct Data {
+    int field;
+  };
+  enum Shade { Light };
+  run GroundMovement walk {
+    void step();
+    int step;
+  };
+}
+library Lib {
+  int read() { return 1; }
+}
+bindings {
+  query int read();
+}
+behaviour X {
+  params { int field = 1; }
+  enum Shade { Light };
+  int Step(int amount) { return amount; }
+  state Step(int duration) { wait_for(1t); }
+  state Next() { wait_for(1t); }
+  initial state Main() {
+    if (limit > 0) { int count = count; }
+    for (int count = 0; count <= 1; count++) { int k = count; }
+    int after = count;
+    Data p = make_data();
+    int f = p.field;
+    int s = Step(.amount = 2);
+    int x = Pair(.x = 1).x;
+    int g = walk.step;
+    walk.step();
+    if (1 < limit) { int Next = 0; transition Next; }
+    Shade shade = Light;
+    int r = Lib::read();
+  }
+}
+`;
+    const files = [{ path: "x.beh", contents: source }];
+    const go = (needle: string, inside: number) =>
+      resolveBehaviourDefinitions(files, source.indexOf(needle) + inside);
+    const line = (needle: string) => [{ path: "x.beh", line: lineOf(source, needle) }];
+    expect(go("= count;", 2)).toEqual(line("const int count"));
+    expect(go("after = count", 8)).toEqual(line("const int count"));
+    expect(go("k = count", 4)).toEqual(line("for (int count"));
+    expect(go("p.field", 2)).toEqual(line("int field;"));
+    expect(go(".amount", 1)).toEqual(line("int Step(int amount)"));
+    expect(go("1).x", 3)).toEqual(line("struct Pair"));
+    expect(go("walk.step;", 5)).toEqual(line("int step;"));
+    expect(go("walk.step()", 5)).toEqual(line("void step();"));
+    expect(go("< limit", 2)).toEqual(line("const int limit"));
+    expect(go("transition Next", 11)).toEqual(line("state Next"));
+    expect(go("Shade shade", 0)).toEqual(line("enum Shade { Light };\n  run"));
+    expect(go("Lib::read()", 5)).toEqual(line("int read() { return 1; }"));
+  });
+
+  it("offers flat-form labels in a partial diff", () => {
+    const fragment = "activity SlothBrowse\n  step ApproachLeaf\n  follow to_leaf else missed\n";
+    const links = behaviourNavigationTargets(fragment, true).map(({ start, end }) =>
+      fragment.slice(start, end),
+    );
+    expect(links).toContain("missed");
   });
 
   it("offers variable hits in a partial diff that omits their declarations", () => {

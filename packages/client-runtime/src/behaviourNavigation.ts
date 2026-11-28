@@ -1,8 +1,8 @@
 import {
-  behaviourIncludes,
+  behaviourIncludeForms,
   joinBehaviourPath,
   rankBehaviourDefinitions,
-  resolveBehaviourDefinitions,
+  type BehaviourFile,
 } from "@t3tools/shared/behaviour";
 import type {
   AngelScriptDefinition,
@@ -17,6 +17,9 @@ const MAX_BYTES = 4_000_000;
 /** How many programs that include a library are tried, and how far up the includes go. */
 const MAX_PROGRAMS = 4;
 const MAX_INCLUDE_DEPTH = 4;
+/** What one click may ask of the environment while looking for the programs. */
+const MAX_SEARCHES = 16;
+const MAX_READS = 32;
 
 /**
  * Polyzonia: go to definition in `.beh`, over the file's includes (both `#include` forms). A name
@@ -34,90 +37,111 @@ export async function resolveBehaviourNavigation({
   read: ScriptingApiReader["read"];
   search?: (query: string) => Promise<ProjectSearchContentsResult | null>;
 }): Promise<AngelScriptDefinition[]> {
-  // Only the clicked unit's own name settles it here: a file-level binding in an included file
-  // outranks another unit's name in this one.
+  // Only what no include can change settles it here: a file-level binding in an included file
+  // outranks another unit's name in this one, and an argument's type picks a value's enum.
   const local = rankBehaviourDefinitions([source], offset);
-  if (local.rank === 0) return local.definitions;
-  const files = await withIncludes([source], read);
-  const found = resolveBehaviourDefinitions(files, offset);
-  if (found.length || !search) return found;
-  for (const program of await includingPrograms(source.path, read, search)) {
+  if (local.settled) return local.definitions;
+  const found = rankBehaviourDefinitions(await withIncludes([source], read), offset);
+  // Another unit's name (rank 2 and up) is the last resort: the includer's bindings come first.
+  if (found.rank < 2 || !search) return found.definitions;
+  for (const program of await includingPrograms(source, read, search)) {
     const closure = await withIncludes([program], read);
-    const definitions = resolveBehaviourDefinitions(
+    const definitions = rankBehaviourDefinitions(
       [source, ...closure.filter((file) => file.path !== source.path)],
       offset,
     );
-    if (definitions.length) return definitions;
+    if (definitions.rank < found.rank) return definitions.definitions;
   }
-  return [];
+  return found.definitions;
 }
 
-/** `files` and what they include, transitively, within the budget. */
+/**
+ * `files` and what they include, transitively, within the budget. A file reached only through
+ * `#include bindings` gives its bindings and not its units, as the compiler reads it.
+ */
 async function withIncludes(
   files: AngelScriptSource[],
   read: ScriptingApiReader["read"],
-): Promise<AngelScriptSource[]> {
-  const result = [...files];
-  const visited = new Set(files.map((file) => file.path));
-  let pending = files.flatMap((file) =>
-    behaviourIncludes(file.contents).map((path) => joinBehaviourPath(file.path, path)),
-  );
+): Promise<BehaviourFile[]> {
+  const loaded = new Map<string, BehaviourFile>(files.map((file) => [file.path, { ...file }]));
+  const includes = (file: BehaviourFile) =>
+    behaviourIncludeForms(file.contents).map((include) => ({
+      path: joinBehaviourPath(file.path, include.path),
+      bindingsOnly: Boolean(file.bindingsOnly) || include.bindings,
+    }));
+  let pending = [...loaded.values()].flatMap(includes);
   let bytes = files.reduce((sum, file) => sum + file.contents.length, 0);
   while (pending.length) {
-    const batch = [...new Set(pending)].filter((path) => !visited.has(path));
-    if (!batch.length || visited.size + batch.length > MAX_FILES) break;
-    for (const path of batch) visited.add(path);
-    const loaded = await Promise.all(
-      batch.map(async (path) => {
+    const next: typeof pending = [];
+    const wanted = new Map<string, boolean>();
+    for (const { path, bindingsOnly } of pending) {
+      const known = loaded.get(path);
+      // A file first reached for its bindings and then plainly gives its units after all.
+      if (known?.bindingsOnly && !bindingsOnly) {
+        delete known.bindingsOnly;
+        next.push(...includes(known));
+      } else if (!known) wanted.set(path, (wanted.get(path) ?? true) && bindingsOnly);
+    }
+    if (loaded.size + wanted.size > MAX_FILES) break;
+    const batch = await Promise.all(
+      [...wanted].map(async ([path, bindingsOnly]) => {
         const file = await read(path);
-        return file && !file.truncated ? { path, contents: file.contents } : null;
+        return file && !file.truncated
+          ? { path, contents: file.contents, ...(bindingsOnly ? { bindingsOnly } : {}) }
+          : null;
       }),
     );
-    pending = [];
-    for (const file of loaded) {
+    for (const file of batch) {
       if (!file) continue;
       bytes += file.contents.length;
-      if (bytes > MAX_BYTES) return result;
-      result.push(file);
-      pending.push(
-        ...behaviourIncludes(file.contents).map((path) => joinBehaviourPath(file.path, path)),
-      );
+      if (bytes > MAX_BYTES) return [...loaded.values()];
+      loaded.set(file.path, file);
+      next.push(...includes(file));
     }
+    pending = next;
   }
-  return result;
+  return [...loaded.values()];
 }
 
 const escapeRegex = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const PROGRAM = /^\s*behaviour\s+[A-Za-z_]\w*\s*\{/m;
+const UNIT = /^\s*(?:behaviour|library)\s+[A-Za-z_]\w*/m;
 
 /**
- * The programs (files with a `behaviour` section) that include `path`, directly or through other
- * includes: species first, then the rest, each in path order.
+ * The programs (files with a `behaviour` section) that include `source`, directly or through
+ * other includes, in the compiler's order (driver.program_files): species first, then by file
+ * name. A file with units counts only where it is included for them, not by `#include bindings`.
  */
 async function includingPrograms(
-  path: string,
+  source: AngelScriptSource,
   read: ScriptingApiReader["read"],
   search: (query: string) => Promise<ProjectSearchContentsResult | null>,
 ): Promise<AngelScriptSource[]> {
   const programs = new Map<string, AngelScriptSource>();
-  const seen = new Set([path]);
-  let level = [path];
+  const units = UNIT.test(source.contents);
+  const seen = new Set([source.path]);
+  let [searches, reads] = [0, 0];
+  let level = [source.path];
   for (let depth = 0; depth < MAX_INCLUDE_DEPTH && level.length; depth++) {
     const next: string[] = [];
     for (const target of level) {
+      if (++searches > MAX_SEARCHES) break;
       const name = target.split("/").at(-1)!;
       const result = await search(`${escapeRegex(name)}"`);
       const candidates = new Set(
         (result?.matches ?? [])
           .filter((match) => /\.(?:beh|pzb)$/i.test(match.path) && !seen.has(match.path))
           .filter((match) =>
-            behaviourIncludes(match.lineContent).some(
-              (include) => joinBehaviourPath(match.path, include) === target,
+            behaviourIncludeForms(match.lineContent).some(
+              (include) =>
+                (!units || !include.bindings) &&
+                joinBehaviourPath(match.path, include.path) === target,
             ),
           )
           .map((match) => match.path),
       );
       for (const candidate of [...candidates].sort()) {
+        if (++reads > MAX_READS) break;
         seen.add(candidate);
         const file = await read(candidate);
         if (!file || file.truncated) continue;
@@ -130,7 +154,15 @@ async function includingPrograms(
     level = next;
   }
   const species = (file: AngelScriptSource) => (/(?:^|\/)species\//.test(file.path) ? 0 : 1);
+  const stem = (file: AngelScriptSource) =>
+    file.path
+      .split("/")
+      .at(-1)!
+      .replace(/\.[^.]*$/, "");
   return [...programs.values()]
-    .sort((a, b) => species(a) - species(b) || a.path.localeCompare(b.path))
+    .sort(
+      (a, b) =>
+        species(a) - species(b) || stem(a).localeCompare(stem(b)) || a.path.localeCompare(b.path),
+    )
     .slice(0, MAX_PROGRAMS);
 }

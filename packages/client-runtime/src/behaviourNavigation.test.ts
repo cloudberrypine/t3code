@@ -171,3 +171,104 @@ bindings {
   // The species' catalog, not the test program's: species come first.
   expect(await resolve("Hunt")).toEqual([{ path: "species/Bird/Bird.beh", line: 7 }]);
 });
+
+/** An in-memory checkout: its reader, and a content search over its lines. */
+function checkout(files: Record<string, string>) {
+  const read = vi.fn(async (path: string) => (path in files ? file(files[path]!) : null));
+  const search = vi.fn(async (query: string) => ({
+    matches: Object.entries(files).flatMap(([path, contents]) =>
+      contents
+        .split("\n")
+        .flatMap((lineContent, index) =>
+          new RegExp(query).test(lineContent)
+            ? [{ path, lineNumber: index + 1, lineContent, matchRanges: [] }]
+            : [],
+        ),
+    ),
+    truncated: false,
+  }));
+  const resolve = (path: string, needle: string, inside = 0) =>
+    resolveBehaviourNavigation({
+      source: { path, contents: files[path]! },
+      offset: files[path]!.indexOf(needle) + inside,
+      read,
+      search,
+    });
+  return { read, search, resolve };
+}
+
+it("takes only the bindings of a file included by `#include bindings`", async () => {
+  const { resolve } = checkout({
+    "main.beh": `#include bindings "bridge.beh"
+bindings {
+  query int Ghost::read();
+}
+behaviour Main {
+  initial state S() { int n = Ghost::read(); }
+}
+`,
+    "bridge.beh": "library Ghost {\n  int read() { return 1; }\n}\n",
+  });
+  expect(await resolve("main.beh", "Ghost::read()", 7)).toEqual([{ path: "main.beh", line: 3 }]);
+});
+
+it("resolves a library in the programs that include it for its units, in the compiler's order", async () => {
+  const library = "library Lib {\n  int read() { return get(); }\n}\n";
+  const program = (include: string, name: string) =>
+    `${include}\nbindings {\n  query int get();\n}\nbehaviour ${name} {\n  initial state S() { int n = Lib::read(); }\n}\n`;
+  const { resolve } = checkout({
+    "lib.beh": library,
+    "species/Ant/Ant.beh": program('#include bindings "../../lib.beh"', "Ant"),
+    "species/Ant/Zed.beh": program('#include "../../lib.beh"', "Zed"),
+    "species/Zebra/Able.beh": program('#include "../../lib.beh"', "Able"),
+  });
+  // Not Ant, which takes only the library's bindings, and Able before Zed by file name.
+  expect(await resolve("lib.beh", "get()")).toEqual([{ path: "species/Zebra/Able.beh", line: 3 }]);
+});
+
+it("looks for the includer's binding before another library's fn of the name", async () => {
+  const { resolve } = checkout({
+    "one.beh": '#include "two.beh"\nlibrary One {\n  int read() { return get(); }\n}\n',
+    "two.beh": "library Two {\n  int get() { return 1; }\n}\n",
+    "species/Ant/Ant.beh":
+      '#include "../../one.beh"\nbindings {\n  query int get();\n}\nbehaviour Ant {\n  initial state S() { wait_for(1t); }\n}\n',
+  });
+  expect(await resolve("one.beh", "get()")).toEqual([{ path: "species/Ant/Ant.beh", line: 3 }]);
+});
+
+it("reads the includes before settling a value's enum", async () => {
+  const { resolve, read } = checkout({
+    "main.beh": `#include "rules.beh"
+behaviour Main {
+  enum Other { High };
+  initial state S() { int n = read(High); }
+}
+`,
+    "rules.beh":
+      "bindings {\n  enum Rules::Level { High };\n  query int read(Rules::Level level);\n}\n",
+  });
+  expect(await resolve("main.beh", "High)")).toEqual([{ path: "rules.beh", line: 2 }]);
+  expect(read).toHaveBeenCalledWith("rules.beh");
+});
+
+it("bounds the search for includers of a library", async () => {
+  const files: Record<string, string> = {
+    "lib.beh": "library L {\n  int read() { return missing(); }\n}\n",
+  };
+  // Ten files include each file, four levels up, and none is a program.
+  let level = ["lib.beh"];
+  for (let depth = 0; depth < 4; depth++) {
+    const next: string[] = [];
+    for (const target of level)
+      for (let i = 0; i < 10; i++) {
+        const path = `${target.replace(/\.beh$/, "")}_${i}.beh`;
+        files[path] = `#include "${target}"\n`;
+        next.push(path);
+      }
+    level = next;
+  }
+  const { resolve, read, search } = checkout(files);
+  expect(await resolve("lib.beh", "missing()")).toEqual([]);
+  expect(search.mock.calls.length).toBeLessThanOrEqual(16);
+  expect(read.mock.calls.length).toBeLessThanOrEqual(32 + 32);
+});
