@@ -342,6 +342,29 @@ function typedField(code: readonly BehaviourLexToken[], start: number, delimiter
     : undefined;
 }
 
+const isInclude = (token: BehaviourLexToken | undefined) =>
+  token?.kind === "directive" && /^#[ \t]*include$/.test(token.text);
+
+/**
+ * The index of an include's path when `index` is its `#include`: the compiler reads
+ * `#include "file.beh"` and `#include bindings "file.beh"` (only the file's bindings).
+ */
+function includePathIndex(code: readonly BehaviourLexToken[], index: number): number | undefined {
+  if (!isInclude(code[index])) return undefined;
+  const path = isWord(code[index + 1], "bindings") ? index + 2 : index + 1;
+  return code[path]?.kind === "str" ? path : undefined;
+}
+
+/** Whether the string token at `index` is an include's path. */
+function isIncludePath(code: readonly BehaviourLexToken[], index: number) {
+  return (
+    code[index]?.kind === "str" &&
+    (includePathIndex(code, index - 1) === index || includePathIndex(code, index - 2) === index)
+  );
+}
+
+const includePath = (token: BehaviourLexToken) => token.text.replace(/^"|"$/g, "");
+
 /** Walks a token stream keeping the brace scopes and where the current statement starts. */
 function walkScopes(
   code: readonly BehaviourLexToken[],
@@ -373,9 +396,9 @@ function walkScopes(
       onStatement?.(code.slice(statement, i), top);
       statement = i + 1;
     } else if (token.kind === "directive") {
-      // `#include "x.beh"` ends at its line, with no `;`.
-      const operand = code[i + 1];
-      statement = operand && operand.line === token.line && operand.kind === "str" ? i + 2 : i + 1;
+      // `#include "x.beh"` and `#include bindings "x.beh"` end at the path, with no `;`.
+      const path = includePathIndex(code, i);
+      statement = (path ?? i) + 1;
     } else visit(i, statement, top);
   }
 }
@@ -1075,16 +1098,13 @@ export function createBehaviourReferences(source: string) {
   };
 }
 
-const isInclude = (token: BehaviourLexToken | undefined) =>
-  token?.kind === "directive" && /^#[ \t]*include$/.test(token.text);
-
-/** The `#include "file"` paths of a source, in order. */
+/** The `#include "file"` paths of a source, in order, `#include bindings "file"` included. */
 export function behaviourIncludes(source: string): string[] {
   const paths: string[] = [];
   const tokens = tokenizeBehaviour(source).filter((token) => token.kind !== "comment");
   for (let i = 0; i < tokens.length; i++) {
-    const path = tokens[i + 1];
-    if (isInclude(tokens[i]) && path?.kind === "str") paths.push(path.text.replace(/^"|"$/g, ""));
+    const path = includePathIndex(tokens, i);
+    if (path !== undefined) paths.push(includePath(tokens[path]!));
   }
   return paths;
 }
@@ -1130,9 +1150,9 @@ export function behaviourNavigationTargets(
         (directBehaviourField(tokens, i) || (!classified?.has(start) && !isOp(tokens[i - 1], "."))))
     )
       targets.push({ line, start, end });
-    const path = tokens[i + 1];
-    if (isInclude(tokens[i]) && path?.kind === "str")
-      targets.push({ line: path.line, start: path.start + 1, end: path.end - 1 });
+    const at = includePathIndex(tokens, i);
+    const path = at === undefined ? undefined : tokens[at];
+    if (path) targets.push({ line: path.line, start: path.start + 1, end: path.end - 1 });
   }
   return targets;
 }
@@ -1157,8 +1177,8 @@ function behaviourSymbolAt(
   const token = lexed[index];
   if (!token) return null;
   if (token.kind === "str") {
-    return isInclude(lexed[index - 1])
-      ? { name: "", qualifier: "", include: token.text.replace(/^"|"$/g, "") }
+    return isIncludePath(lexed, index)
+      ? { name: "", qualifier: "", include: includePath(token) }
       : null;
   }
   if (token.kind !== "name") return null;

@@ -678,6 +678,43 @@ describe("navigation", () => {
     expect(targets).not.toContain("self");
   });
 
+  it("reads `#include bindings`, and the unit after it", () => {
+    const source = `#include "../../behaviours/engine.beh"
+#include bindings "../../bindings/walk.beh"
+behaviour Armadillo {
+  initial state Rooting() { await Dig(); }
+  state Dig() { walk_arrival(); }
+}
+`;
+    const path = "species/Armadillo/Armadillo.beh";
+    expect(behaviourIncludes(source)).toEqual([
+      "../../behaviours/engine.beh",
+      "../../bindings/walk.beh",
+    ]);
+    const walk = "bindings {\n  query int walk_arrival();\n}\n";
+    const files = [
+      { path, contents: source },
+      { path: "bindings/walk.beh", contents: walk },
+    ];
+    const targets = behaviourNavigationTargets(source).map(({ start, end }) =>
+      source.slice(start, end),
+    );
+    expect(targets).toContain("../../bindings/walk.beh");
+    expect(resolveBehaviourDefinitions(files, source.indexOf("walk.beh") + 1)).toEqual([
+      { path: "bindings/walk.beh", line: 1 },
+    ]);
+    expect(resolveBehaviourDefinitions(files, source.indexOf("walk_arrival") + 1)).toEqual([
+      { path: "bindings/walk.beh", line: 2 },
+    ]);
+    // The states are the unit's: the include before it ends at its path.
+    expect(behaviourDefinitions(source)).toContainEqual({
+      name: "Dig",
+      unit: "Armadillo",
+      kind: "state",
+      line: 5,
+    });
+  });
+
   it("offers variable hits in a partial diff that omits their declarations", () => {
     const fragment = "  await Rest(cover, p.duration, self.position.x); // ignored";
     const targets = (partial: boolean) =>
