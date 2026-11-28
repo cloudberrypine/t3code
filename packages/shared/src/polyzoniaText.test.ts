@@ -43,6 +43,33 @@ describe("types", () => {
     expect(isPolyzoniaTextLanguage(undefined)).toBe(false);
   });
 
+  it("colours an environment file, as the engine's import writes them", () => {
+    // AndeanBackground.environment's head (environments landing B, ./dev import-pz).
+    const source = [
+      "// AndeanBackground.environment: a background, its sky, layers and rivers.",
+      "background AndeanBackground {",
+      "  skyColor = rgba(0.39924154, 0.7959783, 0.8227848, 1);",
+      "  skyBottomColor = #5BB9C0;",
+      "  sceneryColorByDepth {",
+      "    stop {",
+      "      position = 0.202;",
+      "    }",
+      "  }",
+      "}",
+    ].join("\n");
+    expect(
+      POLYZONIA_TEXT_TYPES.find((type) => type.extension === "environment"),
+    ).not.toHaveProperty("planned");
+    expect(isPolyzoniaTextPath("data/campaign/environments/AndeanBackground.environment")).toBe(
+      true,
+    );
+    expect(tokenizePolyzoniaText(source).filter((token) => token.kind === "invalid")).toEqual([]);
+    const kinds = new Set(
+      highlightPolyzoniaText(source).flatMap((line) => line.tokens.map((token) => token.kind)),
+    );
+    for (const kind of ["comment", "keyword", "number"] as const) expect(kinds).toContain(kind);
+  });
+
   it("leaves another tool's XML file of a shared extension alone", () => {
     expect(looksLikePolyzoniaText('<?xml version="1.0"?>\n<ui version="4.0">')).toBe(false);
     expect(looksLikePolyzoniaText("// hud.ui\nhud {\n  panelX = 78pt;\n}\n")).toBe(true);

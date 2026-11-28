@@ -17,7 +17,7 @@ export const POLYZONIA_TEXT_TYPES = [
   { extension: "species", what: "a species: its prefab, stages and children" },
   { extension: "level", what: "a level of the campaign" },
   { extension: "campaign", what: "the campaign map, its levels in order" },
-  { extension: "environment", what: "a ground, a background or the water palettes", planned: true },
+  { extension: "environment", what: "a ground, a background or the water palettes" },
   { extension: "ui", what: "game-wide tuning or a UI area's layout numbers", planned: true },
   { extension: "actions", what: "the actions and abilities", planned: true },
   { extension: "shot", what: "a shot the engine renders", planned: true },
