@@ -15,6 +15,8 @@ import { FileMeshPreview } from "./FileMeshPreview";
 import { lsystemEditSessionKey, useHeldLsystemEdit } from "./lsystemEditSession";
 import { meshEditSessionKey, useHeldMeshEdit } from "./meshEditSession";
 import { createFileRevealHighlight } from "./fileRevealHighlight";
+import { SourceDefinitionHover } from "./SourceDefinitionHover";
+import { SourceDefinitionPicker } from "./SourceDefinitionPicker";
 import { useFileSourceNavigation } from "./useFileSourceNavigation";
 import {
   type AssetResource,
@@ -1590,19 +1592,20 @@ export default function FilePreviewPanel({
         : null;
   const revealFileLine = useFileLineReveal(relativePath, revealLine, revealRequestId);
   // Polyzonia: AngelScript and C++ navigation, reference colouring and Back/Forward jumps.
-  const { angelScript, onFilePostRender, containerProps } = useFileSourceNavigation({
-    environmentId,
-    cwd,
-    relativePath: previewPath,
-    contents: file.data?.contents ?? "",
-    isHostFile,
-    previewRevision: JSON.stringify([workspaceMutationId, fileRefreshRevision]),
-    threadRef,
-    keybindings,
-    revealLine,
-    revealRequestId,
-    revealFileLine,
-  });
+  const { angelScript, onFilePostRender, containerProps, hover, picker, closePicker } =
+    useFileSourceNavigation({
+      environmentId,
+      cwd,
+      relativePath: previewPath,
+      contents: file.data?.contents ?? "",
+      isHostFile,
+      previewRevision: JSON.stringify([workspaceMutationId, fileRefreshRevision]),
+      threadRef,
+      keybindings,
+      revealLine,
+      revealRequestId,
+      revealFileLine,
+    });
   // Mounting the file read under the workspace mutation id refetches it after each mutation.
   useAtomMount(
     canReadFiles &&
@@ -1687,6 +1690,8 @@ export default function FilePreviewPanel({
       {...containerProps}
       className="flex min-h-0 flex-1 flex-col overflow-hidden bg-background outline-none"
     >
+      <SourceDefinitionHover hover={hover} />
+      <SourceDefinitionPicker picker={picker} onClose={closePicker} />
       {breadcrumbPath !== null && breadcrumbTrail !== null ? (
         <div className={FILE_SURFACE_SUBHEADER_CLASS} data-surface-subheader>
           <ScrollArea

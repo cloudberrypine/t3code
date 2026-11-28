@@ -51,21 +51,20 @@ export async function resolveDefinitions({
   source: AngelScriptSource;
   offset: number;
   api: AngelScriptApi | null;
-  /** A client that lets the user choose among results: a library state's or fn's own name
-   * lists where programs use it (find references). */
+  /** A client that lets the user choose among results: a declaration's own name lists where
+   * programs use it (find references), a binding's after its C. */
   uses?: boolean;
 }): Promise<AngelScriptDefinition[]> {
   if (isBehaviourPath(source.path)) {
-    if (uses) {
-      const found = await resolveBehaviourUses({ source, offset, ...reader });
-      if (found.length) return found;
-    }
     // A binding's own declaration opens the C function the engine implements it with.
     const native = behaviourNativeSymbol(source, offset);
-    if (native) {
-      const definitions = await resolveBehaviourNative(source.path, native, reader);
-      if (definitions.length) return definitions;
+    const natives = native ? await resolveBehaviourNative(source.path, native, reader) : [];
+    // A declaration lists its uses, a binding's after its C.
+    if (uses) {
+      const found = await resolveBehaviourUses({ source, offset, ...reader });
+      if (found.length) return [...natives, ...found];
     }
+    if (natives.length) return natives;
     return resolveBehaviourNavigation({ source, offset, ...reader });
   }
   const angelScript = usesAngelScript(source.path, source.contents, api);
@@ -80,4 +79,116 @@ export async function resolveDefinitions({
     if (definitions.length || !angelScript) return definitions;
   }
   return resolveAngelScriptDefinitions({ source, api, offset, read: reader.read });
+}
+
+/** What a hover shows of one definition: the comment above it and its declaration's lines. */
+export interface DefinitionPreview {
+  path: string;
+  line: number;
+  /** The comment directly above the declaration, its markers kept, dedented. */
+  comment: string[];
+  /** The declaration: its line, and the lines after it while its parentheses are open. */
+  code: string[];
+}
+
+const MAX_PREVIEWS = 3;
+const MAX_COMMENT_LINES = 12;
+const MAX_CODE_LINES = 6;
+const MAX_BLOCK_LINES = 12;
+/** The .beh blocks that declare data, whose preview is their contents. */
+const DATA_BLOCK = /^(?:params|memory|struct|event|enum|input)\b/;
+
+const isCommentLine = (line: string) => {
+  const text = line.trim();
+  return (
+    text.startsWith("//") ||
+    text.startsWith("/*") ||
+    /^\*(?:\s|\/|$)/.test(text) ||
+    text.endsWith("*/")
+  );
+};
+
+function dedent(lines: string[]) {
+  const indent = Math.min(
+    ...lines.filter((line) => line.trim()).map((line) => /^\s*/.exec(line)![0].length),
+  );
+  return lines.map((line) => line.slice(Number.isFinite(indent) ? indent : 0).trimEnd());
+}
+
+/**
+ * A definition's preview in `contents`, at its 1-based `line`: a declaration that starts a block
+ * loses the block's opening brace, and a definition that is itself a comment (a sound list's row
+ * or a file's head) shows that line alone.
+ */
+export function definitionPreview(contents: string, line: number) {
+  const lines = contents.split("\n");
+  const index = line - 1;
+  if (index < 0 || index >= lines.length) return null;
+  const comment: string[] = [];
+  for (let i = index - 1; i >= 0 && comment.length < MAX_COMMENT_LINES; i--) {
+    if (!isCommentLine(lines[i]!)) break;
+    comment.unshift(lines[i]!);
+  }
+  const code: string[] = [];
+  let depth = 0;
+  for (let i = index; i < lines.length && code.length < MAX_CODE_LINES; i++) {
+    const text = lines[i]!;
+    code.push(text);
+    if (i === index && isCommentLine(text)) break;
+    for (const char of text.replace(/\/\/.*$/, "")) {
+      if (char === "(") depth++;
+      else if (char === ")") depth--;
+    }
+    if (depth <= 0) break;
+  }
+  const opens = /\{\s*(?:\/\/.*)?$/.test(code.at(-1)!);
+  if (opens && DATA_BLOCK.test(code[0]!.trim())) {
+    // A block of declarations (Lib::Params, Lib::Object, an enum's values) shows what it holds.
+    let braces = 1;
+    const end = lines.findIndex((text, i) => {
+      if (i <= index + code.length - 1) return false;
+      for (const char of text.replace(/\/\/.*$/, "")) {
+        if (char === "{") braces++;
+        else if (char === "}") braces--;
+      }
+      return braces <= 0;
+    });
+    const last = end < 0 ? lines.length : end + 1;
+    const body = lines.slice(index + code.length, last);
+    code.push(...body.slice(0, MAX_BLOCK_LINES));
+    if (body.length > MAX_BLOCK_LINES) code.push(`${/^\s*/.exec(body[0]!)![0]}…`);
+    return { comment: dedent(comment), code: dedent(code) };
+  }
+  code[code.length - 1] = code.at(-1)!.replace(/\s*\{\s*$/, "");
+  return { comment: dedent(comment), code: dedent(code) };
+}
+
+/**
+ * Hover: what resolveDefinitions would open for the name at `offset`, previewed (at most three,
+ * for equal-ranked overloads). Each file is read once.
+ */
+export async function resolveDefinitionPreviews(
+  input: Parameters<typeof resolveDefinitions>[0],
+): Promise<DefinitionPreview[]> {
+  const definitions = (await resolveDefinitions({ ...input, uses: false })).slice(0, MAX_PREVIEWS);
+  const files = new Map<string, Promise<string | null>>();
+  const contentsOf = (path: string) => {
+    if (path === input.source.path) return Promise.resolve(input.source.contents);
+    let file = files.get(path);
+    if (!file) {
+      file = input
+        .read(path)
+        .then((result) => (result && !result.truncated ? result.contents : null));
+      files.set(path, file);
+    }
+    return file;
+  };
+  const previews = await Promise.all(
+    definitions.map(async (definition) => {
+      const contents = await contentsOf(definition.path);
+      const preview = contents === null ? null : definitionPreview(contents, definition.line);
+      return preview ? { ...definition, ...preview } : null;
+    }),
+  );
+  return previews.filter((preview) => preview !== null);
 }

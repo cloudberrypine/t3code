@@ -2900,16 +2900,63 @@ export function behaviourLibraryDeclaration(
 }
 
 /**
- * Where a source names `name`, as a click would follow it: each token `name` or `Lib::name` (at
- * the name's part) and each State tree entry of the name, by offset.
+ * The name declared at `offset`, for find references: its bare name (`Params` and `Object` for
+ * a unit's `params {` and `memory {`), its line, its unit, and whether only its own file can
+ * name it (a variable, a state's parameter). Null when `offset` is no declaration's name.
+ */
+export function behaviourDeclarationAt(
+  path: string,
+  source: string,
+  offset: number,
+): { name: string; line: number; unit: string; local: boolean } | null {
+  if (isFlatBehaviour(source)) return null;
+  const code = codeOf(source);
+  const token = code.find((entry) => entry.start <= offset && offset < entry.end);
+  if (token?.kind !== "name") return null;
+  const name = token.text.split("::").at(-1)!;
+  if (offset < token.end - name.length) return null;
+  const unit = unitAt(source, token.start + 1);
+  const index = behaviourIndex(path, source);
+  const site = index.units.get(unit);
+  // `params {` and `memory {`: the unit's `Lib::Params` and `Lib::Object`.
+  const at = code.indexOf(token);
+  if (site && isOp(code[at + 1], "{") && (name === "params" || name === "memory")) {
+    const block = name === "params" ? site.paramsBlock : site.memoryBlock;
+    if (block?.line === token.line)
+      return {
+        name: name === "params" ? "Params" : "Object",
+        line: token.line,
+        unit,
+        local: false,
+      };
+  }
+  // A unit's params and memory fields are named by other files (`Lib::Params x = { .f = 1 }`).
+  const field = [site?.params.get(name), site?.memory.get(name)].some(
+    (member) => member?.line === token.line,
+  );
+  if (behaviourVariables(code).uses.get(token) === token)
+    return { name, line: token.line, unit, local: !field };
+  if (index.declared.has(token.start)) return { name, line: token.line, unit, local: false };
+  return null;
+}
+
+/**
+ * Where a source names `name`, as a click would follow it: each token `name`, each part of
+ * `Lib::name` or `name::Value` that is the name, and each State tree entry of the name, by offset.
  */
 export function behaviourNameOccurrences(source: string, name: string): number[] {
   if (isFlatBehaviour(source)) return [];
-  const offsets = codeOf(source).flatMap((token) =>
-    token.kind === "name" && (token.text === name || token.text.endsWith(`::${name}`))
-      ? [token.start + token.text.length - name.length]
-      : [],
-  );
+  const offsets = codeOf(source).flatMap((token) => {
+    if (token.kind !== "name" || !token.text.includes(name)) return [];
+    // Each part of `Lib::name` or `Enum::Value`, its qualifier too.
+    const found: number[] = [];
+    let at = token.start;
+    for (const part of token.text.split("::")) {
+      if (part === name) found.push(at);
+      at += part.length + 2;
+    }
+    return found;
+  });
   for (const entry of behaviourStateTree(source))
     if (entry.name === name || entry.name.endsWith(`::${name}`)) offsets.push(entry.start); // An entry is one link, `Lib::S` and all.
   return offsets.sort((a, b) => a - b);

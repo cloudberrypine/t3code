@@ -1,5 +1,5 @@
 import { useGT } from "gt-react";
-import { useEffect, useRef, type ComponentProps } from "react";
+import { useEffect, useRef, useState, type ComponentProps } from "react";
 import type { File as FileInstance, PostRenderPhase } from "@pierre/diffs";
 import type { EnvironmentId, ScopedThreadRef, ResolvedKeybindingsConfig } from "@t3tools/contracts";
 import { isAngelScriptPath, usesAngelScript } from "@t3tools/shared/angelscript";
@@ -7,8 +7,16 @@ import { isBehaviourPath } from "@t3tools/shared/behaviour";
 import { isCppPath } from "@t3tools/shared/cppNavigation";
 import { resolveCppCounterpart } from "@t3tools/client-runtime/cpp-navigation";
 import { useAngelScript } from "~/hooks/useAngelScript";
-import { useDefinitionNavigation } from "~/hooks/useDefinitionNavigation";
-import { createAngelScriptClickNavigation } from "~/lib/angelScriptNavigation";
+import type { Definition } from "@t3tools/client-runtime/definition-navigation";
+import {
+  useDefinitionNavigation,
+  useDefinitionPreview,
+  type DefinitionChoice,
+} from "~/hooks/useDefinitionNavigation";
+import {
+  createAngelScriptClickNavigation,
+  type NavigationHover,
+} from "~/lib/angelScriptNavigation";
 import { createAngelScriptPainter } from "~/lib/angelScriptRendering";
 import { createBehaviourPainter } from "~/lib/behaviourRendering";
 import { fileNavigationAction } from "~/lib/fileJumpHistory";
@@ -16,6 +24,8 @@ import { useAtomQueryRunner } from "~/state/use-atom-query-runner";
 import { projectEnvironment } from "~/state/projects";
 import { useRightPanelStore } from "~/rightPanelStore";
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
+import type { SourceHoverState } from "./SourceDefinitionHover";
+import type { SourcePickerState } from "./SourceDefinitionPicker";
 
 type FilePostRender = <LAnnotation>(
   node: HTMLElement,
@@ -73,8 +83,56 @@ export function useFileSourceNavigation({
     refresh: true,
     reportFailure: false,
   });
-  const handleDefinitionClick = useDefinitionNavigation({ environmentId, cwd }, threadRef, api);
-  const navigation = createAngelScriptClickNavigation(handleDefinitionClick, api);
+  const [picker, setPicker] = useState<SourcePickerState | null>(null);
+  const choose = (
+    definitions: DefinitionChoice[],
+    open: (definition: Definition) => void,
+    rect: DOMRect | undefined,
+  ) => {
+    if (!rect) return;
+    setPicker({
+      open: true,
+      rect,
+      definitions,
+      choose: (definition) => {
+        setPicker((current) => current && { ...current, open: false });
+        open(definition);
+      },
+    });
+  };
+  const closePicker = () => setPicker((current) => current && { ...current, open: false });
+  const handleDefinitionClick = useDefinitionNavigation(
+    { environmentId, cwd },
+    threadRef,
+    api,
+    false,
+    undefined,
+    choose,
+  );
+  const previewDefinition = useDefinitionPreview({ environmentId, cwd }, api);
+  const [hover, setHover] = useState<SourceHoverState | null>(null);
+  const showHover = (target: NavigationHover | null) => {
+    if (!target) {
+      setHover((current) => current && { ...current, open: false });
+      return;
+    }
+    void previewDefinition(target.file, target.offset)
+      .then((previews) => {
+        if (target.isCurrent() && previews.length)
+          setHover({ open: true, rect: target.rect, previews });
+      })
+      .catch(() => {});
+  };
+  // Hover is the behaviour language's: AngelScript and C++ keep their click alone.
+  const navigation = createAngelScriptClickNavigation(
+    (file, offset, isCurrent, rect) =>
+      handleDefinitionClick(file, offset, isCurrent, undefined, rect),
+    api,
+    {
+      hover: showHover,
+      hovers: isBehaviourPath,
+    },
+  );
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- detaches the navigation's DOM listeners and reference highlights when it is replaced or unmounts
   useEffect(
     () => () => {
@@ -165,5 +223,5 @@ export function useFileSourceNavigation({
       }
     },
   } satisfies ComponentProps<"div">;
-  return { angelScript, onFilePostRender, containerProps };
+  return { angelScript, onFilePostRender, containerProps, hover, picker, closePicker };
 }

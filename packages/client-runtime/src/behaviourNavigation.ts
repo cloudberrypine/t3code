@@ -1,6 +1,6 @@
 import {
   behaviourIncludeForms,
-  behaviourLibraryDeclaration,
+  behaviourDeclarationAt,
   behaviourNameOccurrences,
   behaviourNavigationTargets,
   behaviourStem,
@@ -38,12 +38,16 @@ export async function resolveBehaviourNavigation({
   read,
   search,
   findFiles,
+  program,
 }: {
   source: AngelScriptSource;
   offset: number;
   read: ScriptingApiReader["read"];
   search?: (query: string) => Promise<ProjectSearchContentsResult | null>;
   findFiles?: (exactFileName: string) => Promise<ProjectSearchEntriesResult | null>;
+  /** The program to resolve a name the file takes from its includer in, when it includes the
+   * file, before the first that does (find references from that program's declaration). */
+  program?: AngelScriptSource;
 }): Promise<AngelScriptDefinition[]> {
   // Only what no include can change settles it here: a file-level binding in an included file
   // outranks another unit's name in this one, and an argument's type picks a value's enum.
@@ -54,6 +58,16 @@ export async function resolveBehaviourNavigation({
   if (found.sound) return soundFiles(found.sound, read);
   // Another unit's name (rank 2 and up) is the last resort: the includer's bindings come first.
   if (found.rank < 2 || !search) return found.definitions;
+  if (program && program.path !== source.path) {
+    const closure = await withIncludes([program], read);
+    if (closure.some((file) => file.path === source.path)) {
+      const definitions = rankBehaviourDefinitions(
+        [source, ...closure.filter((file) => file.path !== source.path)],
+        offset,
+      );
+      if (definitions.rank < found.rank) return definitions.definitions;
+    }
+  }
   for (const program of await includingPrograms(source, read, search)) {
     const closure = await withIncludes([program], read);
     const definitions = rankBehaviourDefinitions(
@@ -285,10 +299,23 @@ export async function resolveBehaviourNative(
 /** How many files that name a library's state or fn are read for its uses. */
 const MAX_USE_FILES = 96;
 
+/** A use, with its line's text for a picker to show. */
+export interface BehaviourUse extends AngelScriptDefinition {
+  text: string;
+}
+
+/** The trimmed text of the line `offset` is on. */
+function lineAt(contents: string, offset: number) {
+  const start = contents.lastIndexOf("\n", offset - 1) + 1;
+  const end = contents.indexOf("\n", offset);
+  return contents.slice(start, end < 0 ? contents.length : end).trim();
+}
+
 /**
- * Where programs use the library state or fn declared at `offset` (find references): every name
- * and State tree entry that resolves to that declaration, as go to definition resolves it (the
- * compiler's rules), species first. Empty when `offset` is no library state's or fn's name.
+ * Find references: from a declaration's own name (a state, fn, binding, param, memory field,
+ * enum value, struct, variable and the rest the language declares), every name and State tree
+ * entry that resolves to it, as go to definition resolves it (the compiler's rules), species
+ * first. A variable is named in its own file only. Empty when `offset` is no declaration's name.
  */
 export async function resolveBehaviourUses({
   source,
@@ -300,16 +327,23 @@ export async function resolveBehaviourUses({
   offset: number;
   read: ScriptingApiReader["read"];
   search: (query: string) => Promise<ProjectSearchContentsResult | null>;
-}): Promise<AngelScriptDefinition[]> {
-  const declared = behaviourLibraryDeclaration(source.contents, offset);
+}): Promise<BehaviourUse[]> {
+  const declared = behaviourDeclarationAt(source.path, source.contents, offset);
   if (!declared) return [];
-  // One click reads each file once, however many names in it are resolved.
   const reads = new Map<string, ReturnType<ScriptingApiReader["read"]>>();
   const cached: ScriptingApiReader["read"] = (path) => {
     if (!reads.has(path)) reads.set(path, read(path));
     return reads.get(path)!;
   };
-  const result = await search(`(?:^|[^\\w])${escapeRegex(declared.name)}(?:[^\\w]|$)`);
+  // A library's names look for the programs that include it, the same searches for each.
+  const searches = new Map<string, ReturnType<typeof search>>();
+  const searched: typeof search = (query) => {
+    if (!searches.has(query)) searches.set(query, search(query));
+    return searches.get(query)!;
+  };
+  const result = declared.local
+    ? { matches: [], truncated: false }
+    : await search(`(?:^|[^\\w])${escapeRegex(declared.name)}(?:[^\\w]|$)`);
   // A file that names `Lib::name` first, then one that names it in code, then in a comment only
   // (a State tree), so a common word's mentions in prose come last.
   const score = new Map<string, number>();
@@ -323,11 +357,13 @@ export async function resolveBehaviourUses({
         : 2;
     score.set(match.path, Math.min(score.get(match.path) ?? rank, rank));
   }
+  // Its own file first, whatever the search found.
+  score.set(source.path, -1);
   const files = [...score]
     .sort((a, b) => a[1] - b[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
     .slice(0, MAX_USE_FILES)
     .map(([path]) => path);
-  const uses: AngelScriptDefinition[] = [];
+  const uses: BehaviourUse[] = [];
   for (const path of files) {
     const file = path === source.path ? { contents: source.contents } : await cached(path);
     if (!file || ("truncated" in file && file.truncated)) continue;
@@ -339,12 +375,13 @@ export async function resolveBehaviourUses({
         source: { path, contents: file.contents },
         offset: at,
         read: cached,
-        search,
+        search: searched,
+        program: source,
       });
       const line = file.contents.slice(0, at).split("\n").length;
       const self = path === source.path && line === declared.line;
       if (!self && found.some((d) => d.path === source.path && d.line === declared.line))
-        uses.push({ path, line });
+        uses.push({ path, line, text: lineAt(file.contents, at) });
     }
   }
   const species = (path: string) => (/(?:^|\/)species\//.test(path) ? 0 : 1);
