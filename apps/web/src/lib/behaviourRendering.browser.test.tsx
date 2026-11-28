@@ -79,6 +79,53 @@ describe("behaviour language rendering", () => {
     },
   );
 
+  it("paints a .species diff through the shared diff viewer", async () => {
+    appearance = "light";
+    const parsed = getRenderablePatch(
+      [
+        "diff --git a/species/A/A.species b/species/A/A.species",
+        "--- a/species/A/A.species",
+        "+++ b/species/A/A.species",
+        "@@ -1,3 +1,3 @@",
+        " species Armadillo {",
+        "-  cost = 150bp;",
+        "+  cost = 175bp; // dearer",
+        " }",
+        "",
+      ].join("\n"),
+    );
+    if (parsed?.kind !== "files") throw new Error("Expected file diffs");
+    const entries = buildFileDiffEntries(parsed.files);
+    let viewer: CodeViewHandle<undefined, undefined> | null = null;
+    await using screen = await render(
+      <StyledDiffCodeView
+        viewerRef={(value) => {
+          viewer = value;
+        }}
+        className="h-[400px] w-[800px]"
+        items={entries.map(({ fileDiff, fileKey, fileVersion }) => ({
+          type: "diff",
+          id: fileKey,
+          fileDiff,
+          version: fileVersion,
+        }))}
+        options={{ theme: "pierre-light", diffStyle: "unified" }}
+      />,
+      { router: false },
+    );
+    await act(async () => viewer?.getInstance()?.render(true));
+    const texts = (kind: string) =>
+      [...((CSS.highlights.get(`beh-${kind}`) as Set<Range> | undefined) ?? [])]
+        .map((range) => range.toString())
+        .sort();
+    await vi.waitFor(() => expect(texts("number")).toEqual(["150bp", "175bp"]));
+    expect(texts("keyword")).toEqual(["species"]);
+    expect(texts("type")).toEqual(["Armadillo"]);
+    expect(texts("state")).toEqual(["cost", "cost"]);
+    expect(texts("comment")).toEqual(["// dearer"]);
+    expect(screen.container).toBeTruthy();
+  });
+
   it("marks a waiting row in a diff through the shared diff viewer", async () => {
     appearance = "dark";
     const parsed = getRenderablePatch(

@@ -11,6 +11,7 @@ import {
   colorBehaviourTokens,
   isBehaviourPath,
 } from "@t3tools/shared/behaviour";
+import { analyzePolyzoniaText, isPolyzoniaTextPath } from "@t3tools/shared/polyzonia-text";
 import { getFiletypeFromFileName } from "@pierre/diffs";
 import type { ProjectContentMatch } from "@t3tools/contracts";
 import { memo, Suspense, use, type CSSProperties } from "react";
@@ -168,6 +169,7 @@ function SyntaxHighlightedTokens(props: {
   readonly language: string;
   readonly api?: AngelScriptApi | null;
   readonly behaviour?: boolean;
+  readonly polyzoniaText?: boolean;
   readonly ranges: ReadonlyArray<Range>;
   readonly theme: "light" | "dark";
 }) {
@@ -179,11 +181,17 @@ function SyntaxHighlightedTokens(props: {
   const colored =
     tokens && behaviour
       ? withOffsets(colorBehaviourTokens(tokens, behaviour.tokens, props.theme))
-      : tokens && props.api
-        ? withOffsets(
-            colorAngelScriptTokens(tokens, analyzeAngelScript(props.line, props.api), props.theme),
-          )
-        : tokens;
+      : tokens && props.polyzoniaText
+        ? withOffsets(colorBehaviourTokens(tokens, analyzePolyzoniaText(props.line), props.theme))
+        : tokens && props.api
+          ? withOffsets(
+              colorAngelScriptTokens(
+                tokens,
+                analyzeAngelScript(props.line, props.api),
+                props.theme,
+              ),
+            )
+          : tokens;
 
   if (colored && behaviour?.lines.get(1) === "wait") {
     const palette = behaviourColors[props.theme];
@@ -237,6 +245,7 @@ export const HighlightedSearchLine = memo(function HighlightedSearchLine(props: 
           }
           api={isAngelScriptPath(props.path) ? (props.api ?? null) : null}
           behaviour={isBehaviourPath(props.path)}
+          polyzoniaText={isPolyzoniaTextPath(props.path)}
           ranges={ranges}
           theme={props.theme}
         />

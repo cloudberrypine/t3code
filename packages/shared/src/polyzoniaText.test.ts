@@ -1,0 +1,331 @@
+// @effect-diagnostics nodeBuiltinImport:off - reads the engine's real data files from disk when present.
+import * as NodeFS from "node:fs";
+import * as NodeOS from "node:os";
+import * as NodePath from "node:path";
+import { describe, expect, it } from "vite-plus/test";
+
+import {
+  POLYZONIA_TEXT_TYPES,
+  POLYZONIA_TEXT_UNITS,
+  analyzePolyzoniaText,
+  highlightPolyzoniaText,
+  isPolyzoniaTextLanguage,
+  isPolyzoniaTextPath,
+  looksLikePolyzoniaText,
+  polyzoniaTextBlocks,
+  polyzoniaTextLineSemantics,
+  tokenizePolyzoniaText,
+  type PolyzoniaTextRole,
+} from "./polyzoniaText.ts";
+
+const lex = (source: string) =>
+  tokenizePolyzoniaText(source)
+    .filter((token) => token.kind !== "space")
+    .map((token) => [token.kind, token.text]);
+const roles = (source: string) =>
+  analyzePolyzoniaText(source).map((token) => [token.role, token.text] as const);
+const roleOf = (source: string, text: string): PolyzoniaTextRole | undefined =>
+  analyzePolyzoniaText(source).find((token) => token.text === text)?.role;
+
+describe("types", () => {
+  it("knows every type's extension, in paths and fences", () => {
+    for (const { extension } of POLYZONIA_TEXT_TYPES) {
+      expect(isPolyzoniaTextPath(`data/Name.${extension}`)).toBe(true);
+      expect(isPolyzoniaTextLanguage(extension)).toBe(true);
+    }
+    expect(isPolyzoniaTextPath("species/Cecropia/Cecropia.SPECIES")).toBe(true);
+    expect(isPolyzoniaTextPath("species/Cecropia/Cecropia.mesh.json")).toBe(false);
+    expect(isPolyzoniaTextPath("behaviours/sloth.beh")).toBe(false);
+    expect(isPolyzoniaTextLanguage("json")).toBe(false);
+    expect(isPolyzoniaTextLanguage(undefined)).toBe(false);
+  });
+
+  it("leaves another tool's XML file of a shared extension alone", () => {
+    expect(looksLikePolyzoniaText('<?xml version="1.0"?>\n<ui version="4.0">')).toBe(false);
+    expect(looksLikePolyzoniaText("// hud.ui\nhud {\n  panelX = 78pt;\n}\n")).toBe(true);
+  });
+});
+
+describe("lexer", () => {
+  it("lexes numbers with every unit", () => {
+    for (const unit of POLYZONIA_TEXT_UNITS)
+      expect(lex(`a = 1.5${unit};`)[2]).toEqual(["num", `1.5${unit}`]);
+    expect(lex("cost = 150bp;")).toEqual([
+      ["name", "cost"],
+      ["op", "="],
+      ["num", "150bp"],
+      ["op", ";"],
+    ]);
+    expect(lex("scale = 15%..15%;").slice(2, 5)).toEqual([
+      ["num", "15%"],
+      ["op", ".."],
+      ["num", "15%"],
+    ]);
+    expect(lex("speed = 38.345cm/s;")[2]).toEqual(["num", "38.345cm/s"]);
+    expect(lex("x = -1bp;").slice(2, 4)).toEqual([
+      ["op", "-"],
+      ["num", "1bp"],
+    ]);
+  });
+
+  it("lexes colours, strings, names and operators", () => {
+    expect(lex("color = #355B35FF;")[2]).toEqual(["color", "#355B35FF"]);
+    expect(lex('v = "{\\"x\\":5}";')[2]).toEqual(["str", '"{\\"x\\":5}"']);
+    expect(lex("at = pos(-30cm, 21cm);").map(([kind]) => kind)).toEqual([
+      "name",
+      "op",
+      "name",
+      "op",
+      "op",
+      "num",
+      "op",
+      "num",
+      "op",
+      "op",
+    ]);
+  });
+
+  it("lexes comments, and keeps a CRLF line comment off its carriage return", () => {
+    expect(lex("// a\n/* b\nc */ x;")).toEqual([
+      ["comment", "// a"],
+      ["comment", "/* b\nc */"],
+      ["name", "x"],
+      ["op", ";"],
+    ]);
+    const crlf = tokenizePolyzoniaText("// a\r\nx;");
+    expect(crlf[0]).toMatchObject({ kind: "comment", text: "// a" });
+    expect(crlf[1]).toMatchObject({ kind: "space", text: "\r\n" });
+  });
+
+  it("marks what the reader refuses as invalid, and lexes on after it", () => {
+    for (const bad of ["5px", "1e5", "05", "1.0e-4", "::", "@", '"\\n"', '"open'])
+      expect(lex(`a = ${bad};`).some(([kind]) => kind === "invalid")).toBe(true);
+    expect(lex("a = 5px; b")).toEqual([
+      ["name", "a"],
+      ["op", "="],
+      ["invalid", "5px"],
+      ["op", ";"],
+      ["name", "b"],
+    ]);
+    expect(lex("/* open")).toEqual([["invalid", "/* open"]]);
+    // A unit is only a unit at a word's end, as the reader's `(?![A-Za-z_0-9])`.
+    expect(lex("a = 5bpx;")[2]?.[0]).toBe("invalid");
+  });
+
+  it("rebuilds the source from its tokens", () => {
+    const source = 'species A {\r\n  cost = 1bp; // c\n\t/* x\n */ b = "s";\n}\n';
+    expect(
+      tokenizePolyzoniaText(source)
+        .map((token) => token.text)
+        .join(""),
+    ).toBe(source);
+  });
+});
+
+describe("roles", () => {
+  it("reads a head's type word, its name and its braces", () => {
+    expect(roles("species Cecropia {\n}")).toEqual([
+      ["keyword", "species"],
+      ["block", "Cecropia"],
+      ["brace", "{"],
+      ["brace", "}"],
+    ]);
+    expect(roles("target A, B {")).toEqual([
+      ["keyword", "target"],
+      ["block", "A"],
+      ["block", "B"],
+      ["brace", "{"],
+    ]);
+    expect(roles("statistic Capybara EatLeaf {").map(([role]) => role)).toEqual([
+      "keyword",
+      "block",
+      "block",
+      "brace",
+    ]);
+    expect(roles('function "Surface Noise" {')).toEqual([
+      ["keyword", "function"],
+      ["string", '"Surface Noise"'],
+      ["brace", "{"],
+    ]);
+  });
+
+  it("reads components, field blocks and keys", () => {
+    expect(roleOf("SpeciesMetadata {", "SpeciesMetadata")).toBe("component");
+    expect(roleOf("ActiveLeafLitter;", "ActiveLeafLitter")).toBe("component");
+    expect(roleOf("requirements {", "requirements")).toBe("key");
+    expect(roleOf("command;", "command")).toBe("key");
+    expect(roleOf("cost = 10bp;", "cost")).toBe("key");
+    // A clip's name before `=` is a key, capitalized or not.
+    expect(roleOf("Idle = 70fps;", "Idle")).toBe("key");
+    expect(roles('LSystem.filePath = "lsystems/Cecropia.json";').slice(0, 2)).toEqual([
+      ["component", "LSystem"],
+      ["key", "filePath"],
+    ]);
+    expect(roles("location.substrate = {Ground};").slice(0, 2)).toEqual([
+      ["key", "location"],
+      ["key", "substrate"],
+    ]);
+    expect(roles('override minOffsetFromTip = "100";').slice(0, 2)).toEqual([
+      ["keyword", "override"],
+      ["key", "minOffsetFromTip"],
+    ]);
+    expect(roles("state Guarding = DefendClutch;")).toEqual([
+      ["keyword", "state"],
+      ["key", "Guarding"],
+      ["value", "DefendClutch"],
+    ]);
+    expect(roles('clip "A name" = 24fps;')).toEqual([
+      ["keyword", "clip"],
+      ["string", '"A name"'],
+      ["number", "24fps"],
+    ]);
+  });
+
+  it("reads values: numbers, enums, sets, booleans, colours, strings and functions", () => {
+    expect(roles("scale = 15%..15%;").slice(1)).toEqual([
+      ["number", "15%"],
+      ["number", "15%"],
+    ]);
+    expect(roles("reproductionBaseCost = -1bp;").slice(1)).toEqual([
+      ["number", "-"],
+      ["number", "1bp"],
+    ]);
+    expect(roles("substrate = {Ground, Water};").slice(1)).toEqual([
+      ["brace", "{"],
+      ["value", "Ground"],
+      ["value", "Water"],
+      ["brace", "}"],
+    ]);
+    expect(roleOf("waterFilter = OutOfWater;", "OutOfWater")).toBe("value");
+    expect(roleOf("isTarget = true;", "true")).toBe("boolean");
+    expect(roleOf("isTarget = false;", "false")).toBe("boolean");
+    expect(roleOf("color = #355B35;", "#355B35")).toBe("color");
+    expect(roleOf('englishName = "Cecropia";', '"Cecropia"')).toBe("string");
+    expect(roles("color = rgba(0.2, 0.3, 0.2, 1);").slice(0, 3)).toEqual([
+      ["key", "color"],
+      ["function", "rgba"],
+      ["number", "0.2"],
+    ]);
+    expect(roleOf("location = pos(491.5, 606.5);", "pos")).toBe("function");
+  });
+
+  it("reads an initializer's fields and the field each value goes to", () => {
+    const tokens = analyzePolyzoniaText(
+      "step = { .stagePrefabName = Cecropia, .advanceActionName = DisperseSeed };",
+    );
+    expect(tokens.map((token) => [token.role, token.text])).toEqual([
+      ["key", "step"],
+      ["brace", "{"],
+      ["key", "stagePrefabName"],
+      ["value", "Cecropia"],
+      ["key", "advanceActionName"],
+      ["value", "DisperseSeed"],
+      ["brace", "}"],
+    ]);
+    expect(tokens.find((token) => token.text === "Cecropia")?.field).toBe("stagePrefabName");
+    expect(analyzePolyzoniaText("script = Seed;")[1]?.field).toBe("script");
+    expect(analyzePolyzoniaText('mesh = "Part.mesh.json";')[1]?.field).toBe("mesh");
+  });
+
+  it("leaves comments whole and punctuation and refused text unpainted", () => {
+    expect(roles("a = 1; // note")).toEqual([
+      ["key", "a"],
+      ["number", "1"],
+      ["comment", "// note"],
+    ]);
+    expect(roles("a = 5px;")).toEqual([["key", "a"]]);
+  });
+});
+
+describe("lines", () => {
+  it("splits a block comment at its lines, without carriage returns", () => {
+    const semantics = polyzoniaTextLineSemantics("/* a\r\nb */ x;");
+    expect(semantics.tokens.get(1)).toEqual([{ start: 0, end: 4, line: 1, kind: "comment" }]);
+    expect(semantics.tokens.get(2)?.[0]).toEqual({ start: 0, end: 4, line: 2, kind: "comment" });
+  });
+
+  it("highlights a snippet as coloured lines that keep every character", () => {
+    const source = "level P00 {\n  plants = {A};\n}";
+    const lines = highlightPolyzoniaText(source);
+    expect(lines.map((line) => line.tokens.map((token) => token.content).join(""))).toEqual(
+      source.split("\n"),
+    );
+    expect(lines[0]!.tokens[0]).toEqual({ content: "level", kind: "keyword" });
+  });
+});
+
+describe("blocks", () => {
+  it("lists every head with its type word, name, line and depth", () => {
+    const source = [
+      "species Cecropia {",
+      "  SpeciesMetadata {",
+      "    action EatFruit {",
+      "      reward = 2bp;",
+      "    }",
+      "  }",
+      "  child CecropiaFruit {",
+      "    step = { .a = B };",
+      "  }",
+      "}",
+    ].join("\n");
+    expect(
+      polyzoniaTextBlocks(source).map(({ type, name, line, depth }) => [type, name, line, depth]),
+    ).toEqual([
+      ["species", "Cecropia", 1, 0],
+      ["SpeciesMetadata", null, 2, 1],
+      ["action", "EatFruit", 3, 2],
+      ["child", "CecropiaFruit", 7, 1],
+    ]);
+  });
+});
+
+// The engine's own files, where this machine has its checkout: every token known and every line
+// rebuilt from its tokens. Read only.
+const ENGINE_ROOTS = [
+  process.env.PZ_ENGINE_ROOT,
+  NodePath.join(NodeOS.homedir(), "Projects/polyzonia-rewrite"),
+].filter((root): root is string => !!root && NodeFS.existsSync(NodePath.join(root, "species")));
+
+function engineFiles(root: string): string[] {
+  const out: string[] = [];
+  const walk = (dir: string) => {
+    for (const entry of NodeFS.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.name.startsWith(".") || entry.name === "build" || entry.name === "node_modules")
+        continue;
+      const path = NodePath.join(dir, entry.name);
+      if (entry.isDirectory()) walk(path);
+      else if (isPolyzoniaTextPath(entry.name)) out.push(path);
+    }
+  };
+  for (const folder of ["species", "levels", "data"])
+    if (NodeFS.existsSync(NodePath.join(root, folder))) walk(NodePath.join(root, folder));
+  return out;
+}
+
+const engineSources = ENGINE_ROOTS.slice(0, 1).flatMap(engineFiles);
+
+it.skipIf(engineSources.length === 0)("lexes every file of the engine's checkout", () => {
+  const extensions = new Set<string>();
+  for (const path of engineSources) {
+    const source = NodeFS.readFileSync(path, "utf8");
+    extensions.add(NodePath.extname(path));
+    const tokens = tokenizePolyzoniaText(source);
+    const invalid = tokens.filter((token) => token.kind === "invalid");
+    expect(invalid.map((token) => `${path}:${token.line}: ${token.text}`)).toEqual([]);
+    // Every line is its tokens' text, split at the line breaks.
+    expect(tokens.map((token) => token.text).join("")).toBe(source);
+    const lines = highlightPolyzoniaText(source);
+    expect(lines.map((line) => line.tokens.map((token) => token.content).join(""))).toEqual(
+      source.split("\n").map((line) => line.replace(/\r$/, "")),
+    );
+    // Every name, number, string and colour takes a colour.
+    const painted = new Set(analyzePolyzoniaText(source).map((token) => token.start));
+    const unpainted = tokens.filter(
+      (token) => token.kind !== "space" && token.kind !== "op" && !painted.has(token.start),
+    );
+    expect(unpainted.map((token) => `${path}:${token.line}: ${token.text}`)).toEqual([]);
+  }
+  expect([...extensions].sort()).toEqual(
+    expect.arrayContaining([".campaign", ".level", ".species"]),
+  );
+});

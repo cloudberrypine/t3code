@@ -28,6 +28,11 @@ import {
 import { reportMarkdownActionFailure } from "./markdownActionFailure";
 import { PierreEntryIcon } from "./PierreEntryIcon";
 import { isBehaviourLanguage } from "@t3tools/shared/behaviour";
+import {
+  highlightPolyzoniaText,
+  isPolyzoniaTextLanguage,
+  looksLikePolyzoniaText,
+} from "@t3tools/shared/polyzonia-text";
 import { BehaviourCodeBlock } from "./BehaviourCodeBlock";
 
 const MAX_HIGHLIGHT_CACHE_ENTRIES = 500;
@@ -300,6 +305,11 @@ export function SuspenseShikiCodeBlock({
   // Polyzonia: the prototype's behaviour language has no lexer in the highlighter.
   if (isBehaviourLanguage(language))
     return <BehaviourCodeBlock code={code} themeName={themeName} />;
+  // Nor has the engine's text data format (`species`, `level`, `campaign`, ...).
+  if (isPolyzoniaTextLanguage(language) && looksLikePolyzoniaText(code))
+    return (
+      <BehaviourCodeBlock code={code} themeName={themeName} highlight={highlightPolyzoniaText} />
+    );
   const cacheKey = createHighlightCacheKey(code, language, themeName);
   // Once lines are mounted individually, keep that renderer when streaming
   // finishes so switching to cached HTML cannot clear an existing selection.

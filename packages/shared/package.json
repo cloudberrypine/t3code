@@ -507,6 +507,10 @@
       "types": "./src/behaviour.ts",
       "import": "./src/behaviour.ts"
     },
+    "./polyzonia-text": {
+      "types": "./src/polyzoniaText.ts",
+      "import": "./src/polyzoniaText.ts"
+    },
     "./cliRelease": {
       "types": "./src/cliRelease.ts",
       "import": "./src/cliRelease.ts"

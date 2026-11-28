@@ -1,5 +1,6 @@
 import { angelScriptStateTree, isAngelScriptPath, tokenizeAngelScript } from "./angelscript.ts";
 import { behaviourNavigationTargets, isBehaviourPath } from "./behaviour.ts";
+import { isPolyzoniaTextPath, polyzoniaTextNavigationTargets } from "./polyzoniaText.ts";
 
 export interface AngelScriptSource {
   path: string;
@@ -923,6 +924,8 @@ export function navigationTargets(source: AngelScriptSource, partial = false): N
   const { contents } = source;
   // Polyzonia: the prototype's behaviour language has its own lexer (`#` comments).
   if (isBehaviourPath(source.path)) return behaviourNavigationTargets(contents, partial);
+  // So has the engine's text data format (`.species`, `.level`, ...).
+  if (isPolyzoniaTextPath(source.path)) return polyzoniaTextNavigationTargets(contents);
   const offsets = [0];
   for (let i = 0; i < contents.length; i++) if (contents[i] === "\n") offsets.push(i + 1);
   const lineAt = (offset: number) => {

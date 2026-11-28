@@ -5,10 +5,12 @@ import type {
 import { usesAngelScript, type AngelScriptApi } from "@t3tools/shared/angelscript";
 import { angelScriptCppSymbol, isCppPath } from "@t3tools/shared/cppNavigation";
 import { isBehaviourPath } from "@t3tools/shared/behaviour";
+import { isPolyzoniaTextPath } from "@t3tools/shared/polyzonia-text";
 
 import { resolveAngelScriptDefinitions } from "./angelscript.ts";
 import { resolveBehaviourNavigation } from "./behaviourNavigation.ts";
 import { resolveCppDefinitions } from "./cppNavigation.ts";
+import { resolvePolyzoniaTextNavigation } from "./polyzoniaTextNavigation.ts";
 
 export type { AngelScriptDefinition as Definition } from "@t3tools/shared/angelscriptNavigation";
 
@@ -27,6 +29,7 @@ export function supportsDefinitionNavigation(
   return (
     isCppPath(source.path) ||
     isBehaviourPath(source.path) ||
+    isPolyzoniaTextPath(source.path) ||
     usesAngelScript(source.path, source.contents, api)
   );
 }
@@ -48,6 +51,8 @@ export async function resolveDefinitions({
 }): Promise<AngelScriptDefinition[]> {
   if (isBehaviourPath(source.path))
     return resolveBehaviourNavigation({ source, offset, read: reader.read });
+  if (isPolyzoniaTextPath(source.path))
+    return resolvePolyzoniaTextNavigation({ source, offset, read: reader.read });
   const angelScript = usesAngelScript(source.path, source.contents, api);
   const apiSymbol = angelScript ? angelScriptCppSymbol(source, offset) : null;
   if (isCppPath(source.path) || apiSymbol) {
