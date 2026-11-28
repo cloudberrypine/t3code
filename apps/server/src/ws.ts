@@ -1641,7 +1641,7 @@ export const layerWsRpc = (
       ) {
         const file = yield* lsystemFileInWorkspace(input);
         return yield* Effect.tryPromise({
-          try: () => polyzoniaLsystemInfo(file, input.cwd),
+          try: () => polyzoniaLsystemInfo(file, input.cwd, { engine: true }),
           catch: plantFailure,
         });
       });
@@ -1658,6 +1658,7 @@ export const layerWsRpc = (
               host: input.host,
               seed: input.seed,
               generations: input.generations,
+              sharp: input.sharp,
               draft: input.draft,
               signal,
             }),

@@ -43,6 +43,19 @@ export const PolyzoniaPlantRenderInput = Schema.Struct({
   /** The last generation: one picture each for 0 to this (the engine draws 400 at most). */
   generations: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(399)),
   /**
+   * In place of the sweep, one generation alone, `size` pixels on its longer side (the tool's 16
+   * to 8192) and framed on itself: the view's sharp picture of the generation it shows.
+   */
+  sharp: Schema.optionalKey(
+    Schema.Struct({
+      generation: Schema.Int.check(
+        Schema.isGreaterThanOrEqualTo(0),
+        Schema.isLessThanOrEqualTo(399),
+      ),
+      size: Schema.Int.check(Schema.isGreaterThanOrEqualTo(16), Schema.isLessThanOrEqualTo(8192)),
+    }),
+  ),
+  /**
    * The L-system's text to grow, the view's edits included: the engine grows this copy by its
    * own rules (`--lsystem`), with no build of the checkout.
    */
@@ -73,7 +86,14 @@ export const PolyzoniaPlantPicture = Schema.Struct({
   fruit: Schema.Number,
   width: Schema.Number,
   height: Schema.Number,
-  /** The PNG as a data URL. Every picture of one render has the same framing. */
+  /**
+   * Its pixels a cm, and where the plant's base is in it (pixels from its top left): what lays a
+   * picture of another framing over it.
+   */
+  pxPerCm: Schema.Number,
+  baseX: Schema.Number,
+  baseY: Schema.Number,
+  /** The PNG as a data URL. Every picture of one sweep has the same framing. */
   image: Schema.String,
 });
 export type PolyzoniaPlantPicture = typeof PolyzoniaPlantPicture.Type;

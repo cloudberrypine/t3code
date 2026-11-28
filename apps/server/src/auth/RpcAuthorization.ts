@@ -138,7 +138,8 @@ export const RPC_REQUIRED_SCOPES = {
   // Runs the checkout's own validator script, so it needs what running a command needs.
   [WS_METHODS.polyzoniaMeshValidate]: AuthTerminalOperateScope,
   [WS_METHODS.polyzoniaMeshSave]: AuthFilesystemWriteScope,
-  [WS_METHODS.polyzoniaLsystemInfo]: AuthFilesystemReadScope,
+  // It runs the checkout's Python to list the plants its engine grows, as a growth does.
+  [WS_METHODS.polyzoniaLsystemInfo]: AuthTerminalOperateScope,
   // It builds and runs the checkout's own tools, as the validator does.
   [WS_METHODS.polyzoniaPlantRender]: AuthTerminalOperateScope,
   [WS_METHODS.cloudGetRelayClientStatus]: AuthRelayReadScope,

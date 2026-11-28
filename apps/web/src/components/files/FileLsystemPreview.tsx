@@ -30,6 +30,7 @@ export function FileLsystemPreview(props: {
         save: (contents, expected) => saveMeshFile(target, contents, expected),
         info: () => readLsystemInfo(target),
         grow: (request, signal) => growPlant(target, request, signal),
+        sharpen: (request, signal) => growPlant(target, request, signal),
         onDirtyChange: (dirty) => props.onPendingChange(props.relativePath, dirty),
       }}
     />

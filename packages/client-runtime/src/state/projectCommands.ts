@@ -314,7 +314,8 @@ export function createProjectEnvironmentAtoms<R, E>(
     }),
     /**
      * Fork: the L-system view's growth. One at a time a file, as each builds the checkout, and
-     * of those waiting only the newest runs.
+     * of those waiting only the newest runs. Its sharp pictures queue apart, so one never
+     * replaces a sweep.
      */
     renderPolyzoniaPlant: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:projects:render-polyzonia-plant",
@@ -323,7 +324,12 @@ export function createProjectEnvironmentAtoms<R, E>(
       concurrency: {
         mode: "latest",
         key: ({ environmentId, input }) =>
-          JSON.stringify([environmentId, input.cwd, input.relativePath, "plant"]),
+          JSON.stringify([
+            environmentId,
+            input.cwd,
+            input.relativePath,
+            input.sharp ? "sharp" : "plant",
+          ]),
       },
     }),
     /** Fork: the mesh preview's check after it saves a Polyzonia mesh. */

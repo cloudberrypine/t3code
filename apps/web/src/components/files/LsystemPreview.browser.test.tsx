@@ -1,3 +1,4 @@
+import "~/index.css";
 import type { ReactNode } from "react";
 import { expect, it, vi } from "vite-plus/test";
 
@@ -78,6 +79,9 @@ function grown(request: PlantGrowthRequest): PlantGrowth {
       fruit: 0,
       width: 100,
       height: 200,
+      pxPerCm: 0.5,
+      baseX: 50,
+      baseY: 190,
       image: `data:image/png;base64,${btoa(`picture ${g}`)}`,
     })),
   };
@@ -282,24 +286,134 @@ it("keeps the edits when a save finds the file changed on disk", async () => {
   expect(editor.grow).toHaveBeenCalledTimes(1);
 });
 
+it("keeps the picked generation as a regrow starts the plant elsewhere, and says what cut a growth", async () => {
+  selects.clear();
+  resetEditSessionsForTest();
+  // Seed 7 starts the plant at generation 4, not 2, and its render runs out of time after 5.
+  const grow = vi.fn(async (request: PlantGrowthRequest): Promise<PlantGrowth> => {
+    const sweep = grown(request);
+    if (request.seed !== 7 || sweep.status !== "rendered") return sweep;
+    return {
+      ...sweep,
+      pictures: sweep.pictures.map((picture) => ({
+        ...picture,
+        generation: Math.max(4, Math.min(picture.asked, 5)),
+        done: false,
+      })),
+    };
+  });
+  const { element } = editorFor({ grow });
+  await using screen = await render(element(), { router: false });
+  await settle();
+  const ui = controls(screen);
+  // The fifth picture is generation 6 asked (the fake plant stops at 4).
+  await ui.set(ui.slider(), "4");
+  expect(ui.text()).toContain("6 segments");
+  const [seed] = [
+    ...screen.container.querySelectorAll<HTMLInputElement>('input[inputmode="numeric"]'),
+  ];
+  await ui.set(seed!, "7");
+  await ui.key(seed!, { key: "Enter" });
+  await settle();
+  expect(grow).toHaveBeenCalledTimes(2);
+  expect(ui.slider().max).toBe("26");
+  expect(ui.slider().value).toBe("2");
+  expect(ui.text()).toContain("6 segments");
+  expect(ui.text()).toContain("Generation 5 (the render's time ran out before 6)");
+  expect(ui.text()).not.toContain("grows no more");
+});
+
+it("draws the generation it rests on alone, sharp at the panel's size, over the small one", async () => {
+  selects.clear();
+  resetEditSessionsForTest();
+  // Small pictures, so the panel shows each larger than it was drawn.
+  const grow = vi.fn(async (request: PlantGrowthRequest): Promise<PlantGrowth> => {
+    const sweep = grown(request);
+    return sweep.status === "rendered"
+      ? {
+          ...sweep,
+          pictures: sweep.pictures.map((picture) => ({
+            ...picture,
+            width: 20,
+            height: 40,
+            pxPerCm: 0.1,
+            baseX: 10,
+            baseY: 38,
+          })),
+        }
+      : sweep;
+  });
+  const sharpen = vi.fn(async (request: PlantGrowthRequest): Promise<PlantGrowth> => ({
+    status: "rendered",
+    command: "python3 dev plant render Fern",
+    root: "/repo",
+    species: request.species,
+    buildSeconds: 0,
+    seconds: 0.2,
+    pictures: [
+      {
+        ...(grown(request) as Extract<PlantGrowth, { status: "rendered" }>).pictures[0]!,
+        asked: request.sharp!.generation,
+        width: 100,
+        height: 200,
+        pxPerCm: 1,
+        baseX: 50,
+        baseY: 190,
+        image: `data:image/png;base64,${btoa(`sharp ${request.sharp!.generation}`)}`,
+      },
+    ],
+  }));
+  const { element } = editorFor({ grow, sharpen });
+  // A panel as the file preview gives it: a column of a set size.
+  await using screen = await render(
+    <div style={{ display: "flex", flexDirection: "column", width: 400, height: 600 }}>
+      {element()}
+    </div>,
+    { router: false },
+  );
+  await settle();
+  const sharp = () => screen.container.querySelector<HTMLImageElement>("img[data-sharp]");
+  await vi.waitFor(() => expect(sharp()).not.toBeNull());
+  // The last generation, the shown text's growth, at a size the panel needs.
+  expect(sharpen).toHaveBeenCalledTimes(1);
+  const asked = sharpen.mock.calls[0]![0];
+  expect(asked.sharp?.generation).toBe(30);
+  expect(asked.sharp!.size).toBeGreaterThan(16);
+  expect(asked.draft).toBe(fern());
+  expect(sharp()!.src).toBe(`data:image/png;base64,${btoa("sharp 30")}`);
+  // Laid by its base: 100 px at 1 px a cm is 10 px of the sweep's 20 at 0.1, from x 10 - 5.
+  expect(sharp()!.style.left).toBe("25%");
+  expect(sharp()!.style.width).toBe("50%");
+  // Another generation shows its small picture until it rests, then its own sharp one.
+  const ui = controls(screen);
+  await ui.set(ui.slider(), "3");
+  expect(sharp()).toBeNull();
+  await vi.waitFor(() => expect(sharp()?.src).toBe(`data:image/png;base64,${btoa("sharp 5")}`));
+  expect(sharpen).toHaveBeenCalledTimes(2);
+  expect(grow).toHaveBeenCalledTimes(1);
+});
+
 it("says why it grows nothing, and what a failed growth ran", async () => {
   selects.clear();
   resetEditSessionsForTest();
+  const outside =
+    "Fern is not in the engine yet, so it cannot be grown here. Its rules can still be edited and saved.";
   const unavailable = editorFor({
-    info: vi.fn(async (): Promise<LsystemInfo> => ({
-      status: "unavailable",
-      reason: "No prefab in data/prefabs grows this L-system.",
-    })),
+    info: vi.fn(async (): Promise<LsystemInfo> => ({ status: "unavailable", reason: outside })),
   });
   {
     await using screen = await render(unavailable.element(), { router: false });
     await settle();
-    expect(screen.container.textContent).toContain(
-      "Not grown: No prefab in data/prefabs grows this L-system.",
-    );
+    expect(screen.container.textContent).toContain(`Not grown: ${outside}`);
+    // The rules stay editable and saveable, and nothing tries a growth.
+    const ui = controls(screen);
+    expect(ui.rules()).toHaveLength(2);
+    await ui.set(ui.rules()[1]!, "A = F[+A]");
+    await ui.key(ui.rules()[1]!, { key: "Enter", metaKey: true });
+    await ui.click("Save");
+    expect(vi.mocked(unavailable.editor.save).mock.calls[0]).toEqual([fern("A = F[+A]"), fern()]);
+    expect(ui.text()).toContain("Saved");
     expect(unavailable.editor.grow).not.toHaveBeenCalled();
-    // The rules stay editable.
-    expect(controls(screen).rules()).toHaveLength(2);
   }
   resetEditSessionsForTest();
   const failing = editorFor({
