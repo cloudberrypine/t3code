@@ -104,7 +104,12 @@ function editorFor(overrides: Partial<LsystemEditorBinding> = {}) {
 }
 
 /** What the view last asked the engine to grow. */
-const asked = (editor: LsystemEditorBinding) => vi.mocked(editor.grow).mock.lastCall?.[0];
+const asked = (editor: LsystemEditorBinding) => {
+  const { draft: _draft, ...settings } = vi.mocked(editor.grow).mock.lastCall![0];
+  return settings;
+};
+/** The text the view last asked the engine to grow. */
+const grownText = (editor: LsystemEditorBinding) => vi.mocked(editor.grow).mock.lastCall![0].draft;
 
 /** Lets the server calls' answers arrive, a few promise turns deep. */
 const settle = () =>
@@ -332,9 +337,36 @@ it("stops a growth that a newer one replaces, and opens at the file's preview ge
   expect(signals[1]!.aborted).toBe(false);
   expect(ui.slider().value).toBe("3");
   expect(ui.text()).toContain("Generation 3");
-  // Unsaved rules are not what the picture shows.
+  // Rules typed since the picture say so.
   await ui.set(ui.rules()[1]!, "A = F");
-  expect(ui.text()).toContain("The picture is of the file on disk, without your unsaved edits.");
+  expect(ui.text()).toContain("Your latest edits are not grown yet. Grow shows them.");
   await screen.unmount();
   expect(signals[1]!.aborted).toBe(true);
+});
+
+it("grows the rules as typed, before a save, and a save of what was grown grows nothing again", async () => {
+  selects.clear();
+  resetEditSessionsForTest();
+  const { editor, element } = editorFor();
+  await using screen = await render(element(), { router: false });
+  await settle();
+  const ui = controls(screen);
+  expect(grownText(editor)).toBe(fern());
+  await ui.set(ui.rules()[1]!, "A = F[+A]");
+  await ui.click("Grow");
+  expect(grownText(editor)).toBe(fern("A = F[+A]"));
+  expect(ui.text()).toContain("Grown from your unsaved edits.");
+  // The keyboard grows from the rules too.
+  await ui.set(ui.rules()[1]!, "A = FF");
+  await ui.key(ui.rules()[1]!, { key: "Enter", metaKey: true });
+  expect(grownText(editor)).toBe(fern("A = FF"));
+  expect(editor.grow).toHaveBeenCalledTimes(3);
+  await ui.click("Save");
+  expect(vi.mocked(editor.save).mock.calls[0]![0]).toBe(fern("A = FF"));
+  expect(editor.grow).toHaveBeenCalledTimes(3);
+  expect(ui.text()).not.toContain("unsaved edits");
+  // An agent's change still regrows, its text.
+  await screen.rerender(element({ contents: fern("A = G") }));
+  await settle();
+  expect(grownText(editor)).toBe(fern("A = G"));
 });

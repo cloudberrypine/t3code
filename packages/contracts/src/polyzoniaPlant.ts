@@ -42,6 +42,11 @@ export const PolyzoniaPlantRenderInput = Schema.Struct({
   seed: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(2 ** 31 - 1)),
   /** The last generation: one picture each for 0 to this (the engine draws 400 at most). */
   generations: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(399)),
+  /**
+   * The L-system's text to grow, the view's edits included: the engine grows this copy by its
+   * own rules (`--lsystem`), with no build of the checkout.
+   */
+  draft: Schema.String.check(Schema.isMaxLength(4 * 1024 * 1024)),
 });
 export type PolyzoniaPlantRenderInput = typeof PolyzoniaPlantRenderInput.Type;
 
@@ -80,7 +85,7 @@ export const PolyzoniaPlantRenderResult = Schema.Union([
     command: Schema.String,
     root: Schema.String,
     species: Schema.String,
-    /** Seconds the checkout's build took, and the whole run. */
+    /** Seconds a build of the checkout's CLI took (0 unless it needed one), and the whole run. */
     buildSeconds: Schema.Number,
     seconds: Schema.Number,
     pictures: Schema.Array(PolyzoniaPlantPicture),

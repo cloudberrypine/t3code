@@ -5,7 +5,7 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 
-import type { RunCommand } from "../polyzoniaMesh/MeshValidator.ts";
+import { runCommand, type RunCommand } from "../polyzoniaMesh/MeshValidator.ts";
 import {
   lsystemAssetName,
   parsePlantResult,
@@ -47,6 +47,8 @@ function checkout(files: Record<string, string | null> = {}) {
   return { root, fern: NodePath.join(root, "data", "lsystems", "Fern.json") };
 }
 
+const DRAFT = '{"ruleContexts": [{"rule": "A = F[+A]"}]}';
+
 /** A fake ./dev, run by the real python3: writes a picture a generation and prints the result line. */
 const FAKE_DEV = [
   "import json, os, sys",
@@ -63,9 +65,9 @@ const FAKE_DEV = [
   '        "ticks": 31 * g, "alive": True, "done": False, "bounds_cm": {"left": -g, "right": g, "height": 10 * g, "depth": 0},',
   '        "segments": g, "branches": 1, "leaves": 0, "flowers": 0, "fruit": 0,',
   '        "picture": {"width": 236, "height": 384, "px_per_cm": 0.4, "base_px": [71.8, 363.9]}})',
-  'print("dev plant: building")',
+  'draft = open(args[args.index("--lsystem") + 1]).read()',
   'print(json.dumps({"dev": "plant", "verb": "render", "ok": True, "file": out, "species": args[2],',
-  '    "pictures": pictures, "build_s": 2.8, "s": 3.1, "scratch": os.environ.get("PZ_SCRATCH")}))',
+  '    "pictures": pictures, "build_s": 0, "s": 0.4, "draft_bytes": len(draft)}))',
 ].join("\n");
 
 describe("an L-system file's plants", () => {
@@ -155,15 +157,16 @@ describe("growing a plant", () => {
       species: "TreeFern",
       seed: 7,
       generations: 2,
+      draft: DRAFT,
     });
     expect(result).toMatchObject({
       status: "rendered",
       command:
-        "python3 dev plant render TreeFern --seed 7 --generations 0..2 --out TreeFern.sheet.png",
+        "python3 dev plant render TreeFern --lsystem draft.json --seed 7 --generations 0..2 --out TreeFern.sheet.png",
       root,
       species: "TreeFern",
-      buildSeconds: 2.8,
-      seconds: 3.1,
+      buildSeconds: 0,
+      seconds: 0.4,
     });
     if (result.status !== "rendered") return;
     expect(result.pictures.map((picture) => picture.generation)).toEqual([0, 1, 2]);
@@ -186,6 +189,117 @@ describe("growing a plant", () => {
     });
   });
 
+  it("grows the view's text as a copy outside the checkout, with no build", async () => {
+    const { root, fern } = checkout({ dev: FAKE_DEV });
+    const calls: string[][] = [];
+    let grown = "";
+    const run: RunCommand = (command, args, cwd, options) => {
+      calls.push([...args]);
+      grown = NodeFS.readFileSync(args[args.indexOf("--lsystem") + 1]!, "utf8");
+      return runCommand(command, args, cwd, options);
+    };
+    const result = await renderPolyzoniaPlant(fern, {
+      workspaceRoot: root,
+      species: "Fern",
+      seed: 1,
+      generations: 0,
+      draft: DRAFT,
+      run,
+    });
+    expect(result.status).toBe("rendered");
+    expect(grown).toBe(DRAFT);
+    const copy = calls[0]![calls[0]!.indexOf("--lsystem") + 1]!;
+    expect(NodePath.relative(root, copy).startsWith("..")).toBe(true);
+    // The copy is the render's, gone with its folder, and only one run: no build.
+    expect(NodeFS.existsSync(copy)).toBe(false);
+    expect(calls).toHaveLength(1);
+  });
+
+  it("names a fault in the edited text by the file, not by its copy's path", async () => {
+    const { root, fern } = checkout();
+    const run: RunCommand = async (_command, args) => {
+      const copy = args[args.indexOf("--lsystem") + 1]!;
+      const error = `${copy}:2:20: error: Expecting ':' delimiter`;
+      return {
+        code: 1,
+        stdout: JSON.stringify({ ok: false, error }),
+        stderr: `dev plant: ${error}`,
+      };
+    };
+    expect(
+      await renderPolyzoniaPlant(fern, {
+        workspaceRoot: root,
+        species: "Fern",
+        seed: 1,
+        generations: 0,
+        draft: "{",
+        run,
+      }),
+    ).toMatchObject({
+      status: "failed",
+      reason: "Fern.json (as edited):2:20: error: Expecting ':' delimiter.",
+    });
+  });
+
+  it("builds an older checkout's CLI once, then grows the copy", async () => {
+    const { root, fern } = checkout();
+    const answers = [
+      {
+        ok: false,
+        error: "build/polyzonia plant-render failed: plant-render: unknown option --lsystem",
+      },
+      { ok: true },
+      { ok: true, pictures: [], build_s: 0, s: 0.4 },
+    ];
+    const calls: string[][] = [];
+    const run: RunCommand = async (_command, args) => {
+      calls.push([...args]);
+      const answer = answers[calls.length - 1]!;
+      return { code: answer.ok ? 0 : 1, stdout: JSON.stringify(answer), stderr: "" };
+    };
+    const grow = () =>
+      renderPolyzoniaPlant(fern, {
+        workspaceRoot: root,
+        species: "Fern",
+        seed: 1,
+        generations: 0,
+        draft: DRAFT,
+        run,
+      });
+    expect(await grow()).toMatchObject({ status: "rendered", pictures: [] });
+    expect(calls.map((args) => args.slice(0, 3).join(" "))).toEqual([
+      "dev plant render",
+      "dev build release:cli",
+      "dev plant render",
+    ]);
+    // A build that fails is the answer, with its own command.
+    calls.length = 0;
+    const failing: RunCommand = async (_command, args) => {
+      calls.push([...args]);
+      return calls.length === 1
+        ? {
+            code: 1,
+            stdout: JSON.stringify({ ok: false, error: "run ./dev build release:cli once" }),
+            stderr: "",
+          }
+        : { code: 1, stdout: "", stderr: "ninja: error: compile failed" };
+    };
+    expect(
+      await renderPolyzoniaPlant(fern, {
+        workspaceRoot: root,
+        species: "Fern",
+        seed: 1,
+        generations: 0,
+        draft: DRAFT,
+        run: failing,
+      }),
+    ).toEqual({
+      status: "failed",
+      command: "python3 dev build release:cli",
+      reason: "ninja: error: compile failed",
+    });
+  });
+
   it("passes a host, and the tool's work goes to a folder of its own that is gone after", async () => {
     const { root, fern } = checkout();
     const calls: { args: readonly string[]; scratch: string | undefined }[] = [];
@@ -199,11 +313,12 @@ describe("growing a plant", () => {
       host: "Moss",
       seed: 1,
       generations: 0,
+      draft: DRAFT,
       run,
     });
     expect(result).toMatchObject({ status: "failed", reason: "no such rule." });
     expect(calls[0]!.args).toContain("--host");
-    expect(calls[0]!.args.slice(4, 8)).toEqual(["--seed", "1", "--generations", "0..0"]);
+    expect(calls[0]!.args.slice(6, 10)).toEqual(["--seed", "1", "--generations", "0..0"]);
     expect(NodeFS.existsSync(calls[0]!.scratch!)).toBe(false);
   });
 
@@ -223,6 +338,7 @@ describe("growing a plant", () => {
         species: "Fern",
         seed: 1,
         generations: 0,
+        draft: DRAFT,
         run,
         signal,
       });
@@ -248,6 +364,7 @@ describe("growing a plant", () => {
         host,
         seed: 1,
         generations: 3,
+        draft: DRAFT,
         run: never,
       });
     expect(await ask("Moss")).toEqual({

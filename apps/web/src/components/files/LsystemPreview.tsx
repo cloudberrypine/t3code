@@ -1,8 +1,7 @@
 /**
- * Polyzonia: the L-system view. A data/lsystems file of a polyzonia-rewrite checkout, grown by that
- * checkout's engine (`./dev plant render`, through the server) at a seed, one picture a
- * generation for the slider, with each rule context's text editable in place. Saving writes only
- * the edited rules and regrows; a change on disk regrows too, and over unsaved edits it asks.
+ * Polyzonia: the L-system view. A data/lsystems file grown by its checkout's engine (`./dev plant
+ * render --lsystem`, no build) as shown, unsaved edits included, a picture a generation for the
+ * slider. The rules edit in place, and a change on disk regrows or, over unsaved edits, asks.
  */
 import { useGT } from "gt-react";
 import { useEffect, useState } from "react";
@@ -44,7 +43,7 @@ export interface LsystemEditorBinding {
   readonly save: (contents: string, expected: string) => Promise<MeshSaveOutcome>;
   /** The plants that grow the file, from its checkout. */
   readonly info: () => Promise<LsystemInfo>;
-  /** Grows the file as saved, by its checkout's engine. Aborting `signal` stops it. */
+  /** Grows `request.draft`, the file's text with the view's edits, by its checkout's engine. */
   readonly grow: (request: PlantGrowthRequest, signal: AbortSignal) => Promise<PlantGrowth>;
   readonly onDirtyChange?: (dirty: boolean) => void;
 }
@@ -54,6 +53,9 @@ const DEFAULT_GENERATIONS = 30;
 /** The engine draws at most 400 pictures a sweep: generations 0 to 399. */
 const MAX_GENERATIONS = 399;
 const NO_HOST = "";
+
+/** What the toolbar picks: everything a growth asks but the text. */
+type GrowthSettings = Omit<PlantGrowthRequest, "draft">;
 
 const wholeNumber = (text: string, max: number) => {
   if (!/^\d{1,10}$/.test(text.trim())) return null;
@@ -76,16 +78,18 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
       base?.maxGeneration && base.maxGeneration > 0 ? base.maxGeneration : DEFAULT_GENERATIONS,
     ),
   );
-  // A growth asked for the file as saved (`text`); a newer one replaces it.
+  // A growth asked for the text shown then (`params.draft`); a newer one replaces it.
   const [request, setRequest] = useState<{
     readonly id: number;
-    readonly text: string;
     readonly params: PlantGrowthRequest;
   } | null>(null);
   const [growth, setGrowth] = useState<{
     readonly id: number;
+    readonly draft: string;
     readonly result: PlantGrowth;
   } | null>(null);
+  // The file's text as last read or saved when the view last looked: a new one regrows.
+  const [followed, setFollowed] = useState<string | null>(null);
   const [shown, setShown] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<{ text: string; error: boolean } | null>(null);
@@ -115,16 +119,22 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
   const plant = species !== null && ready?.species.includes(species) ? species : ready?.species[0];
   const seed = wholeNumber(seedText, 2 ** 31 - 1);
   const generations = wholeNumber(generationsText, MAX_GENERATIONS);
-  const params: PlantGrowthRequest | null =
+  const params: GrowthSettings | null =
     plant !== undefined && seed !== null && generations !== null
       ? { species: plant, seed, generations, ...(host !== NO_HOST ? { host } : {}) }
       : null;
-  const ask = (next: PlantGrowthRequest | null) => {
-    if (!state || !next) return;
-    setRequest({ id: (request?.id ?? 0) + 1, text: state.source.text, params: next });
+  // The text as shown: the file with the edits written in, as a save would write it.
+  const draft = state && (textToSave(state) ?? state.source.text);
+  const ask = (next: GrowthSettings | null) => {
+    if (draft === null || !next) return;
+    setRequest({ id: (request?.id ?? 0) + 1, params: { ...next, draft } });
   };
-  // The file as saved changed (a save, or an agent's edit taken in): grow it again.
-  if (state && params && request?.text !== state.source.text) ask(params);
+  // The file changed (opened, saved, or an agent's edit taken in): grow it, unless that text is
+  // the one grown already (a save of what was grown).
+  if (state && params && followed !== state.source.text) {
+    setFollowed(state.source.text);
+    if (request?.params.draft !== draft) ask(params);
+  }
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a growth is a server call; its answer arrives after this render.
   useEffect(() => {
@@ -134,7 +144,8 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
     void grow(request.params, abandoned.signal)
       .catch((cause: unknown): PlantGrowth => ({ status: "error", reason: String(cause) }))
       .then((result) => {
-        if (!abandoned.signal.aborted) setGrowth({ id: request.id, result });
+        if (!abandoned.signal.aborted)
+          setGrowth({ id: request.id, draft: request.params.draft, result });
       });
     return () => abandoned.abort();
     // One call a request: a new binding must not grow the same request again.
@@ -182,6 +193,11 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
       event.stopPropagation();
       void save();
     }
+    // Grows the rules as typed, from the rules too.
+    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+      event.preventDefault();
+      ask(params);
+    }
   };
   const growOnEnter = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "Enter") ask(params);
@@ -201,6 +217,15 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
                 reason: result.reason,
               })
             : null;
+  // Whether the picture shows the rules as they are now.
+  const editsNote =
+    growth === null || growing
+      ? null
+      : growth.draft !== draft
+        ? gt("Your latest edits are not grown yet. Grow shows them.")
+        : dirty
+          ? gt("Grown from your unsaved edits.")
+          : null;
   const shownStatus = status?.error
     ? status
     : dirty && !saving
@@ -321,9 +346,9 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
           </span>
         )}
       </div>
-      {picture && dirty && !growthNote && (
+      {picture && editsNote && !growthNote && (
         <div className="shrink-0 border-t border-border/60 px-3 py-1.5 text-2xs text-muted-foreground">
-          {gt("The picture is of the file on disk, without your unsaved edits.")}
+          {editsNote}
         </div>
       )}
       {picture && growthNote && (

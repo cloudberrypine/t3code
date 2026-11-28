@@ -1,8 +1,9 @@
 // @effect-diagnostics nodeBuiltinImport:off -- reads a checkout's prefabs and runs its ./dev plant render, with execFile's timeout and output cap.
 /**
  * Fork: the L-system view's server side. A data/lsystems file is grown by its checkout's own
- * `./dev plant render` (docs/PLANTS.md, "Rendering a plant"): the engine grows and draws it, this
- * only reads the result line and its pictures. The plants come from the checkout's prefabs.
+ * `./dev plant render` (docs/PLANTS.md, "Rendering a plant"): the engine grows and draws the
+ * view's text of it, a copy outside the checkout (`--lsystem`, no build), and this only reads the
+ * result line and its pictures. The plants come from the checkout's prefabs.
  */
 import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
@@ -172,9 +173,15 @@ export interface RenderPlantOptions {
   readonly host?: string | undefined;
   readonly seed: number;
   readonly generations: number;
+  /** The L-system's text to grow, edits included. */
+  readonly draft: string;
   readonly signal?: AbortSignal | undefined;
   readonly run?: RunCommand;
 }
+
+/** A CLI older than installed L-systems, or none built: the checkout's CLI is built once. */
+const needsCliBuild = (reason: string) =>
+  reason.includes("./dev build release:cli") || reason.includes("unknown option --lsystem");
 
 /** One render a checkout at a time: each builds it first. */
 const checkoutQueues = new Map<string, Promise<unknown>>();
@@ -242,7 +249,7 @@ export async function renderPolyzoniaPlant(
 ): Promise<PolyzoniaPlantRenderResult> {
   const info = await polyzoniaLsystemInfo(file, options.workspaceRoot);
   if (info.status !== "ready") return info;
-  const { species, host, seed, generations, signal, run = runCommand } = options;
+  const { species, host, seed, generations, draft, signal, run = runCommand } = options;
   if (!info.species.includes(species))
     return { status: "unavailable", reason: `${species} does not grow this L-system.` };
   if (host !== undefined && !info.plants.includes(host))
@@ -257,11 +264,17 @@ export async function renderPolyzoniaPlant(
     );
     try {
       const out = NodePath.join(folder, `${species}.sheet.png`);
+      // The copy outside every checkout, so the engine takes its rules without a build. A plain
+      // name: the tool names nothing after it with --out given.
+      const copy = NodePath.join(folder, "draft.json");
+      await NodeFSP.writeFile(copy, draft, { mode: 0o600, flag: "wx" });
       const args = [
         "dev",
         "plant",
         "render",
         species,
+        "--lsystem",
+        copy,
         "--seed",
         String(seed),
         "--generations",
@@ -270,20 +283,44 @@ export async function renderPolyzoniaPlant(
         "--out",
         out,
       ];
-      const { command, result } = await runPython(
-        run,
-        args,
-        root,
-        { signal, timeoutMs: RENDER_TIMEOUT_MS, env: { PZ_SCRATCH: folder } },
-        renders,
+      const env = { PZ_SCRATCH: folder };
+      const runOptions = { signal, timeoutMs: RENDER_TIMEOUT_MS, env };
+      // As run from the checkout, the render's own files by their names.
+      const shownArgs = args.map((arg) =>
+        arg === copy || arg === out ? NodePath.basename(arg) : arg,
       );
-      const shown = [command, ...args.slice(0, -1), NodePath.basename(out)].join(" ");
+      let { command, result } = await runPython(run, args, root, runOptions, renders);
+      let buildSeconds = 0;
+      const first = result.error ? null : parsePlantResult(result.stdout);
+      if (typeof first === "string" && needsCliBuild(first)) {
+        // Once after the checkout updates: then every edit grows with no build.
+        const started = performance.now();
+        const build = await runPython(
+          run,
+          ["dev", "build", "release:cli"],
+          root,
+          runOptions,
+          renders,
+        );
+        buildSeconds = (performance.now() - started) / 1000;
+        if (build.result.error || build.result.code !== 0)
+          return {
+            status: "failed",
+            command: `${build.command} dev build release:cli`,
+            reason: signal?.aborted
+              ? "The growth was stopped."
+              : (build.result.error?.message ??
+                tail(`${build.result.stdout}\n${build.result.stderr}`)),
+          };
+        ({ command, result } = await runPython(run, args, root, runOptions, renders));
+      }
+      const commandShown = [command, ...shownArgs].join(" ");
       if (result.error) {
         if (result.error.code === "ENOENT")
           return { status: "unavailable", reason: `${command} could not start (not found).` };
         return {
           status: "failed",
-          command: shown,
+          command: commandShown,
           reason: signal?.aborted
             ? "The growth was stopped."
             : result.error.killed
@@ -294,14 +331,23 @@ export async function renderPolyzoniaPlant(
       const needs = devNeedsPython(result);
       if (needs) return { status: "unavailable", reason: needs };
       const parsed = parsePlantResult(result.stdout);
-      if (typeof parsed === "string")
+      if (typeof parsed === "string") {
+        // The tool names the copy by its path: the user knows it as their file, edited.
+        const named = (text: string) =>
+          text.replaceAll(copy, `${NodePath.basename(file)} (as edited)`);
+        const more = result.stderr.trim() && !result.stderr.includes(parsed);
         return {
           status: "failed",
-          command: shown,
-          reason: `${parsed}.${result.stderr.trim() ? `\n${tail(result.stderr)}` : ""}`,
+          command: commandShown,
+          reason: named(`${parsed}.${more ? `\n${tail(result.stderr)}` : ""}`),
         };
+      }
       if (parsed.pictures.length > MAX_PICTURES)
-        return { status: "failed", command: shown, reason: "It drew more pictures than asked." };
+        return {
+          status: "failed",
+          command: commandShown,
+          reason: "It drew more pictures than asked.",
+        };
       const pictures: PolyzoniaPlantPicture[] = [];
       // Only this render's own pictures are read back: regular PNG files in the sheet's folder.
       const own = NodePath.join(folder, `${species}.sheet.pictures`);
@@ -315,7 +361,7 @@ export async function renderPolyzoniaPlant(
         if (!png || !png.subarray(0, 8).equals(PNG_SIGNATURE))
           return {
             status: "failed",
-            command: shown,
+            command: commandShown,
             reason: `${path} is no picture of this render's (its own PNG files, 32 MB in all).`,
           };
         bytes += png.length;
@@ -344,10 +390,10 @@ export async function renderPolyzoniaPlant(
       }
       return {
         status: "rendered",
-        command: shown,
+        command: commandShown,
         root,
         species,
-        buildSeconds: parsed.buildSeconds,
+        buildSeconds: buildSeconds + parsed.buildSeconds,
         seconds: parsed.seconds,
         pictures,
       };

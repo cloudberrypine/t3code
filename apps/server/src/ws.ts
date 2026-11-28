@@ -1658,6 +1658,7 @@ export const layerWsRpc = (
               host: input.host,
               seed: input.seed,
               generations: input.generations,
+              draft: input.draft,
               signal,
             }),
           catch: plantFailure,
