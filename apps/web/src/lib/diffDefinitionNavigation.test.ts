@@ -264,3 +264,26 @@ it.each(["new", "old-split"] as const)(
     expect(error).not.toHaveBeenCalled();
   },
 );
+
+it("maps a click in a whitespace-hidden .beh row to its full revision", () => {
+  const full = `behaviour X {\n  initial state Main() {\n    if (a <= b && Lib::due(30cm)) transition Lib::Walk;\n  }\n}\n`;
+  // The displayed row lost its indent and gained spaces: the same tokens.
+  const fragment = `if ( a <= b  &&  Lib::due( 30cm ) ) transition  Lib::Walk;\n`;
+  const at = (text: string, needle: string) => text.indexOf(needle);
+  const mapped = diffDefinitionOffset(fragment, at(fragment, "Walk"), 3, full);
+  expect(mapped).toBe(at(full, "Walk"));
+  expect(diffDefinitionOffset(fragment, at(fragment, "due"), 3, full)).toBe(at(full, "due"));
+  // A changed token is no match.
+  expect(diffDefinitionOffset("if (a < b) transition Lib::Walk;\n", 20, 3, full)).toBeNull();
+});
+
+it("maps a click on a realigned State tree entry to its full revision", () => {
+  const full = `// State tree:\n//   Rooting [initial]   the routine\n//   |-- Mating::WalkToMate\n`;
+  const fragment = `//   Rooting [initial]          the routine\n`;
+  const offset = diffDefinitionOffset(fragment, fragment.indexOf("Rooting") + 2, 2, full);
+  expect(offset).toBe(full.indexOf("Rooting") + 2);
+  expect(diffDefinitionOffset(fragment, fragment.indexOf("routine"), 2, full)).toBe(
+    full.indexOf("routine"),
+  );
+  expect(diffDefinitionOffset("//   Hunting [initial]\n", 6, 2, full)).toBeNull();
+});

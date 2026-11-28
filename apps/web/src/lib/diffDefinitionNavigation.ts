@@ -27,17 +27,33 @@ export function diffDefinitionOffset(
   // Compare tokens, not stripped strings: whitespace inside a string remains significant.
   const displayedTokens = tokenizeAngelScript(displayed, true);
   const actualTokens = tokenizeAngelScript(actual, true);
+  // A comment's words keep their order when only its spacing changed (a realigned state tree).
+  const words = (text: string) => text.split(/\s+/).filter(Boolean).join(" ");
   if (
     displayedTokens.length !== actualTokens.length ||
     displayedTokens.some(
       (token, index) =>
-        token.text !== actualTokens[index]!.text || token.comment !== actualTokens[index]!.comment,
+        token.comment !== actualTokens[index]!.comment ||
+        (token.comment
+          ? words(token.text) !== words(actualTokens[index]!.text)
+          : token.text !== actualTokens[index]!.text),
     )
   )
     return null;
   const index = displayedTokens.findIndex((token) => token.start <= column && column < token.end);
   if (index < 0) return null;
-  return start + actualTokens[index]!.start + column - displayedTokens[index]!.start;
+  const shown = displayedTokens[index]!;
+  const real = actualTokens[index]!;
+  if (!shown.comment || shown.text === real.text) return start + real.start + column - shown.start;
+  // The same word of the comment, at the same place in it.
+  const inside = column - shown.start;
+  const word = [...shown.text.matchAll(/\S+/g)].findIndex(
+    (match) => match.index <= inside && inside < match.index + match[0].length,
+  );
+  const shownWord = [...shown.text.matchAll(/\S+/g)][word];
+  const realWord = [...real.text.matchAll(/\S+/g)][word];
+  if (!shownWord || !realWord) return null;
+  return start + real.start + realWord.index + inside - shownWord.index;
 }
 
 /** Keep hunk-local hit testing separate from resolution against the complete revision. */
