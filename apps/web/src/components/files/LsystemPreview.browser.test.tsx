@@ -54,39 +54,52 @@ const ready: LsystemInfo = {
   plants: ["Cecropia", "Fern", "TreeFern"],
 };
 
-/** The engine's answer: a picture a generation, each one segment longer. */
-function grown(request: PlantGrowthRequest): PlantGrowth {
+/**
+ * The engine's answer: the generation asked, framed on itself at the size asked. The plant is
+ * 5 cm wide and 10 cm tall a generation, from its base at the picture's bottom middle, and grows
+ * no more past generation 20.
+ */
+function grown(request: PlantGrowthRequest, engine = ""): PlantGrowth {
+  const g = request.generation;
+  const reached = Math.min(g, 20);
+  // A window is drawn at the whole plant's shape, as the engine's --view draws it.
+  const view = request.view;
+  const pxPerCm = view ? request.size / 2 / view.width : request.size / (10 * (reached + 1));
   return {
     status: "rendered",
-    command: `python3 dev plant render ${request.species} --seed ${request.seed}`,
+    command: `build/polyzonia plant-render ${request.species} --generation ${g}`,
     root: "/repo",
     species: request.species,
-    engine: "",
-    buildSeconds: 0.7,
-    seconds: 2.1,
-    pictures: Array.from({ length: request.generations + 1 }, (_, g) => ({
+    engine,
+    timings: { build: 0, compile: 2, render: 60, read: 0.1 },
+    seconds: 0.07,
+    picture: {
       asked: g,
-      // The plant starts at generation 2 and stops at generation 4.
-      generation: Math.max(2, Math.min(g, 4)),
+      generation: reached,
       seed: request.seed,
       ticks: 31 * g,
       alive: true,
-      done: g >= 4,
-      bounds: { left: -g, right: g, height: 10 * g, depth: 2 },
-      segments: g,
+      done: g >= 20,
+      bounds: { left: -reached, right: reached, height: 10 * reached, depth: 2 },
+      segments: reached,
       branches: 1,
-      leaves: g > 1 ? 2 : 0,
+      leaves: reached > 1 ? 2 : 0,
       flowers: 0,
       fruit: 0,
-      width: 100,
-      height: 200,
-      pxPerCm: 0.5,
-      baseX: 50,
-      baseY: 190,
-      image: `data:image/png;base64,${btoa(`picture ${g}`)}`,
-    })),
+      width: request.size / 2,
+      height: request.size,
+      pxPerCm,
+      baseX: view ? request.size / 4 - view.x * pxPerCm : request.size / 4,
+      baseY: view ? request.size / 2 - view.y * pxPerCm : request.size,
+      image: view
+        ? `data:image/png;base64,${btoa(`view ${g} ${view.x} ${view.y} ${view.width}`)}`
+        : `data:image/png;base64,${btoa(`picture ${g} ${request.draft.length}`)}`,
+      ...(view ? { view: { ...view, height: 2 * view.width } } : {}),
+    },
   };
 }
+const imageOf = (request: Pick<PlantGrowthRequest, "generation" | "draft">) =>
+  `data:image/png;base64,${btoa(`picture ${request.generation} ${request.draft.length}`)}`;
 
 function editorFor(overrides: Partial<LsystemEditorBinding> = {}) {
   const editor: LsystemEditorBinding = {
@@ -102,25 +115,63 @@ function editorFor(overrides: Partial<LsystemEditorBinding> = {}) {
   };
   return {
     editor,
+    // A panel as the file preview gives it: a column of a set size.
     element: (next: Partial<LsystemEditorBinding> = {}) => (
-      <LsystemPreview editor={{ ...editor, ...next }} />
+      <div style={{ display: "flex", flexDirection: "column", width: 400, height: 600 }}>
+        <LsystemPreview editor={{ ...editor, ...next }} />
+      </div>
     ),
   };
 }
 
-/** What the view last asked the engine to grow. */
-const asked = (editor: LsystemEditorBinding) => {
-  const { draft: _draft, ...settings } = vi.mocked(editor.grow).mock.lastCall![0];
-  return settings;
+/** A growth that answers only when the test says. */
+function heldGrowth() {
+  const calls: {
+    readonly request: PlantGrowthRequest;
+    readonly signal: AbortSignal;
+    readonly answer: (result?: PlantGrowth) => Promise<void>;
+  }[] = [];
+  const grow = vi.fn(
+    (request: PlantGrowthRequest, signal: AbortSignal) =>
+      new Promise<PlantGrowth>((resolve) => {
+        calls.push({
+          request,
+          signal,
+          answer: async (result = grown(request)) => {
+            resolve(result);
+            await settle();
+          },
+        });
+      }),
+  );
+  return { grow, calls };
+}
+
+/** The picture's room in the panel, CSS pixels: the panel less its padding. */
+const panelRoom = (screen: Screen) => {
+  const panel = screen.container.querySelector<HTMLElement>(".min-h-40")!;
+  return { width: panel.clientWidth - 16, height: panel.clientHeight - 16, panel };
 };
-/** The text the view last asked the engine to grow. */
-const grownText = (editor: LsystemEditorBinding) => vi.mocked(editor.grow).mock.lastCall![0].draft;
+
+/** The generations the view asked for, in order. */
+const generationsAsked = (editor: LsystemEditorBinding) =>
+  vi.mocked(editor.grow).mock.calls.map(([request]) => request.generation);
+/** The texts the view asked to grow, each once, in order. */
+const textsAsked = (editor: LsystemEditorBinding) => [
+  ...new Set(vi.mocked(editor.grow).mock.calls.map(([request]) => request.draft)),
+];
 
 /** Lets the server calls' answers arrive, a few promise turns deep. */
 const settle = () =>
   act(async () => {
     for (let turn = 0; turn < 10; turn++) await Promise.resolve();
   });
+
+/** Opens the view: its panel's size arrives from a resize observer, and then its first growth. */
+const opened = async (grow: LsystemEditorBinding["grow"]) => {
+  await vi.waitFor(() => expect(grow).toHaveBeenCalled());
+  await settle();
+};
 
 function controls(screen: Screen) {
   const text = () => screen.container.textContent ?? "";
@@ -155,88 +206,176 @@ function controls(screen: Screen) {
   return { text, button, click, select, set, rules, slider, image, key };
 }
 
-it("grows the first plant on open and shows each generation on the slider", async () => {
+it("draws the generation shown at the panel's size, then the slider's neighbours behind it", async () => {
   selects.clear();
   resetEditSessionsForTest();
   const { editor, element } = editorFor();
   await using screen = await render(element(), { router: false });
-  await settle();
+  await opened(editor.grow);
   const ui = controls(screen);
-  // The file's preview seed, and 30 generations where the file names no limit.
-  expect(editor.grow).toHaveBeenCalledTimes(1);
-  expect(asked(editor)).toEqual({ species: "Fern", seed: 1000, generations: 30 });
-  expect(ui.text()).toContain("Grown in 2.1 s (build 0.7 s)");
-  // The last picture first: the plant stopped growing at generation 4. It starts at generation
-  // 2, so generations 0 and 1 (the same picture) are left out: 2 to 30 on the slider.
-  expect(ui.slider().max).toBe("28");
-  expect(ui.text()).toContain("Generation 4 (grows no more)");
-  await ui.set(ui.slider(), "0");
-  expect(ui.image()!.src).toBe(`data:image/png;base64,${btoa("picture 2")}`);
-  expect(ui.text()).toContain("Generation 2");
-  expect(ui.text()).not.toContain("grows no more");
-  expect(ui.text()).toContain("2 segments, 1 branch, 2 leaves, 0 flowers, 0 fruit");
-  expect(ui.text()).toContain("4 cm wide, 20 cm tall, roots 2 cm deep");
-  // A plant or a host grows at once; a new seed on Enter.
+  // The slider's end first, 30 where the file names no limit, at the file's preview seed and
+  // the panel's device pixels: the panel's longer side with no window yet.
+  const first = vi.mocked(editor.grow).mock.calls[0]![0];
+  expect(first).toMatchObject({ species: "Fern", seed: 1000, generation: 30, draft: fern() });
+  const panel = screen.container.querySelector<HTMLElement>(".min-h-40")!;
+  const longer = Math.max(panel.clientWidth, panel.clientHeight) - 16;
+  expect(first.size).toBe(Math.ceil((longer * devicePixelRatio) / 64) * 64);
+  // Then its neighbours, never past the slider's end.
+  expect(generationsAsked(editor)).toEqual([30, 29, 28, 27]);
+  expect(ui.slider().max).toBe("30");
+  expect(ui.image()!.src).toBe(imageOf({ generation: 30, draft: fern() }));
+  expect(ui.text()).toContain("Generation 20 (grows no more)");
+  expect(ui.text()).toContain("Drawn in");
+  // A neighbour drawn already shows at once, and only its new neighbour is drawn behind it.
+  await ui.set(ui.slider(), "29");
+  expect(ui.image()!.src).toBe(imageOf({ generation: 29, draft: fern() }));
+  expect(generationsAsked(editor)).toEqual([30, 29, 28, 27, 26]);
+  // Another generation asks once, then its own neighbours.
+  await ui.set(ui.slider(), "10");
+  expect(generationsAsked(editor).slice(5)).toEqual([10, 9, 11, 8, 12, 7, 13]);
+  expect(ui.text()).toContain("Generation 10");
+  expect(ui.text()).toContain("10 segments, 1 branch, 2 leaves, 0 flowers, 0 fruit");
+  expect(ui.text()).toContain("20 cm wide, 100 cm tall, roots 2 cm deep");
+  // Laid in the slider's last generation's window, so the plant keeps its scale: generation 10
+  // is 55 by 110 cm of the window's 105 by 210 (generation 20's, which 30 reached), whose
+  // middle is 105 cm above the base.
+  const room = panelRoom(screen);
+  const s = Math.min(room.width / 105, room.height / 210);
+  const placed = ui.image()!.style;
+  expect(Number.parseFloat(placed.width)).toBeCloseTo(55 * s, 3);
+  expect(Number.parseFloat(placed.height)).toBeCloseTo(110 * s, 3);
+  expect(Number.parseFloat(placed.left)).toBeCloseTo(room.width / 2 - 27.5 * s, 3);
+  expect(Number.parseFloat(placed.top)).toBeCloseTo(room.height / 2 - 5 * s, 3);
+  // A plant, a host or a seed draws again at once.
   await ui.select("Plant", "TreeFern");
-  expect(asked(editor)).toEqual({
-    species: "TreeFern",
-    seed: 1000,
-    generations: 30,
-  });
+  expect(vi.mocked(editor.grow).mock.lastCall![0]).toMatchObject({ species: "TreeFern" });
   await ui.select("Host plant", "Cecropia");
-  expect(asked(editor)).toEqual({
-    species: "TreeFern",
-    seed: 1000,
-    generations: 30,
-    host: "Cecropia",
-  });
+  expect(vi.mocked(editor.grow).mock.lastCall![0]).toMatchObject({ host: "Cecropia" });
   const [seed, generations] = [
     ...screen.container.querySelectorAll<HTMLInputElement>('input[inputmode="numeric"]'),
   ];
   await ui.set(seed!, "7");
+  expect(vi.mocked(editor.grow).mock.lastCall![0]).toMatchObject({ seed: 7 });
+  // Fewer generations bring the slider back to its new end.
   await ui.set(generations!, "3");
-  expect(editor.grow).toHaveBeenCalledTimes(3);
-  await ui.key(generations!, { key: "Enter" });
-  expect(asked(editor)).toEqual({
-    species: "TreeFern",
-    seed: 7,
-    generations: 3,
-    host: "Cecropia",
-  });
-  // A seed that is no whole number grows nothing.
-  await ui.set(seed!, "x");
-  expect(ui.button("Grow").disabled).toBe(true);
+  expect(ui.slider().max).toBe("3");
+  expect(ui.slider().value).toBe("3");
 });
 
-it("saves an edited rule in place and grows the file as saved", async () => {
+it("asks one growth at a time, the newest wish next, and stops one drawn behind for the one shown", async () => {
+  selects.clear();
+  resetEditSessionsForTest();
+  const { grow, calls } = heldGrowth();
+  const { element } = editorFor({ grow });
+  await using screen = await render(element(), { router: false });
+  await opened(grow);
+  const ui = controls(screen);
+  expect(calls.map((call) => call.request.generation)).toEqual([30]);
+  expect(ui.text()).toContain("Growing with the engine…");
+  await calls[0]!.answer();
+  expect(ui.image()!.src).toBe(imageOf({ generation: 30, draft: fern() }));
+  // Behind it, a neighbour; a new generation shown stops it, on the server too.
+  expect(calls.map((call) => call.request.generation)).toEqual([30, 29]);
+  await ui.set(ui.slider(), "5");
+  expect(calls[1]!.signal.aborted).toBe(true);
+  expect(calls.map((call) => call.request.generation)).toEqual([30, 29, 5]);
+  // A drag while it grows asks nothing more until it answers, then only where it stopped.
+  await ui.set(ui.slider(), "6");
+  await ui.set(ui.slider(), "7");
+  expect(calls).toHaveLength(3);
+  await calls[2]!.answer();
+  // The picture drawn shows until the one asked is drawn.
+  expect(ui.image()!.src).toBe(imageOf({ generation: 30, draft: fern() }));
+  expect(calls.map((call) => call.request.generation)).toEqual([30, 29, 5, 7]);
+  await calls[3]!.answer();
+  expect(ui.image()!.src).toBe(imageOf({ generation: 7, draft: fern() }));
+  expect(calls.map((call) => call.request.generation)).toEqual([30, 29, 5, 7, 6]);
+  // A closed view stops its growth.
+  await screen.unmount();
+  expect(calls[4]!.signal.aborted).toBe(true);
+});
+
+it("grows each edit as typed, and keeps the last picture with the error for a text that does not grow", async () => {
+  selects.clear();
+  resetEditSessionsForTest();
+  const grow = vi.fn(async (request: PlantGrowthRequest): Promise<PlantGrowth> =>
+    request.draft.includes("Q")
+      ? {
+          status: "failed",
+          command: "python3 tools/gen_lsystems.py --one Fern.json",
+          reason: "Fern.json (as edited):6:20: error: unknown symbol Q",
+        }
+      : grown(request),
+  );
+  const { editor, element } = editorFor({ grow });
+  await using screen = await render(element(), { router: false });
+  await opened(grow);
+  const ui = controls(screen);
+  // An edit after a pause grows at once, unsaved.
+  await ui.set(ui.rules()[1]!, "A = F[+A]");
+  await settle();
+  expect(textsAsked(editor)).toEqual([fern(), fern("A = F[+A]")]);
+  expect(ui.image()!.src).toBe(imageOf({ generation: 30, draft: fern("A = F[+A]") }));
+  expect(ui.text()).toContain("Grown from your unsaved edits.");
+  // Edits close together grow the last of them, once they pause.
+  await ui.set(ui.rules()[1]!, "A = F1");
+  await ui.set(ui.rules()[1]!, "A = F12");
+  await ui.set(ui.rules()[1]!, "A = F123");
+  await vi.waitFor(() => expect(textsAsked(editor).at(-1)).toBe(fern("A = F123")));
+  await settle();
+  expect(textsAsked(editor)).not.toContain(fern("A = F12"));
+  expect(ui.image()!.src).toBe(imageOf({ generation: 30, draft: fern("A = F123") }));
+  // A text that does not grow keeps the last picture and says why, and draws nothing behind it.
+  const before = grow.mock.calls.length;
+  await ui.set(ui.rules()[1]!, "A = Q");
+  await vi.waitFor(() => expect(textsAsked(editor).at(-1)).toBe(fern("A = Q")));
+  await settle();
+  expect(grow.mock.calls.length).toBe(before + 1);
+  expect(ui.image()!.src).toBe(imageOf({ generation: 30, draft: fern("A = F123") }));
+  expect(screen.container.querySelector('[role="alert"]')!.textContent).toBe(
+    "The growth failed (python3 tools/gen_lsystems.py --one Fern.json): Fern.json (as edited):6:20: error: unknown symbol Q",
+  );
+  expect(ui.text()).not.toContain("Grown from your unsaved edits.");
+  // Asked again only when asked, from the button or the keyboard.
+  await ui.click("Grow again");
+  expect(grow.mock.calls.length).toBe(before + 2);
+  await ui.key(ui.rules()[1]!, { key: "Enter", metaKey: true });
+  expect(grow.mock.calls.length).toBe(before + 3);
+  // Mended, it grows again and the note goes.
+  await ui.set(ui.rules()[1]!, "A = F");
+  await vi.waitFor(() =>
+    expect(ui.image()!.src).toBe(imageOf({ generation: 30, draft: fern("A = F") })),
+  );
+  expect(screen.container.querySelector('[role="alert"]')).toBeNull();
+});
+
+it("saves an edited rule in place, and a save of what was grown grows nothing again", async () => {
   selects.clear();
   resetEditSessionsForTest();
   const { editor, element } = editorFor();
   await using screen = await render(element(), { router: false });
-  await settle();
+  await opened(editor.grow);
   const ui = controls(screen);
   expect(ui.rules().map((rule) => rule.value)).toEqual(["angle = 25", "A = F[+A][-A]"]);
   expect(ui.button("Save").disabled).toBe(true);
   await ui.set(ui.rules()[1]!, "A = F[+A]");
+  await settle();
   expect(editor.onDirtyChange).toHaveBeenLastCalledWith(true);
   expect(ui.text()).toContain("Unsaved edits");
-  // Unsaved text is not grown.
-  expect(editor.grow).toHaveBeenCalledTimes(1);
+  const grown = vi.mocked(editor.grow).mock.calls.length;
   await ui.click("Save");
   // Written only while the file still holds the text the edit began on.
   expect(vi.mocked(editor.save).mock.calls[0]).toEqual([fern("A = F[+A]"), fern()]);
   expect(ui.text()).toContain("Saved");
   expect(editor.onDirtyChange).toHaveBeenLastCalledWith(false);
-  expect(editor.grow).toHaveBeenCalledTimes(2);
   // The save's own echo from disk grows nothing again.
   await screen.rerender(element({ contents: fern("A = F[+A]") }));
   await settle();
-  expect(editor.grow).toHaveBeenCalledTimes(2);
+  expect(vi.mocked(editor.grow).mock.calls.length).toBe(grown);
   // The keyboard saves from the rule's field.
   await ui.set(ui.rules()[1]!, "A = F");
   await ui.key(ui.rules()[1]!, { key: "s", metaKey: true });
   expect(vi.mocked(editor.save).mock.calls[1]).toEqual([fern("A = F"), fern("A = F[+A]")]);
-  expect(editor.grow).toHaveBeenCalledTimes(3);
 });
 
 it("follows the file on disk, growing it again, and asks before dropping unsaved edits", async () => {
@@ -244,13 +383,13 @@ it("follows the file on disk, growing it again, and asks before dropping unsaved
   resetEditSessionsForTest();
   const { editor, element } = editorFor();
   await using screen = await render(element(), { router: false });
-  await settle();
+  await opened(editor.grow);
   const ui = controls(screen);
   // An agent changes the rule: the view reads it and grows it.
   await screen.rerender(element({ contents: fern("A = FF") }));
   await settle();
   expect(ui.rules()[1]!.value).toBe("A = FF");
-  expect(editor.grow).toHaveBeenCalledTimes(2);
+  expect(textsAsked(editor)).toEqual([fern(), fern("A = FF")]);
   // Over an unsaved edit, the change waits for the user.
   await ui.set(ui.rules()[1]!, "A = FFF");
   await screen.rerender(element({ contents: fern("A = G") }));
@@ -265,7 +404,8 @@ it("follows the file on disk, growing it again, and asks before dropping unsaved
   await settle();
   await ui.click("Reload from disk");
   expect(ui.rules()[1]!.value).toBe("A = H");
-  expect(editor.grow).toHaveBeenCalledTimes(3);
+  await vi.waitFor(() => expect(textsAsked(editor).at(-1)).toBe(fern("A = H")));
+  expect(textsAsked(editor)).not.toContain(fern("A = G"));
 });
 
 it("keeps the edits when a save finds the file changed on disk", async () => {
@@ -277,221 +417,13 @@ it("keeps the edits when a save finds the file changed on disk", async () => {
   }));
   const { editor, element } = editorFor({ save });
   await using screen = await render(element(), { router: false });
-  await settle();
+  await opened(editor.grow);
   const ui = controls(screen);
   await ui.set(ui.rules()[1]!, "A = Y");
   await ui.click("Save");
   expect(ui.text()).toContain("Not saved: the file changed on disk");
   expect(ui.text()).toContain("The file changed on disk");
   expect(ui.rules()[1]!.value).toBe("A = Y");
-  expect(editor.grow).toHaveBeenCalledTimes(1);
-});
-
-it("keeps the picked generation as a regrow starts the plant elsewhere, and says what cut a growth", async () => {
-  selects.clear();
-  resetEditSessionsForTest();
-  // Seed 7 starts the plant at generation 4, not 2, and its render runs out of time after 5.
-  const grow = vi.fn(async (request: PlantGrowthRequest): Promise<PlantGrowth> => {
-    const sweep = grown(request);
-    if (request.seed === 9 && sweep.status === "rendered")
-      return {
-        ...sweep,
-        pictures: sweep.pictures.map((picture) => ({
-          ...picture,
-          generation: Math.max(2, Math.min(picture.asked, 5)),
-          alive: picture.asked < 6,
-        })),
-      };
-    if (request.seed !== 7 || sweep.status !== "rendered") return sweep;
-    return {
-      ...sweep,
-      pictures: sweep.pictures.map((picture) => ({
-        ...picture,
-        generation: Math.max(4, Math.min(picture.asked, 5)),
-        done: false,
-      })),
-    };
-  });
-  const { element } = editorFor({ grow });
-  await using screen = await render(element(), { router: false });
-  await settle();
-  const ui = controls(screen);
-  // The fifth picture is generation 6 asked (the fake plant stops at 4).
-  await ui.set(ui.slider(), "4");
-  expect(ui.text()).toContain("6 segments");
-  const [seed] = [
-    ...screen.container.querySelectorAll<HTMLInputElement>('input[inputmode="numeric"]'),
-  ];
-  await ui.set(seed!, "7");
-  await ui.key(seed!, { key: "Enter" });
-  await settle();
-  expect(grow).toHaveBeenCalledTimes(2);
-  expect(ui.slider().max).toBe("26");
-  expect(ui.slider().value).toBe("2");
-  expect(ui.text()).toContain("6 segments");
-  expect(ui.text()).toContain("Generation 5 (the render's time ran out before 6)");
-  expect(ui.text()).not.toContain("grows no more");
-  // A plant gone before the generation asked says so, not that time ran out.
-  await ui.set(seed!, "9");
-  await ui.key(seed!, { key: "Enter" });
-  await settle();
-  expect(ui.text()).toContain("Generation 5 (the plant died)");
-});
-
-it("draws the generation it rests on alone, sharp at the panel's size, over the small one", async () => {
-  selects.clear();
-  resetEditSessionsForTest();
-  // Small pictures, so the panel shows each larger than it was drawn.
-  const grow = vi.fn(async (request: PlantGrowthRequest): Promise<PlantGrowth> => {
-    const sweep = grown(request);
-    return sweep.status === "rendered"
-      ? {
-          ...sweep,
-          pictures: sweep.pictures.map((picture) => ({
-            ...picture,
-            width: 20,
-            height: 40,
-            pxPerCm: 0.1,
-            baseX: 10,
-            baseY: 38,
-          })),
-        }
-      : sweep;
-  });
-  const sharpen = vi.fn(async (request: PlantGrowthRequest): Promise<PlantGrowth> => ({
-    status: "rendered",
-    command: "python3 dev plant render Fern",
-    root: "/repo",
-    species: request.species,
-    engine: "",
-    buildSeconds: 0,
-    seconds: 0.2,
-    pictures: [
-      {
-        ...(grown(request) as Extract<PlantGrowth, { status: "rendered" }>).pictures[0]!,
-        asked: request.sharp!.generation,
-        width: 100,
-        height: 200,
-        pxPerCm: 1,
-        baseX: 50,
-        baseY: 190,
-        image: `data:image/png;base64,${btoa(`sharp ${request.sharp!.generation}`)}`,
-      },
-    ],
-  }));
-  const { element } = editorFor({ grow, sharpen });
-  // A panel as the file preview gives it: a column of a set size.
-  await using screen = await render(
-    <div style={{ display: "flex", flexDirection: "column", width: 400, height: 600 }}>
-      {element()}
-    </div>,
-    { router: false },
-  );
-  await settle();
-  const sharp = () => screen.container.querySelector<HTMLImageElement>("img[data-sharp]");
-  await vi.waitFor(() => expect(sharp()).not.toBeNull());
-  // The last generation, the shown text's growth, at a size the panel needs.
-  expect(sharpen).toHaveBeenCalledTimes(1);
-  const asked = sharpen.mock.calls[0]![0];
-  expect(asked.sharp?.generation).toBe(30);
-  expect(asked.sharp!.size).toBeGreaterThan(16);
-  expect(asked.draft).toBe(fern());
-  expect(sharp()!.src).toBe(`data:image/png;base64,${btoa("sharp 30")}`);
-  // Laid by its base: 100 px at 1 px a cm is 10 px of the sweep's 20 at 0.1, from x 10 - 5.
-  expect(sharp()!.style.left).toBe("25%");
-  expect(sharp()!.style.width).toBe("50%");
-  // Another generation shows its small picture until it rests, then its own sharp one.
-  const ui = controls(screen);
-  await ui.set(ui.slider(), "3");
-  expect(sharp()).toBeNull();
-  await vi.waitFor(() => expect(sharp()?.src).toBe(`data:image/png;base64,${btoa("sharp 5")}`));
-  expect(sharpen).toHaveBeenCalledTimes(2);
-  expect(grow).toHaveBeenCalledTimes(1);
-});
-
-it("shows the slider's generation alone first, then grows the sweep behind it", async () => {
-  selects.clear();
-  resetEditSessionsForTest();
-  const order: string[] = [];
-  let finishSweep: () => void = () => {};
-  const grow = vi.fn(async (request: PlantGrowthRequest): Promise<PlantGrowth> => {
-    order.push("sweep");
-    await new Promise<void>((resolve) => {
-      finishSweep = resolve;
-    });
-    return grown(request);
-  });
-  const sharpen = vi.fn(async (request: PlantGrowthRequest): Promise<PlantGrowth> => {
-    order.push(`sharp ${request.sharp!.generation}`);
-    const sweep = grown({ ...request, generations: request.sharp!.generation });
-    return sweep.status === "rendered" ? { ...sweep, pictures: sweep.pictures.slice(-1) } : sweep;
-  });
-  const { element } = editorFor({ grow, sharpen });
-  await using screen = await render(
-    <div style={{ display: "flex", flexDirection: "column", width: 400, height: 600 }}>
-      {element()}
-    </div>,
-    { router: false },
-  );
-  await settle();
-  const ui = controls(screen);
-  await vi.waitFor(() => expect(ui.text()).toContain("Growing the other generations…"));
-  // The last generation, alone at the panel's device pixels, before the sweep.
-  expect(order).toEqual(["sharp 30", "sweep"]);
-  const size = sharpen.mock.calls[0]![0].sharp!.size;
-  // The panel is 400 wide, its picture area 384 inside its padding, and taller than it is not.
-  expect(size).toBe(Math.ceil((384 * devicePixelRatio) / 64) * 64);
-  await vi.waitFor(() =>
-    expect(ui.image()?.src).toBe(`data:image/png;base64,${btoa("picture 30")}`),
-  );
-  expect(ui.text()).toContain("Generation 4 (grows no more)");
-  expect(screen.container.querySelector('input[type="range"]')).toBeNull();
-  // The sweep in, the slider is there, the sharp picture kept over its frame.
-  finishSweep();
-  await vi.waitFor(() => expect(ui.slider().max).toBe("28"));
-  expect(screen.container.querySelector<HTMLImageElement>("img[data-sharp]")?.src).toBe(
-    `data:image/png;base64,${btoa("picture 30")}`,
-  );
-  expect(sharpen).toHaveBeenCalledTimes(1);
-});
-
-it("grows again when the sharp picture comes from a CLI built since the sweep", async () => {
-  selects.clear();
-  resetEditSessionsForTest();
-  // The checkout's CLI is rebuilt after the first sweep: everything after is the new one's.
-  let sweeps = 0;
-  const grow = vi.fn(async (request: PlantGrowthRequest): Promise<PlantGrowth> => {
-    sweeps += 1;
-    const sweep = grown(request);
-    return sweep.status === "rendered"
-      ? {
-          ...sweep,
-          engine: sweeps === 1 ? "old" : "new",
-          pictures: sweep.pictures.map((picture) => ({ ...picture, width: 20, height: 40 })),
-        }
-      : sweep;
-  });
-  const sharpen = vi.fn(async (request: PlantGrowthRequest): Promise<PlantGrowth> => {
-    const sweep = grown({ ...request, generations: request.sharp!.generation });
-    return sweep.status === "rendered"
-      ? { ...sweep, engine: "new", pictures: sweep.pictures.slice(-1) }
-      : sweep;
-  });
-  const { element } = editorFor({ grow, sharpen });
-  await using screen = await render(
-    <div style={{ display: "flex", flexDirection: "column", width: 400, height: 600 }}>
-      {element()}
-    </div>,
-    { router: false },
-  );
-  await settle();
-  const ui = controls(screen);
-  // The first sharp picture is the new CLI's, the sweep the old one's: not laid over it, and
-  // the one asked at rest says the CLI changed, so it grows again, all of it the new CLI's.
-  await vi.waitFor(() => expect(grow).toHaveBeenCalledTimes(2));
-  await vi.waitFor(() => expect(screen.container.querySelector("img[data-sharp]")).not.toBeNull());
-  await vi.waitFor(() => expect(ui.slider().max).toBe("28"));
-  expect(grow).toHaveBeenCalledTimes(2);
 });
 
 it("says why it grows nothing, and what a failed growth ran", async () => {
@@ -520,146 +452,112 @@ it("says why it grows nothing, and what a failed growth ran", async () => {
   const failing = editorFor({
     grow: vi.fn(async (): Promise<PlantGrowth> => ({
       status: "failed",
-      command: "python3 dev plant render Fern --seed 1000",
+      command: "build/polyzonia plant-render Fern --generation 30",
       reason: "rule 2: unknown symbol Q.",
     })),
   });
   await using screen = await render(failing.element(), { router: false });
-  await settle();
+  await opened(failing.editor.grow);
   expect(screen.container.textContent).toContain(
-    "The growth failed (python3 dev plant render Fern --seed 1000): rule 2: unknown symbol Q.",
+    "The growth failed (build/polyzonia plant-render Fern --generation 30): rule 2: unknown symbol Q.",
   );
+  // Nothing behind a text that does not grow.
+  expect(failing.editor.grow).toHaveBeenCalledTimes(1);
 });
 
-it("stops a growth that a newer one replaces, and opens at the file's preview generation", async () => {
+it("opens at the file's preview generation, and lets go of the pictures of an older CLI", async () => {
   selects.clear();
   resetEditSessionsForTest();
-  const signals: AbortSignal[] = [];
-  const grow = vi.fn((request: PlantGrowthRequest, signal: AbortSignal) => {
-    signals.push(signal);
-    // The first growth never answers by itself.
-    return signals.length === 1
-      ? new Promise<PlantGrowth>(() => {})
-      : Promise.resolve(grown(request));
-  });
-  const { element } = editorFor({ contents: fern(undefined, 3), grow });
+  let engine = "head-1";
+  const grow = vi.fn(async (request: PlantGrowthRequest) => grown(request, engine));
+  const { editor, element } = editorFor({ contents: fern("A = F[+A][-A]", 12), grow });
   await using screen = await render(element(), { router: false });
-  await settle();
+  await opened(grow);
   const ui = controls(screen);
-  expect(ui.text()).toContain("Growing…");
-  await ui.select("Plant", "TreeFern");
-  expect(signals[0]!.aborted).toBe(true);
-  expect(signals[1]!.aborted).toBe(false);
-  // Generation 3 is the second picture: the plant starts at 2.
-  expect(ui.slider().value).toBe("1");
-  expect(ui.text()).toContain("Generation 3");
-  // Rules typed since the picture say so.
-  await ui.set(ui.rules()[1]!, "A = F");
-  expect(ui.text()).toContain("Your latest edits are not grown yet. Grow shows them.");
-  await screen.unmount();
-  expect(signals[1]!.aborted).toBe(true);
-});
-
-it("grows the rules as typed, before a save, and a save of what was grown grows nothing again", async () => {
-  selects.clear();
-  resetEditSessionsForTest();
-  const { editor, element } = editorFor();
-  await using screen = await render(element(), { router: false });
-  await settle();
-  const ui = controls(screen);
-  expect(grownText(editor)).toBe(fern());
-  await ui.set(ui.rules()[1]!, "A = F[+A]");
-  await ui.click("Grow");
-  expect(grownText(editor)).toBe(fern("A = F[+A]"));
-  expect(ui.text()).toContain("Grown from your unsaved edits.");
-  // The keyboard grows from the rules too.
-  await ui.set(ui.rules()[1]!, "A = FF");
-  await ui.key(ui.rules()[1]!, { key: "Enter", metaKey: true });
-  expect(grownText(editor)).toBe(fern("A = FF"));
-  expect(editor.grow).toHaveBeenCalledTimes(3);
-  await ui.click("Save");
-  expect(vi.mocked(editor.save).mock.calls[0]![0]).toBe(fern("A = FF"));
-  expect(editor.grow).toHaveBeenCalledTimes(3);
-  expect(ui.text()).not.toContain("unsaved edits");
-  // An agent's change still regrows, its text.
-  await screen.rerender(element({ contents: fern("A = G") }));
-  await settle();
-  expect(grownText(editor)).toBe(fern("A = G"));
-});
-
-it("grows edits typed while a save of the grown text runs only when asked", async () => {
-  selects.clear();
-  resetEditSessionsForTest();
-  let finishSave: (outcome: MeshSaveOutcome) => void = () => {};
-  const save = vi.fn(
-    () =>
-      new Promise<MeshSaveOutcome>((resolve) => {
-        finishSave = resolve;
-      }),
-  );
-  const { editor, element } = editorFor({ save });
-  await using screen = await render(element(), { router: false });
-  await settle();
-  const ui = controls(screen);
-  await ui.set(ui.rules()[1]!, "A = F[+A]");
-  await ui.click("Grow");
-  await ui.click("Save");
-  await ui.set(ui.rules()[1]!, "A = FFF");
-  await act(() => finishSave({ status: "saved" }));
-  await settle();
-  expect(grownText(editor)).toBe(fern("A = F[+A]"));
-  expect(editor.grow).toHaveBeenCalledTimes(2);
-  expect(ui.text()).toContain("Your latest edits are not grown yet. Grow shows them.");
-});
-
-it("grows a text again on save when its growth failed", async () => {
-  selects.clear();
-  resetEditSessionsForTest();
-  let fail = true;
-  const grow = vi.fn(async (request: PlantGrowthRequest) =>
-    request.draft === fern("A = F[+A]") && fail
-      ? ({ status: "error", reason: "the build failed" } as PlantGrowth)
-      : grown(request),
-  );
-  const { editor, element } = editorFor({ grow });
-  await using screen = await render(element(), { router: false });
-  await settle();
-  const ui = controls(screen);
-  await ui.set(ui.rules()[1]!, "A = F[+A]");
-  await ui.click("Grow");
-  expect(ui.text()).toContain("Not grown: the build failed");
-  fail = false;
-  await ui.click("Save");
-  expect(editor.grow).toHaveBeenCalledTimes(3);
-  expect(grownText(editor)).toBe(fern("A = F[+A]"));
-  expect(ui.image()).not.toBeNull();
-});
-
-it("says the picture is of an older text while the latest edits grow", async () => {
-  selects.clear();
-  resetEditSessionsForTest();
-  const grow = vi.fn((request: PlantGrowthRequest) =>
-    request.draft === fern() ? Promise.resolve(grown(request)) : new Promise<PlantGrowth>(() => {}),
-  );
-  const { element } = editorFor({ grow });
-  await using screen = await render(element(), { router: false });
-  await settle();
-  const ui = controls(screen);
-  await ui.set(ui.rules()[1]!, "A = F");
-  await ui.click("Grow");
-  expect(ui.image()).not.toBeNull();
-  expect(ui.text()).toContain("The picture is of an older text. Your latest edits are growing.");
+  expect(generationsAsked(editor)).toEqual([12, 30, 11, 13, 10, 14, 9, 15]);
+  // The checkout's CLI is built anew: what it draws next lets the older pictures go.
+  engine = "head-2";
+  await ui.set(ui.slider(), "20");
+  const before = grow.mock.calls.length;
+  await ui.set(ui.slider(), "12");
+  expect(grow.mock.calls.length).toBeGreaterThan(before);
+  expect(grow.mock.calls[before]![0].generation).toBe(12);
 });
 
 it("says when the checkout's CLI did not build and its last build grew the picture", async () => {
   selects.clear();
   resetEditSessionsForTest();
   const warning = "The checkout's CLI did not build, so its last build grew this: ninja: error";
-  const { element } = editorFor({
+  const { editor, element } = editorFor({
     grow: vi.fn(async (request: PlantGrowthRequest) => ({ ...grown(request), warning })),
   });
   await using screen = await render(element(), { router: false });
-  await settle();
+  await opened(editor.grow);
   expect(controls(screen).image()).not.toBeNull();
   expect(screen.container.textContent).toContain(warning);
+});
+
+it("zooms and pans the picture at once, then draws the window sharp once the gesture rests", async () => {
+  selects.clear();
+  resetEditSessionsForTest();
+  const { editor, element } = editorFor();
+  await using screen = await render(element(), { router: false });
+  await opened(editor.grow);
+  const ui = controls(screen);
+  const room = panelRoom(screen);
+  const s = Math.min(room.width / 105, room.height / 210);
+  const box = room.panel.getBoundingClientRect();
+  const middle = { clientX: box.left + box.width / 2, clientY: box.top + box.height / 2 };
+  const asks = () => vi.mocked(editor.grow).mock.calls.length;
+  const before = asks();
+  // A scroll up zooms in about the pointer, here the middle: e times over the whole plant.
+  await act(() => {
+    room.panel.dispatchEvent(
+      new WheelEvent("wheel", { deltaY: -500, bubbles: true, cancelable: true, ...middle }),
+    );
+  });
+  const zoom = Math.exp(1);
+  expect(Number.parseFloat(ui.image()!.style.width)).toBeCloseTo(105 * s * zoom, 3);
+  expect(asks()).toBe(before);
+  // Once it rests, the panel's window alone, at the panel's device pixels.
+  await vi.waitFor(() => expect(vi.mocked(editor.grow).mock.lastCall![0].view).toBeDefined());
+  await settle();
+  const asked = vi.mocked(editor.grow).mock.calls.find(([request]) => request.view)![0];
+  expect(asked.generation).toBe(30);
+  // About the middle, to the pointer's whole pixels.
+  expect(asked.view!.x).toBeCloseTo(0, 0);
+  expect(asked.view!.y).toBeCloseTo(-105, 0);
+  // The window's shape is the whole plant's (1 by 2), widened to cover the panel's.
+  const shownWidth = room.width / (s * zoom);
+  const shownHeight = room.height / (s * zoom);
+  expect(asked.view!.width).toBeCloseTo(Math.max(shownWidth, shownHeight / 2), 2);
+  expect(asked.size % 64).toBe(0);
+  const sharp = () => screen.container.querySelector<HTMLImageElement>("img[data-view]");
+  expect(sharp()!.src).toContain(btoa(`view 30 ${asked.view!.x}`).slice(0, 8));
+  expect(Number.parseFloat(sharp()!.style.width)).toBeCloseTo(asked.view!.width * s * zoom, 2);
+  // A drag pans both pictures at once.
+  const left = Number.parseFloat(ui.image()!.style.left);
+  const sharpLeft = Number.parseFloat(sharp()!.style.left);
+  await act(() => {
+    room.panel.dispatchEvent(
+      new PointerEvent("pointerdown", { bubbles: true, pointerId: 1, button: 0, ...middle }),
+    );
+    room.panel.dispatchEvent(
+      new PointerEvent("pointermove", {
+        bubbles: true,
+        pointerId: 1,
+        clientX: middle.clientX + 30,
+        clientY: middle.clientY,
+      }),
+    );
+    room.panel.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1 }));
+  });
+  expect(Number.parseFloat(ui.image()!.style.left)).toBeCloseTo(left + 30, 3);
+  expect(Number.parseFloat(sharp()!.style.left)).toBeCloseTo(sharpLeft + 30, 3);
+  // A double-click shows the whole plant again, with no window over it.
+  await act(() => {
+    room.panel.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+  });
+  expect(sharp()).toBeNull();
+  expect(Number.parseFloat(ui.image()!.style.width)).toBeCloseTo(105 * s, 3);
 });

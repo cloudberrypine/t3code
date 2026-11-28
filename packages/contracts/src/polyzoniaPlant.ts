@@ -12,6 +12,12 @@ const PLANT_PATH_MAX_LENGTH = 512;
 /** A species name as the engine's prefabs spell it: Cecropia, LoveVine. */
 const SpeciesName = Schema.String.check(Schema.isPattern(/^[A-Za-z][A-Za-z0-9_]{0,63}$/));
 
+/** A window's middle as the engine takes it, cm from the plant's base. */
+const ViewOffset = Schema.Finite.check(
+  Schema.isGreaterThanOrEqualTo(-100_000),
+  Schema.isLessThanOrEqualTo(100_000),
+);
+
 export const PolyzoniaLsystemInfoInput = Schema.Struct({
   cwd: TrimmedNonEmptyString,
   relativePath: Schema.NonEmptyString.check(Schema.isMaxLength(PLANT_PATH_MAX_LENGTH)),
@@ -40,26 +46,26 @@ export const PolyzoniaPlantRenderInput = Schema.Struct({
   /** A grown plant there first, for a vine to climb. */
   host: Schema.optionalKey(SpeciesName),
   seed: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(2 ** 31 - 1)),
-  /** The last generation: one picture each for 0 to this (the engine draws 400 at most). */
-  generations: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(399)),
+  /** The generation to draw (the engine grows 400 at most), and its picture's longer side. */
+  generation: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(399)),
+  size: Schema.Int.check(Schema.isGreaterThanOrEqualTo(16), Schema.isLessThanOrEqualTo(8192)),
+  /** The L-system's text to grow, the view's edits included. */
+  draft: Schema.String.check(Schema.isMaxLength(4 * 1024 * 1024)),
   /**
-   * In place of the sweep, one generation alone, `size` pixels on its longer side (the tool's 16
-   * to 8192) and framed on itself: the view's sharp picture of the generation it shows.
+   * A window of the world to draw instead of the whole plant: its middle in cm from the plant's
+   * base (y down) and its width in cm, as the engine's --view takes it. Its height follows the
+   * whole plant's frame.
    */
-  sharp: Schema.optionalKey(
+  view: Schema.optionalKey(
     Schema.Struct({
-      generation: Schema.Int.check(
-        Schema.isGreaterThanOrEqualTo(0),
-        Schema.isLessThanOrEqualTo(399),
+      x: ViewOffset,
+      y: ViewOffset,
+      width: Schema.Finite.check(
+        Schema.isGreaterThanOrEqualTo(1),
+        Schema.isLessThanOrEqualTo(10_000),
       ),
-      size: Schema.Int.check(Schema.isGreaterThanOrEqualTo(16), Schema.isLessThanOrEqualTo(8192)),
     }),
   ),
-  /**
-   * The L-system's text to grow, the view's edits included: the engine grows this copy by its
-   * own rules (`--lsystem`), with no build of the checkout.
-   */
-  draft: Schema.String.check(Schema.isMaxLength(4 * 1024 * 1024)),
 });
 export type PolyzoniaPlantRenderInput = typeof PolyzoniaPlantRenderInput.Type;
 
@@ -93,8 +99,17 @@ export const PolyzoniaPlantPicture = Schema.Struct({
   pxPerCm: Schema.Number,
   baseX: Schema.Number,
   baseY: Schema.Number,
-  /** The PNG as a data URL. Every picture of one sweep has the same framing. */
+  /** The PNG as a data URL, framed on the plant as it is at this generation, or on the window. */
   image: Schema.String,
+  /** The window drawn when one was asked: its middle from the base and its size, cm. */
+  view: Schema.optionalKey(
+    Schema.Struct({
+      x: Schema.Number,
+      y: Schema.Number,
+      width: Schema.Number,
+      height: Schema.Number,
+    }),
+  ),
 });
 export type PolyzoniaPlantPicture = typeof PolyzoniaPlantPicture.Type;
 
@@ -106,14 +121,21 @@ export const PolyzoniaPlantRenderResult = Schema.Union([
     root: Schema.String,
     species: Schema.String,
     /**
-     * The CLI that grew it (the checkout's HEAD and its binary's file), "" when unknown: a sharp
-     * picture is laid only over a sweep of the same.
+     * The CLI that grew it (the checkout's HEAD and its binary's file), "" when unknown: pictures
+     * of another CLI are not mixed with it.
      */
     engine: Schema.String,
-    /** Seconds a build of the checkout's CLI took (0 unless it needed one), and the whole run. */
-    buildSeconds: Schema.Number,
+    /** Milliseconds of each step: the CLI's build (0 unless it needed one), the text's compile
+     * (0 once compiled), the engine's growth and drawing, the picture's read. */
+    timings: Schema.Struct({
+      build: Schema.Number,
+      compile: Schema.Number,
+      render: Schema.Number,
+      read: Schema.Number,
+    }),
+    /** The whole request on the server. */
     seconds: Schema.Number,
-    pictures: Schema.Array(PolyzoniaPlantPicture),
+    picture: PolyzoniaPlantPicture,
     /** Grown, but with something to say: the checkout's CLI did not build, so its last one grew it. */
     warning: Schema.optionalKey(Schema.String),
   }),
