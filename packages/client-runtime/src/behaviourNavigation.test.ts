@@ -167,7 +167,8 @@ bindings {
       search,
     });
   expect(await resolve("distance")).toEqual([{ path: "behaviours/engine.beh", line: 2 }]);
-  expect(search).toHaveBeenCalledWith('flight\\.beh"');
+  // In the .beh files only, before the search's cap.
+  expect(search).toHaveBeenCalledWith('flight\\.beh"', { fileExtensions: [".beh", ".pzb"] });
   // The species' catalog, not the test program's: species come first.
   expect(await resolve("Hunt")).toEqual([{ path: "species/Bird/Bird.beh", line: 7 }]);
 });
@@ -309,13 +310,15 @@ behaviour Bird {
 `,
   };
   const { read, search } = checkout(files);
-  const uses = (needle: string) =>
-    resolveBehaviourUses({
-      source: { path: "libraries/mating.beh", contents: files["libraries/mating.beh"] },
-      offset: files["libraries/mating.beh"].indexOf(needle),
-      read,
-      search,
-    });
+  const uses = async (needle: string) =>
+    (
+      await resolveBehaviourUses({
+        source: { path: "libraries/mating.beh", contents: files["libraries/mating.beh"] },
+        offset: files["libraries/mating.beh"].indexOf(needle),
+        read,
+        search,
+      })
+    ).map(({ path, line }) => ({ path, line }));
   // The tree entry and the call, not the species' own `due`, a comment or the declaration.
   expect(await uses("WalkToMate(")).toEqual([
     { path: "species/Bird/Bird.beh", line: 4 },
@@ -325,6 +328,156 @@ behaviour Bird {
     { path: "species/Bird/Bird.beh", line: 8 },
     { path: "libraries/mating.beh", line: 3 },
   ]);
-  // A use is no declaration.
+  // A parameter nothing uses.
   expect(await uses("mate)")).toEqual([]);
+  // A library's memory block is its Lib::Object.
+  const withMemory = {
+    ...files,
+    "libraries/mating.beh": `library Mating {\n  memory {\n    entity partner;\n  }\n}\n`,
+    "species/Bird/Bird.beh": `#include "../../libraries/mating.beh"
+behaviour Bird {
+  memory {
+    Mating::Object mating;
+  }
+}
+`,
+  };
+  const memory = checkout(withMemory);
+  expect(
+    await resolveBehaviourUses({
+      source: { path: "libraries/mating.beh", contents: withMemory["libraries/mating.beh"] },
+      offset: withMemory["libraries/mating.beh"].indexOf("memory"),
+      ...memory,
+    }),
+  ).toEqual([{ path: "species/Bird/Bird.beh", line: 4, text: "Mating::Object mating;" }]);
+  // A use is no declaration.
+  expect(await uses("due()) wait_for")).toEqual([]);
+});
+
+it("lists the uses of every kind of declaration, each with its line", async () => {
+  const files = {
+    "bindings/walk.beh": `bindings {
+  enum Gait { Amble, Trot }
+  query bool tired(entity who);
+}
+`,
+    "species/Fox/Fox.beh": `#include bindings "../../bindings/walk.beh"
+behaviour Fox {
+  params {
+    int hearing = 12;
+  }
+  memory {
+    entity den;
+  }
+  struct Leg { int length; }
+  initial state Main() {
+    int tries = p.hearing;
+    if (tired(self)) await Rest(Gait::Trot);
+    tries = tries + 1;
+    o.den = self;
+  }
+  state Rest(Gait gait) {
+    if (o.den == self && gait == Gait::Trot) wait_for(1t);
+  }
+}
+`,
+    "species/Owl/Owl.beh": `#include bindings "../../bindings/walk.beh"
+behaviour Owl {
+  params {
+    int hearing = 30;
+  }
+  initial state Main() { if (tired(self) && p.hearing > 1) wait_for(1t); }
+}
+`,
+  };
+  const { read, search } = checkout(files);
+  const uses = async (path: keyof typeof files, needle: string, skip = 0) =>
+    (
+      await resolveBehaviourUses({
+        source: { path, contents: files[path] },
+        offset: files[path].indexOf(needle) + skip,
+        read,
+        search,
+      })
+    ).map(({ path, line, text }) => `${path}:${line} ${text}`);
+  const fox = "species/Fox/Fox.beh";
+  // A param, the Fox's own and not the Owl's of its name.
+  expect(await uses(fox, "hearing =")).toEqual([`${fox}:11 int tries = p.hearing;`]);
+  expect(await uses(fox, "den;")).toEqual([
+    `${fox}:14 o.den = self;`,
+    `${fox}:17 if (o.den == self && gait == Gait::Trot) wait_for(1t);`,
+  ]);
+  expect(await uses(fox, "Rest(Gait gait")).toEqual([
+    `${fox}:12 if (tired(self)) await Rest(Gait::Trot);`,
+  ]);
+  // A variable and a state's parameter, in their own file.
+  expect(await uses(fox, "tries =")).toEqual([`${fox}:13 tries = tries + 1;`]);
+  expect(await uses(fox, "gait)")).toEqual([
+    `${fox}:17 if (o.den == self && gait == Gait::Trot) wait_for(1t);`,
+  ]);
+  // An enum value and a binding of a bindings file, from each program that includes it.
+  expect(await uses("bindings/walk.beh", "Trot")).toEqual([
+    `${fox}:12 if (tired(self)) await Rest(Gait::Trot);`,
+    `${fox}:17 if (o.den == self && gait == Gait::Trot) wait_for(1t);`,
+  ]);
+  expect(await uses("bindings/walk.beh", "tired")).toEqual([
+    `${fox}:12 if (tired(self)) await Rest(Gait::Trot);`,
+    "species/Owl/Owl.beh:6 initial state Main() { if (tired(self) && p.hearing > 1) wait_for(1t); }",
+  ]);
+  expect(await uses("bindings/walk.beh", "Gait {")).toEqual([
+    `${fox}:12 if (tired(self)) await Rest(Gait::Trot);`,
+    `${fox}:16 state Rest(Gait gait) {`,
+    `${fox}:17 if (o.den == self && gait == Gait::Trot) wait_for(1t);`,
+  ]);
+  // A struct nothing names, and a name that declares nothing.
+  expect(await uses(fox, "Leg")).toEqual([]);
+  expect(await uses(fox, "self;")).toEqual([]);
+});
+
+it("finds the uses beside a declaration, a library parameter's names, a block's and a program's", async () => {
+  const files = {
+    "libraries/home.beh": `#include bindings "../bindings/other.beh"
+library Home {
+  params {
+    int reach = 3;
+  }
+  int sum(int x) { return x + p.reach; }
+  int clamp_reach(int reach) { return reach; }
+  int level() { return read(High); }
+}
+`,
+    "bindings/other.beh": "bindings {\n  enum Other { High };\n}\n",
+    "species/Fox/Fox.beh": `#include "../../libraries/home.beh"
+behaviour Fox {
+  params {
+    Home::Params home = { .reach = 4 };
+  }
+  initial state Main() { int r = Home::clamp_reach(.reach = 3); }
+}
+bindings {
+  enum Actual { High };
+  query int read(Actual a);
+}
+`,
+  };
+  const { read, search } = checkout(files);
+  const uses = async (path: keyof typeof files, needle: string, skip = 0) =>
+    (
+      await resolveBehaviourUses({
+        source: { path, contents: files[path] },
+        offset: files[path].indexOf(needle) + skip,
+        read,
+        search,
+      })
+    ).map(({ path, line }) => `${path}:${line}`);
+  const home = "libraries/home.beh";
+  const fox = "species/Fox/Fox.beh";
+  // A parameter used on its own declaration's line.
+  expect(await uses(home, "x)")).toEqual([`${home}:6`]);
+  // A library fn's parameter, named by a caller in another file.
+  expect(await uses(home, "reach) {")).toEqual([`${fox}:6`, `${home}:7`]);
+  // `params {`: where programs embed Home::Params, and its own `p.`.
+  expect(await uses(home, "params")).toEqual([`${fox}:4`, `${home}:6`]);
+  // The library's `High` read as the program that includes it reads it.
+  expect(await uses(fox, "High")).toEqual([`${home}:8`]);
 });

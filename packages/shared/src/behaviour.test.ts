@@ -5,6 +5,7 @@ import * as NodePath from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  behaviourOutline,
   analyzeBehaviour,
   behaviourColors,
   behaviourDefinitions,
@@ -1257,4 +1258,73 @@ it.skipIf(prototypeSources.length === 0)("marks every wait in the prototype's so
       if (waits) expect(lines.get(index + 1), `${path}:${index + 1}: ${line.trim()}`).toBe("wait");
     });
   }
+});
+
+describe("outline", () => {
+  it("lists a file's units, their blocks, fields, states and fns, and its bindings, by line", () => {
+    const source = `#include "engine.beh"
+library Home {
+  params {
+    int reach = 3;
+  }
+  memory {
+    entity burrow;
+  }
+  enum Mood { Calm, Wary }
+  bool near() { return true; }
+  state Return() { wait_for(1t); }
+}
+behaviour Fox {
+  initial state Main() { await Home::Return(); }
+}
+bindings {
+  query bool tired(entity who);
+  run Walking walk { idle void stop(); int gap; };
+  struct Leg { int length; };
+  event Heard(entity by);
+  enum Gait { Amble };
+  const int LEGS = 4;
+}
+`;
+    expect(
+      behaviourOutline("species/Fox/Fox.beh", source).map(
+        (entry) => `${"  ".repeat(entry.depth)}${entry.kind} ${entry.name} ${entry.line}`,
+      ),
+    ).toEqual([
+      "library Home 2",
+      "  params params 3",
+      "    param reach 4",
+      "  memory memory 6",
+      "    field burrow 7",
+      "  enum Mood 9",
+      "  fn near 10",
+      "  state Return 11",
+      "behaviour Fox 13",
+      "  state Main 14",
+      "binding tired 17",
+      "run walk 18",
+      "  run mode stop 18",
+      "struct Leg 19",
+      "event Heard 20",
+      "enum Gait 21",
+      "const LEGS 22",
+    ]);
+  });
+});
+
+describe("a unit's blocks", () => {
+  it("links a unit's params and memory words, each opening itself, and no other block word", () => {
+    const source = "library Home {\n  params {\n    int reach = 3;\n  }\n  memory {\n    entity den;\n  }\n  state Go() {\n    params_of(den);\n  }\n}\n";
+    const links = behaviourNavigationTargets(source).map((link) =>
+      source.slice(link.start, link.end),
+    );
+    expect(links.filter((text) => text === "params" || text === "memory")).toEqual([
+      "params",
+      "memory",
+    ]);
+    const file = { path: "libraries/home.beh", contents: source };
+    expect(resolveBehaviourDefinitions([file], source.indexOf("memory"))).toEqual([
+      { path: "libraries/home.beh", line: 5 },
+    ]);
+  });
 });

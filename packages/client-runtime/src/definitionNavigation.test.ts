@@ -2,7 +2,12 @@ import { parseAngelScriptApi } from "@t3tools/shared/angelscript";
 import { navigationTargets } from "@t3tools/shared/angelscriptNavigation";
 import { expect, it, vi } from "vite-plus/test";
 
-import { resolveDefinitions, supportsDefinitionNavigation } from "./definitionNavigation.ts";
+import {
+  definitionPreview,
+  resolveDefinitionPreviews,
+  resolveDefinitions,
+  supportsDefinitionNavigation,
+} from "./definitionNavigation.ts";
 
 function reader(files: Record<string, string>) {
   return {
@@ -163,6 +168,30 @@ s32 beh_walk_ground_movement_gap(BehCtx *x, u32 run) { return 0; }
   expect(await go("species/SlothBaby/SlothBaby.beh", "random_in(1")).toEqual([
     { path: "behaviours/engine.beh", line: 2 },
   ]);
+  // A client with a picker: the declaration's C, then its uses. One without uses opens its C.
+  const choose = (path: keyof typeof files, needle: string) =>
+    resolveDefinitions({
+      source: { path, contents: files[path] },
+      offset: files[path].indexOf(needle),
+      api: null,
+      uses: true,
+      ...reader(files),
+    });
+  expect(await choose("behaviours/engine.beh", "random_in")).toEqual([
+    { path: "src/sim/sim_behaviour_engine.c", line: 2 },
+    {
+      path: "species/SlothBaby/SlothBaby.beh",
+      line: 3,
+      text: "initial state Main() { int n = random_in(1..2); }",
+    },
+  ]);
+  expect(await choose("bindings/walk.beh", "walk_arrival")).toEqual([
+    { path: "bindings/walk.c", line: 1 },
+  ]);
+  // A use keeps opening its declaration.
+  expect(await choose("species/SlothBaby/SlothBaby.beh", "random_in(1")).toEqual([
+    { path: "behaviours/engine.beh", line: 2 },
+  ]);
 });
 
 it("opens a run's `resolve` and `void finish()` modes and a program's router glue, never a comment", async () => {
@@ -256,4 +285,115 @@ assets/audio/ambient/Digging.ogg\tassets/audio/ambient/Digging.ogg\tabc\t1\taudi
   expect(await go("behaviours/engine.beh", "sim_behaviour_rt")).toEqual([
     { path: "src/sim/sim_behaviour_rt.c", line: 1 },
   ]);
+});
+
+it("previews a definition with the comment above it, its open parentheses and no brace", () => {
+  const contents = [
+    "behaviour Fox {",
+    "  params {",
+    "    // How far it hears a call.",
+    "    // In cells.",
+    "    int hearing = 12 @pz(hearing);",
+    "  }",
+    "",
+    "  /* Walks home,",
+    "   * then sleeps. */",
+    "  state Home(entity burrow,",
+    "             int tries) requests(wait) {",
+    "  }",
+    "}",
+  ].join("\n");
+  expect(definitionPreview(contents, 5)).toEqual({
+    comment: ["// How far it hears a call.", "// In cells."],
+    code: ["int hearing = 12 @pz(hearing);"],
+  });
+  expect(definitionPreview(contents, 10)).toEqual({
+    comment: ["/* Walks home,", " * then sleeps. */"],
+    code: ["state Home(entity burrow,", "           int tries) requests(wait)"],
+  });
+  expect(definitionPreview(contents, 1)).toEqual({ comment: [], code: ["behaviour Fox"] });
+  // A block of data shows what it holds.
+  expect(definitionPreview(contents, 2)).toEqual({
+    comment: [],
+    code: [
+      "params {",
+      "  // How far it hears a call.",
+      "  // In cells.",
+      "  int hearing = 12 @pz(hearing);",
+      "}",
+    ],
+  });
+  // Its brace on the next line.
+  expect(definitionPreview("memory\n{\n  entity den;\n}\n", 1)?.code).toEqual([
+    "memory",
+    "{",
+    "  entity den;",
+    "}",
+  ]);
+  const values = Array.from({ length: 20 }, (_, i) => `  Value${i},`);
+  expect(definitionPreview(["enum Action {", ...values, "}"].join("\n"), 1)?.code).toEqual([
+    "enum Action {",
+    ...values.slice(0, 12),
+    "  …",
+  ]);
+  // A pointer's store is code, not a comment's line.
+  expect(definitionPreview("*out = 1;\nint f(void);", 2)).toEqual({
+    comment: [],
+    code: ["int f(void);"],
+  });
+  // A row of a list that is itself a comment shows alone.
+  expect(definitionPreview("// head (\nint x;", 1)).toEqual({ comment: [], code: ["// head ("] });
+  expect(definitionPreview(contents, 99)).toBeNull();
+});
+
+it("previews what a .beh name opens, in this file and in an included one, reading each once", async () => {
+  const files = {
+    "libraries/home.beh": [
+      "library Home {",
+      "  // Back to the burrow.",
+      "  state Return() {",
+      "  }",
+      "}",
+    ].join("\n"),
+  };
+  const source = {
+    path: "species/Fox/Fox.beh",
+    contents: [
+      '#include "../../libraries/home.beh"',
+      "behaviour Fox {",
+      "  params {",
+      "    int hearing = 12; // cells",
+      "  }",
+      "  state Idle() {",
+      "    if (p.hearing > 1) Home::Return();",
+      "  }",
+      "}",
+    ].join("\n"),
+  };
+  const environment = reader(files);
+  const at = (needle: string) =>
+    resolveDefinitionPreviews({
+      source,
+      offset: source.contents.indexOf(needle),
+      api: null,
+      ...environment,
+    });
+  expect(await at("hearing >")).toEqual([
+    { path: source.path, line: 4, comment: [], code: ["int hearing = 12; // cells"] },
+  ]);
+  expect(await at("Return()")).toEqual([
+    {
+      path: "libraries/home.beh",
+      line: 3,
+      comment: ["// Back to the burrow."],
+      code: ["state Return()"],
+    },
+  ]);
+  expect(await at("Idle")).toEqual([
+    { path: source.path, line: 6, comment: [], code: ["state Idle()"] },
+  ]);
+  // The include is read once, for the resolution and the preview.
+  expect(
+    environment.read.mock.calls.filter(([path]) => path === "libraries/home.beh"),
+  ).toHaveLength(1);
 });

@@ -11,6 +11,8 @@ import * as NodePath from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import { navigationTargets } from "@t3tools/shared/angelscriptNavigation";
 import {
+  behaviourDeclarationAt,
+  behaviourOutline,
   analyzeBehaviour,
   behaviourNativeSymbol,
   joinBehaviourPath,
@@ -19,7 +21,7 @@ import {
 } from "@t3tools/shared/behaviour";
 
 import { resolveBehaviourNavigation, resolveBehaviourUses } from "./behaviourNavigation.ts";
-import { resolveDefinitions } from "./definitionNavigation.ts";
+import { definitionPreview, resolveDefinitions } from "./definitionNavigation.ts";
 
 const root = process.env.PZ_BEH_CORPUS;
 
@@ -123,18 +125,31 @@ describe.skipIf(!root)("behaviour corpus", () => {
     const behFiles = NodeFS.readdirSync(checkout, { recursive: true, encoding: "utf8" })
       .filter((path) => path.endsWith(".beh") && !path.startsWith("build/"))
       .map((path) => path.split(NodePath.sep).join("/"));
-    const search = async (query: string) => {
+    // Each file's lines split once. A whole word's query (`(?:^|[^\w])name(?:[^\w]|$)`) or a
+    // literal's matches only lines that hold its text.
+    const rows = new Map<string, string[]>();
+    const rowsOf = (path: string) => {
+      if (!rows.has(path)) rows.set(path, (text(path) ?? "").split("\n"));
+      return rows.get(path)!;
+    };
+    const literal = (query: string) => {
+      const core = query.replace(/^\(\?:\^\|\[\^\\w\]\)/, "").replace(/\(\?:\[\^\\w\]\|\$\)$/, "");
+      return /^(?:\\[^\w]|[^\\.*+?()[\]{}|^$])*$/.test(core)
+        ? core.replaceAll(/\\(.)/g, "$1")
+        : undefined;
+    };
+    // As the environment's search answers: at most 500 matches (the clients' limit).
+    const search = async (query: string, _options?: { fileExtensions?: readonly string[] }) => {
       const pattern = new RegExp(query);
+      const word = literal(query);
       const matches = behFiles.flatMap((path) =>
-        (text(path) ?? "")
-          .split("\n")
-          .flatMap((lineContent, index) =>
-            pattern.test(lineContent)
-              ? [{ path, lineNumber: index + 1, lineContent, matchRanges: [] }]
-              : [],
-          ),
+        rowsOf(path).flatMap((lineContent, index) =>
+          (word === undefined || lineContent.includes(word)) && pattern.test(lineContent)
+            ? [{ path, lineNumber: index + 1, lineContent, matchRanges: [] }]
+            : [],
+        ),
       );
-      return { matches, truncated: false };
+      return { matches: matches.slice(0, 500), truncated: matches.length > 500 };
     };
     // The environment's file search by exact name, over the whole checkout.
     const allFiles = NodeFS.readdirSync(checkout, { recursive: true, encoding: "utf8" })
@@ -417,47 +432,148 @@ describe.skipIf(!root)("behaviour corpus", () => {
     expect(nativeMisses).toEqual([]);
   });
 
-  it("lists the uses of each library state and fn", async () => {
+  // From a declaration, its uses: what the compiler resolves to it (the oracle's uses and State
+  // tree entries, turned around), no more and no fewer. Every library state and fn, and up to
+  // PER_KIND declarations of every other kind, the first by path and line.
+  const PER_KIND = 40;
+  const references = async (kinds: ReadonlySet<string>) => {
     const { oracle, text, read, search, lineStart } = await context();
-    // From each library state and fn, its uses: what the compiler resolves to it (the oracle's
-    // uses and State tree entries, turned around), no more and no fewer.
-    const wanted = new Map<string, Set<string>>();
-    const want = (target: [string, number], use: string) => {
-      const key = `${target[0]}:${target[1]}`;
-      if (!wanted.has(key)) wanted.set(key, new Set());
-      wanted.get(key)!.add(use);
+    const wanted = new Map<string, { kind: string; name: string; uses: Set<string> }>();
+    // By declaration: its place and name, as one line may declare several (an enum's values).
+    const want = (target: [string, number], kind: string, name: string, use: string) => {
+      if (!/\.beh$/.test(target[0])) return;
+      const key = `${target[0]}:${target[1]}:${name}`;
+      if (!wanted.has(key)) wanted.set(key, { kind, name, uses: new Set() });
+      wanted.get(key)!.uses.add(use);
     };
+    // A run's kept target is its `keeps_target` flag: no name there to start from.
     for (const use of oracle.uses)
-      if ((use.kind === "state" || use.kind === "fn") && use.form === "name")
-        for (const target of use.targets)
-          if (target[0].startsWith("libraries/")) want(target, `${use.file}:${use.line}`);
+      for (const target of use.targets)
+        if (use.kind !== "run target")
+          want(target, use.kind, use.name.split("::").at(-1)!, `${use.file}:${use.line}`);
+    // The names the compiler records on each line, whole (`Action::Poop` is one).
+    const named = new Map<string, string[]>();
+    for (const use of oracle.uses) {
+      const key = `${use.file}:${use.line}`;
+      named.set(key, [...(named.get(key) ?? []), use.name]);
+    }
     for (const entry of oracle.tree)
       for (const target of entry.targets)
-        if (target[0].startsWith("libraries/")) want(target, `${entry.file}:${entry.line}`);
-    const useMisses: string[] = [];
-    let usesFound = 0;
-    for (const [key, uses] of wanted) {
-      const [file, line] = [key.slice(0, key.lastIndexOf(":")), Number(key.split(":").at(-1))];
-      const contents = text(file)!;
-      const row = contents.split("\n")[line - 1]!;
-      const name = /([A-Za-z_]\w*)\s*\(/.exec(row.replace(/^\s*(?:initial\s+)?state\s+/, " "))?.[1];
-      const offset = lineStart(file, line) + row.indexOf(`${name}(`);
-      const got = await resolveBehaviourUses({
-        source: { path: file, contents },
-        offset,
-        read,
-        search,
-      });
-      const found = new Set(got.map((use) => `${use.path}:${use.line}`));
-      usesFound += found.size;
-      // The oracle lists a use once per line, as the uses here are.
-      const missing = [...uses].filter((use) => !found.has(use) && use !== key);
-      const extra = [...found].filter((use) => !uses.has(use));
-      if (missing.length || extra.length)
-        useMisses.push(`${key} ${name}: missing ${missing.join(" ")} extra ${extra.join(" ")}`);
+        want(target, "state", entry.name.split("::").at(-1)!, `${entry.file}:${entry.line}`);
+    const checked = new Set(oracle.uses.map((use) => use.file));
+    const byKind = new Map<string, string[]>();
+    for (const [key, { kind }] of [...wanted].sort(([a], [b]) => (a < b ? -1 : 1))) {
+      if (!kinds.has(kind)) continue;
+      const library = key.startsWith("libraries/") && (kind === "state" || kind === "fn");
+      const keys = byKind.get(kind) ?? [];
+      if (library || keys.length < PER_KIND) keys.push(key);
+      byKind.set(kind, keys);
     }
-    process.stderr.write(`${wanted.size} library states and fns, ${usesFound} uses\n`);
-    expect(useMisses).toEqual([]);
+    const misses: string[] = [];
+    const counts: string[] = [];
+    for (const [kind, keys] of [...byKind].sort(([a], [b]) => (a < b ? -1 : 1))) {
+      let found = 0;
+      for (const key of keys) {
+        const { name, uses } = wanted.get(key)!;
+        const [file, line] = [key.split(":")[0]!, Number(key.split(":")[1])];
+        const place = `${file}:${line}`;
+        const contents = text(file)!;
+        const row = contents.split("\n")[line - 1]!;
+        // The declaration: the name on its line that declares something, `params {` for Params.
+        const word = name === "Params" ? "params" : name === "Object" ? "memory" : name;
+        const starts = [...row.matchAll(new RegExp(`(?<![\\w])${word}(?![\\w])`, "g"))].map(
+          (match) => lineStart(file, line) + match.index,
+        );
+        const offset = starts.find((at) => behaviourDeclarationAt(file, contents, at));
+        if (offset === undefined) {
+          misses.push(`${key} ${kind}: no declaration`);
+          continue;
+        }
+        const got = await resolveBehaviourUses({
+          source: { path: file, contents },
+          offset,
+          read,
+          search,
+        });
+        const listed = new Set(got.map((use) => `${use.path}:${use.line}`));
+        found += listed.size;
+        // The oracle lists a use once per line, as the uses here are.
+        // What the compiler checks: a file it fails (an error case) or never reads has no uses.
+        const missing = [...uses].filter((use) => !listed.has(use) && use !== place);
+        // `Enum::Value` names its enum too, which the compiler records as the value alone. It
+        // records no use on the declaration's own line (`for (int i = 0; i < n; i++)`), and a
+        // block's own `p.x` and `o.x` as the field's.
+        const receiver = { Params: /\bp\./, Object: /\bo\./ }[name];
+        const extra = [...listed].filter(
+          (use) =>
+            !uses.has(use) &&
+            use !== place &&
+            checked.has(use.split(":")[0]!) &&
+            !(named.get(use) ?? []).some((whole) => whole.startsWith(`${name}::`)) &&
+            !(
+              receiver &&
+              use.startsWith(`${file}:`) &&
+              receiver.test(contents.split("\n")[Number(use.split(":")[1]) - 1]!)
+            ),
+        );
+        if (missing.length || extra.length)
+          misses.push(`${key} ${kind}: missing ${missing.join(" ")} extra ${extra.join(" ")}`);
+      }
+      counts.push(`${kind} ${keys.length} (${found} uses)`);
+    }
+    process.stderr.write(`references: ${counts.join(", ")}\n`);
+    expect(byKind.size).toBe(kinds.size);
+    return misses;
+  };
+
+  it("lists the uses of states and fns", async () => {
+    expect(await references(new Set(["state", "fn"]))).toEqual([]);
+  });
+
+  it("lists the uses of bindings and inputs", async () => {
+    expect(await references(new Set(["binding", "input"]))).toEqual([]);
+  });
+
+  it("lists the uses of runs, their modes and fields, and parameters", async () => {
+    const kinds = new Set(["run", "run mode", "run field", "parameter"]);
+    expect(await references(kinds)).toEqual([]);
+  });
+
+  it("lists the uses of params, memory and fields", async () => {
+    const kinds = new Set(["param", "memory", "struct field", "event field", "variable"]);
+    expect(await references(kinds)).toEqual([]);
+  });
+
+  it("lists the uses of catalogs, enums, types and units", async () => {
+    const kinds = new Set(["enum value", "failure", "refusal", "type", "unit", "event"]);
+    expect(await references(new Set([...kinds, "struct", "const"]))).toEqual([]);
+  });
+
+  // The outline: each entry on a line that names it, and every state and fn the compiler
+  // resolves a name to in its file's outline.
+  it("outlines every file's declarations", async () => {
+    const { oracle, text, behFiles } = await context();
+    const misses: string[] = [];
+    const outlined = new Set<string>();
+    for (const file of behFiles) {
+      const rows = text(file)!.split("\n");
+      for (const entry of behaviourOutline(file, text(file)!)) {
+        outlined.add(`${file}:${entry.line}:${entry.name}`);
+        if (!rows[entry.line - 1]!.includes(entry.name))
+          misses.push(`${file}:${entry.line} ${entry.kind} ${entry.name}`);
+      }
+    }
+    let declarations = 0;
+    for (const use of oracle.uses) {
+      if (use.kind !== "state" && use.kind !== "fn") continue;
+      for (const [file, line] of use.targets) {
+        const key = `${file}:${line}:${use.name.split("::").at(-1)}`;
+        declarations++;
+        if (!outlined.has(key)) misses.push(`not outlined: ${key}`);
+      }
+    }
+    process.stderr.write(`outline: ${outlined.size} entries, ${declarations} state and fn uses\n`);
+    expect([...new Set(misses)]).toEqual([]);
   });
 
   // Every link in the game's .beh opens something. A file alone cannot tell a builtin member of
@@ -475,7 +591,9 @@ describe.skipIf(!root)("behaviour corpus", () => {
     const builtinMembers = new Set(["x", "y", "position", "row", "column", "valid", "count"]);
     builtinMembers.add("push").add("lo").add("hi").add("source");
     const dead: string[] = [];
+    const blank: string[] = [];
     let linked = 0;
+    let previewed = 0;
     for (const file of behFiles.filter(files)) {
       const source = { path: file, contents: text(file)! };
       const tokens = tokenizeBehaviour(source.contents);
@@ -489,7 +607,16 @@ describe.skipIf(!root)("behaviour corpus", () => {
           search: everything,
           findFiles,
         });
-        if (definitions.length) continue;
+        if (definitions.length) {
+          // Its hover shows a declaration: what resolveDefinitionPreviews reads for it.
+          for (const definition of definitions.slice(0, 3)) {
+            const body = text(definition.path);
+            const preview = body === null ? null : definitionPreview(body, definition.line);
+            if (preview?.code[0]?.trim()) previewed++;
+            else blank.push(`${file}:${link.start} ${definition.path}:${definition.line}`);
+          }
+          continue;
+        }
         const i = tokens.findIndex((token) => token.start <= link.start && link.start < token.end);
         const where = `${file}:${tokens[i]?.line}`;
         const name = source.contents.slice(link.start, link.end);
@@ -497,8 +624,10 @@ describe.skipIf(!root)("behaviour corpus", () => {
         if (!unwritten.has(where)) dead.push(`${where} ${name}`);
       }
     }
-    process.stderr.write(`${linked} links, ${dead.length} open nothing\n`);
-    return dead;
+    process.stderr.write(
+      `${linked} links, ${dead.length} open nothing, ${previewed} hover previews, ${blank.length} blank\n`,
+    );
+    return [...dead, ...blank.map((where) => `blank hover: ${where}`)];
   };
 
   it("opens something from every link of the species' .beh", async () => {

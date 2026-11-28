@@ -54,7 +54,7 @@ export function useSourceCodeNavigation(input: {
     supportsDefinitionNavigation({ path, contents }, api);
   const commentsEnabled = environmentId !== undefined && !!threadId;
   const [highlight, setHighlight] = useState<SymbolHighlight | null>(null);
-  const [choices, setChoices] = useState<ReadonlyArray<Definition> | null>(null);
+  const [choices, setChoices] = useState<ReadonlyArray<DefinitionChoice> | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const request = useRef(0);
   const read = useAtomQueryRunner(projectEnvironment.readFile, {
@@ -144,7 +144,7 @@ export function useSourceCodeNavigation(input: {
         uses: true,
         read: async (relativePath) =>
           success(await read({ environmentId, input: { cwd, relativePath } })),
-        search: async (query) =>
+        search: async (query, options) =>
           success(
             await search({
               environmentId,
@@ -155,6 +155,9 @@ export function useSourceCodeNavigation(input: {
                 caseSensitive: true,
                 wholeWord: false,
                 useRegex: true,
+                ...(options?.fileExtensions
+                  ? { fileExtensions: [...options.fileExtensions] }
+                  : {}),
               },
             }),
           ),
@@ -237,8 +240,11 @@ export function useSourceCodeNavigation(input: {
   };
 }
 
+/** A result to choose from: a use (find references) carries its line's text. */
+type DefinitionChoice = Definition & { readonly text?: string };
+
 function CodeNavigationOverlay(props: {
-  readonly choices: ReadonlyArray<Definition> | null;
+  readonly choices: ReadonlyArray<DefinitionChoice> | null;
   readonly notice: string | null;
   readonly onChoose: (definition: Definition) => void;
   readonly onDismiss: () => void;
@@ -281,7 +287,19 @@ function CodeNavigationOverlay(props: {
                     className="px-6 py-2.5 active:bg-subtle"
                     onPress={() => props.onChoose(definition)}
                   >
-                    <AppText className="font-mono text-sm text-foreground" numberOfLines={1}>
+                    {definition.text ? (
+                      <AppText className="font-mono text-sm text-foreground" numberOfLines={1}>
+                        {definition.text}
+                      </AppText>
+                    ) : null}
+                    <AppText
+                      className={
+                        definition.text
+                          ? "font-mono text-xs text-foreground-muted"
+                          : "font-mono text-sm text-foreground"
+                      }
+                      numberOfLines={1}
+                    >
                       {definition.path.slice(slash + 1)}:{definition.line}
                     </AppText>
                     {slash > 0 ? (

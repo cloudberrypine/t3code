@@ -738,6 +738,7 @@ export const make = Effect.fn("WorkspaceSearchIndex.make")(function* (
       readonly ignoreCase: boolean;
       readonly maxMatchesPerFile: number;
       readonly onlyMatching: boolean;
+      readonly fileExtensions?: ReadonlyArray<string> | undefined;
     },
   ) {
     return yield* vcsProcess
@@ -762,6 +763,10 @@ export const make = Effect.fn("WorkspaceSearchIndex.make")(function* (
           options.regexMode ? "-P" : "-F",
           "-e",
           pattern,
+          // A pathspec's `*` crosses folders: `*.beh` is every .beh file under cwd.
+          ...(options.fileExtensions?.length
+            ? ["--", ...options.fileExtensions.map((extension) => `*${extension}`)]
+            : []),
         ],
         cwd,
         allowNonZeroExit: true,
@@ -799,6 +804,7 @@ export const make = Effect.fn("WorkspaceSearchIndex.make")(function* (
       ignoreCase: !input.caseSensitive,
       maxMatchesPerFile: CONTENT_SEARCH_MAX_MATCHES_PER_FILE,
       onlyMatching: false,
+      fileExtensions: input.fileExtensions,
     };
     let regexMode = input.useRegex;
     let regexFallbackError: string | undefined;
@@ -1377,6 +1383,12 @@ export const make = Effect.fn("WorkspaceSearchIndex.make")(function* (
 
       for (const match of result.items) {
         if (isIgnoredPath(ignoredPaths, match.relativePath, hostIsWindows)) continue;
+        // Filtered before the limit, so the pages go on past other files' matches.
+        if (
+          input.fileExtensions?.length &&
+          !input.fileExtensions.some((extension) => match.relativePath.endsWith(extension))
+        )
+          continue;
         const matchRanges = (
           wholeWordPrefilter
             ? findWordRanges(match.lineContent, input.query, input.caseSensitive)

@@ -18,12 +18,53 @@ export type NavigationSource =
       partial?: boolean;
     } | null);
 
+/** A link the pointer rests on, for a hover: its token's rectangle anchors the popup. */
+export interface NavigationHover {
+  file: FileContents;
+  offset: number;
+  rect: DOMRect;
+  isCurrent: () => boolean;
+}
+
+/** Where a link stands now: its text rectangle, measured again each time, while its row lives. */
+export interface NavigationAnchor {
+  getBoundingClientRect: () => DOMRect;
+  contextElement?: Element;
+}
+
+/** How long the pointer rests on a link before its hover asks for the definition. */
+export const HOVER_DELAY_MS = 450;
+
 /** Hit-test actual text rectangles, including wrapped lines and Pierre's shadow DOM. */
 export function createAngelScriptClickNavigation(
-  navigate: (file: FileContents, offset: number, isCurrent: () => boolean) => void,
+  navigate: (
+    file: FileContents,
+    offset: number,
+    isCurrent: () => boolean,
+    /** The clicked name, where a choice of results opens. */
+    anchor: NavigationAnchor,
+  ) => void,
   api: AngelScriptApi | null = null,
+  options: {
+    /** Called with a link the pointer rested on without a modifier, and null when it leaves.
+     * Only files `hovers(path)` accepts get one. */
+    hover?: (target: NavigationHover | null) => void;
+    hovers?: (path: string) => boolean;
+  } = {},
 ) {
   let requestId = 0;
+  let hoverId = 0;
+  let hoverTimer: ReturnType<typeof setTimeout> | undefined;
+  let hovering: { file: FileContents; offset: number } | undefined;
+  let hoverShown = false;
+  const endHover = () => {
+    clearTimeout(hoverTimer);
+    hoverTimer = undefined;
+    hovering = undefined;
+    hoverId++;
+    if (hoverShown) options.hover?.(null);
+    hoverShown = false;
+  };
   const references = createAngelScriptReferenceHighlights(api);
   const attached = new Map<
     HTMLElement,
@@ -96,8 +137,10 @@ export function createAngelScriptClickNavigation(
           (typeof file !== "function" &&
             typeof existing.file !== "function" &&
             existing.file.name !== file.name)
-        )
+        ) {
           requestId++;
+          endHover();
+        }
         existing.file = file;
         existing.contents = contents;
         return;
@@ -111,10 +154,12 @@ export function createAngelScriptClickNavigation(
       };
       const clear = () => {
         clearCursor();
+        endHover();
         references.clear();
       };
-      const hit = (event: MouseEvent) => {
-        if ((!event.metaKey && !event.ctrlKey) || event.altKey || event.shiftKey) return null;
+      const hit = (event: MouseEvent, modifier = true) => {
+        if (modifier && ((!event.metaKey && !event.ctrlKey) || event.altKey || event.shiftKey))
+          return null;
         const source = attached.get(node)?.file;
         if (!source) return null;
         const row = event
@@ -135,17 +180,49 @@ export function createAngelScriptClickNavigation(
         for (const token of linesFor(current, location.partial).get(location.line) ?? []) {
           const range = textRange(row, token.start, token.end);
           if (!range) continue;
-          for (const rect of range.getClientRects()) {
+          for (const [part, rect] of [...range.getClientRects()].entries()) {
             if (
               rect.left <= event.clientX &&
               event.clientX < rect.right &&
               rect.top <= event.clientY &&
               event.clientY < rect.bottom
-            )
-              return { row, file: current, offset: token.offset };
+            ) {
+              const anchor: NavigationAnchor = {
+                // The row may scroll or leave: its rectangle now, else the one clicked.
+                getBoundingClientRect: () =>
+                  (row.isConnected
+                    ? textRange(row, token.start, token.end)?.getClientRects()[part]
+                    : undefined) ?? rect,
+                contextElement: row,
+              };
+              return { row, file: current, offset: token.offset, rect, anchor };
+            }
           }
         }
         return null;
+      };
+      const rest = (mouse: MouseEvent) => {
+        const target =
+          options.hover && mouse.buttons === 0 && !mouse.metaKey && !mouse.ctrlKey
+            ? hit(mouse, false)
+            : null;
+        if (!target || !(options.hovers?.(target.file.name) ?? true)) {
+          endHover();
+          return;
+        }
+        if (hovering?.file === target.file && hovering.offset === target.offset) return;
+        endHover();
+        hovering = { file: target.file, offset: target.offset };
+        const request = hoverId;
+        hoverTimer = setTimeout(() => {
+          hoverShown = true;
+          options.hover?.({
+            file: target.file,
+            offset: target.offset,
+            rect: target.rect,
+            isCurrent: () => request === hoverId,
+          });
+        }, HOVER_DELAY_MS);
       };
       const move = (event: Event) => {
         clearCursor();
@@ -155,8 +232,14 @@ export function createAngelScriptClickNavigation(
           originalCursor = hovered.style.cursor;
           hovered.style.cursor = "pointer";
         }
+        rest(event as MouseEvent);
+      };
+      const leave = () => {
+        clearCursor();
+        endHover();
       };
       const down = (event: Event) => {
+        endHover();
         const mouse = event as MouseEvent;
         if (mouse.button !== 0 || !hit(mouse)) return;
         // Keep the editor from starting a selection or comment while following a symbol.
@@ -172,10 +255,14 @@ export function createAngelScriptClickNavigation(
         event.stopImmediatePropagation();
         clear();
         const request = ++requestId;
-        navigate(target.file, target.offset, () => request === requestId);
+        navigate(target.file, target.offset, () => request === requestId, target.anchor);
       };
       root.addEventListener("pointermove", move);
-      node.addEventListener("pointerleave", clearCursor);
+      node.addEventListener("pointerleave", leave);
+      // A scroll moves the link from under its popup.
+      root.addEventListener("scroll", endHover, true);
+      window.addEventListener("scroll", endHover, true);
+      window.addEventListener("keydown", endHover);
       root.addEventListener("pointerdown", down, true);
       root.addEventListener("mousedown", down, true);
       root.addEventListener("click", click, true);
@@ -187,7 +274,10 @@ export function createAngelScriptClickNavigation(
         dispose: () => {
           clear();
           root.removeEventListener("pointermove", move);
-          node.removeEventListener("pointerleave", clearCursor);
+          node.removeEventListener("pointerleave", leave);
+          root.removeEventListener("scroll", endHover, true);
+          window.removeEventListener("scroll", endHover, true);
+          window.removeEventListener("keydown", endHover);
           root.removeEventListener("pointerdown", down, true);
           root.removeEventListener("mousedown", down, true);
           root.removeEventListener("click", click, true);
@@ -198,6 +288,7 @@ export function createAngelScriptClickNavigation(
     },
     dispose() {
       requestId++;
+      endHover();
       for (const entry of attached.values()) entry.dispose();
       attached.clear();
       references.dispose();
