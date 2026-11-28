@@ -2,7 +2,7 @@ import { expect, it, vi } from "vite-plus/test";
 import { navigationTargetAt } from "@t3tools/shared/angelscriptNavigation";
 import { createBehaviourReferences } from "@t3tools/shared/behaviour";
 
-import { resolveBehaviourNavigation } from "./behaviourNavigation.ts";
+import { resolveBehaviourNavigation, resolveBehaviourUses } from "./behaviourNavigation.ts";
 
 const file = (contents: string) => ({
   contents,
@@ -226,6 +226,21 @@ it("resolves a library in the programs that include it for its units, in the com
   expect(await resolve("lib.beh", "get()")).toEqual([{ path: "species/Zebra/Able.beh", line: 3 }]);
 });
 
+it("orders the programs by their stem, the file name in snake case, as beh_layout sorts them", async () => {
+  const library = "library Lib {\n  int read() { return value(); }\n}\n";
+  const program = (name: string) =>
+    `#include "../../lib.beh"\nbindings {\n  query int value();\n}\nbehaviour ${name} {\n  initial state S() { int n = Lib::read(); }\n}\n`;
+  const { resolve } = checkout({
+    "lib.beh": library,
+    "species/Abacus/Abacus.beh": program("Abacus"),
+    "species/AThing/AThing.beh": program("AThing"),
+  });
+  // `a_thing` sorts before `abacus` (code points), though `AThing` sorts after `Abacus`.
+  expect(await resolve("lib.beh", "value()")).toEqual([
+    { path: "species/AThing/AThing.beh", line: 3 },
+  ]);
+});
+
 it("looks for the includer's binding before another library's fn of the name", async () => {
   const { resolve } = checkout({
     "one.beh": '#include "two.beh"\nlibrary One {\n  int read() { return get(); }\n}\n',
@@ -271,4 +286,45 @@ it("bounds the search for includers of a library", async () => {
   expect(await resolve("lib.beh", "missing()")).toEqual([]);
   expect(search.mock.calls.length).toBeLessThanOrEqual(16);
   expect(read.mock.calls.length).toBeLessThanOrEqual(32 + 32);
+});
+
+it("lists where programs use a library's state or fn, from its declaration", async () => {
+  const files = {
+    "libraries/mating.beh": `library Mating requires(walk) {
+  bool due() { return true; }
+  state WalkToMate(entity mate) { if (due()) wait_for(1t); }
+}
+`,
+    "species/Bird/Bird.beh": `#include "../../libraries/mating.beh"
+// State tree
+//   Main
+//   |-- Mating::WalkToMate
+behaviour Bird {
+  bool due() { return false; }
+  initial state Main() {
+    if (Mating::due()) await Mating::WalkToMate(self);
+    if (due()) wait_for(1t);
+  }
+}
+`,
+  };
+  const { read, search } = checkout(files);
+  const uses = (needle: string) =>
+    resolveBehaviourUses({
+      source: { path: "libraries/mating.beh", contents: files["libraries/mating.beh"] },
+      offset: files["libraries/mating.beh"].indexOf(needle),
+      read,
+      search,
+    });
+  // The tree entry and the call, not the species' own `due`, a comment or the declaration.
+  expect(await uses("WalkToMate(")).toEqual([
+    { path: "species/Bird/Bird.beh", line: 4 },
+    { path: "species/Bird/Bird.beh", line: 8 },
+  ]);
+  expect(await uses("due()")).toEqual([
+    { path: "species/Bird/Bird.beh", line: 8 },
+    { path: "libraries/mating.beh", line: 3 },
+  ]);
+  // A use is no declaration.
+  expect(await uses("mate)")).toEqual([]);
 });

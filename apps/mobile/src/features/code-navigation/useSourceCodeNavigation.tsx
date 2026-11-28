@@ -140,6 +140,8 @@ export function useSourceCodeNavigation(input: {
         source,
         offset: target.start,
         api,
+        // The picker below lets a library state's or fn's name list its uses.
+        uses: true,
         read: async (relativePath) =>
           success(await read({ environmentId, input: { cwd, relativePath } })),
         search: async (query) =>

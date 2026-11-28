@@ -287,3 +287,15 @@ it("maps a click on a realigned State tree entry to its full revision", () => {
   );
   expect(diffDefinitionOffset("//   Hunting [initial]\n", 6, 2, full)).toBeNull();
 });
+
+it("maps a click in a comment whose spaces beside punctuation git hid", () => {
+  // `git diff --ignore-all-space` shows `Main, Rest` for a row that now reads `Main,Rest`.
+  const full = `// State tree\n//   Main,Rest\n`;
+  const fragment = `//   Main, Rest\n`;
+  expect(diffDefinitionOffset(fragment, fragment.indexOf("Rest"), 2, full)).toBe(
+    full.indexOf("Rest"),
+  );
+  expect(diffDefinitionOffset(fragment, fragment.indexOf("Rest") + 2, 2, full)).toBe(
+    full.indexOf("Rest") + 2,
+  );
+});

@@ -1055,6 +1055,149 @@ behaviour X {
     expect(go("Lib::read()", 5)).toEqual(line("int read() { return 1; }"));
   });
 
+  it("links no name the language builds in, and keeps every declaration a link", () => {
+    const source = `bindings {
+  effect T random_in(range<T> r) draws(1);
+  effect bool grow_up() leaves;
+  condition host_gone(entity host) wakes push(host.Life);
+  condition ready() wakes any_wake;
+  input { Life from sim_behaviour_rt };
+  run HunterLookout hunters { keeps_target; lookout; resolve void solve(); idle void stop(); };
+  run JointAnimator anim { movement; void finish(); };
+}
+library Mating requires(walk) {
+  params {
+    int reach = 80cm @pz(mating.contactDistance);
+  }
+  memory { list<entity, 4> seen; }
+  bool near(entity mate) {
+    o.seen.push(mate);
+    return abs(mate.position.x - self.position.x) <= min(p.reach, o.seen.count) && claim(mate);
+  }
+  state Go(entity mate) {
+    walk.follow(mate);
+    await walk.done();
+    if (walk.failed) return;
+  }
+}
+behaviour Bird {
+  on request Mate(req) inline { accept Courting(.at = req.site); }
+  state Courting() { wait_for(1t); }
+}
+`;
+    const links = behaviourNavigationTargets(source).map(
+      ({ line, start, end }) => `${line}:${source.slice(start, end)}`,
+    );
+    // Builtins: calls, members of builtin values, what every run has, a run's flags, @pz keys.
+    for (const inert of [
+      "2:T",
+      "3:leaves",
+      "5:any_wake",
+      "7:keeps_target",
+      "7:lookout",
+      "7:resolve",
+      "8:movement",
+      "12:pz",
+      "12:mating",
+      "12:contactDistance",
+      "16:push",
+      "17:abs",
+      "17:position",
+      "17:x",
+      "17:min",
+      "17:count",
+      "17:claim",
+      "21:done",
+      "22:failed",
+      "26:at",
+      "26:site",
+    ])
+      expect(links).not.toContain(inert);
+    // A binding's name whatever its word, a push's parameter and input, the input's module.
+    for (const link of ["7:solve", "8:finish", "4:host", "4:Life", "6:sim_behaviour_rt"])
+      expect(links).toContain(link);
+
+    const colours = analyzeBehaviour(source).tokens.map(
+      ({ line, start, end, kind }) => `${line}:${source.slice(start, end)}:${kind}`,
+    );
+    for (const colour of [
+      "3:leaves:keyword",
+      "5:any_wake:keyword",
+      "6:from:keyword",
+      "6:sim_behaviour_rt:qualifier",
+      "4:Life:constant",
+      "7:solve:function",
+      "7:keeps_target:keyword",
+      "8:finish:function",
+      "12:pz:keyword",
+      "12:contactDistance:string",
+      "26:inline:keyword",
+    ])
+      expect(colours).toContain(colour);
+  });
+
+  it("opens a declaration itself, and a push, a kept target and an accepted parameter", () => {
+    const source = `bindings {
+  struct Shape { int speed; };
+  query int gap(entity mate, Shape shape);
+  condition host_gone(entity host) wakes push(host.Life);
+  input { Life from sim_behaviour_rt };
+  run EntityMonitor monitor { keeps_target; void start(entity e); idle void stop(); };
+}
+behaviour Bird {
+  failure { Lost };
+  answer handle(request req, state activity = none) {
+    accept activity;
+  }
+  initial state Main() {
+    monitor.start(self);
+    entity seen = monitor.target;
+    Chewing: wait_for(1t);
+  }
+}
+`;
+    const files = [{ path: "x.beh", contents: source }];
+    const go = (needle: string, inside = 0) =>
+      resolveBehaviourDefinitions(files, source.indexOf(needle) + inside);
+    const line = (needle: string) => [{ path: "x.beh", line: lineOf(source, needle) }];
+    expect(go("speed")).toEqual(line("int speed"));
+    expect(go("mate,")).toEqual(line("entity mate"));
+    expect(go("host.Life")).toEqual(line("entity host"));
+    expect(go("Life)")).toEqual(line("input {"));
+    expect(go("Lost")).toEqual(line("failure { Lost"));
+    expect(go("Chewing")).toEqual(line("Chewing:"));
+    expect(go("monitor.target", 8)).toEqual(line("keeps_target"));
+    // check.py's accept: a request helper's state parameter before any state of the name.
+    expect(go("accept activity", 7)).toEqual(line("state activity"));
+    const colour = analyzeBehaviour(source).tokens.find(
+      (token) => token.start === source.indexOf("accept activity") + 7,
+    );
+    expect(colour).toBeUndefined();
+  });
+
+  it("links the State tree entries of a hunk that starts below the tree's heading", () => {
+    const hunk = `//   Main
+//   |-- LeaveWater
+//   \`-- Rest, Hide
+  initial state Main() { wait_for(1t); }
+`;
+    const links = behaviourNavigationTargets(hunk, true).map(({ start, end }) =>
+      hunk.slice(start, end),
+    );
+    expect(links).toEqual(expect.arrayContaining(["Main", "LeaveWater", "Rest", "Hide"]));
+    // Prose is no tree: a comment block that draws no branch stays text.
+    const prose = "//   Main waits here\n  wait_for(1t);\n";
+    expect(behaviourNavigationTargets(prose, true)).toEqual([]);
+  });
+
+  it("colours every value of a long list", () => {
+    // One pass finds each name's bracket (enclosingOpens): a long list costs its length.
+    const values = Array.from({ length: 16_000 }, (_, i) => `V${i}`);
+    const source = `bindings {\n  enum Big { ${values.join(", ")} };\n}\n`;
+    const constants = analyzeBehaviour(source).tokens.filter((token) => token.kind === "constant");
+    expect(constants).toHaveLength(values.length);
+  });
+
   it("offers flat-form labels in a partial diff", () => {
     const fragment = "activity SlothBrowse\n  step ApproachLeaf\n  follow to_leaf else missed\n";
     const links = behaviourNavigationTargets(fragment, true).map(({ start, end }) =>

@@ -7,7 +7,11 @@ import { angelScriptCppSymbol, isCppPath } from "@t3tools/shared/cppNavigation";
 import { behaviourNativeSymbol, isBehaviourPath } from "@t3tools/shared/behaviour";
 
 import { resolveAngelScriptDefinitions } from "./angelscript.ts";
-import { resolveBehaviourNative, resolveBehaviourNavigation } from "./behaviourNavigation.ts";
+import {
+  resolveBehaviourNative,
+  resolveBehaviourNavigation,
+  resolveBehaviourUses,
+} from "./behaviourNavigation.ts";
 import { resolveCppDefinitions } from "./cppNavigation.ts";
 
 export type { AngelScriptDefinition as Definition } from "@t3tools/shared/angelscriptNavigation";
@@ -41,20 +45,28 @@ export async function resolveDefinitions({
   source,
   offset,
   api,
+  uses = false,
   ...reader
 }: DefinitionReader & {
   source: AngelScriptSource;
   offset: number;
   api: AngelScriptApi | null;
+  /** A client that lets the user choose among results: a library state's or fn's own name
+   * lists where programs use it (find references). */
+  uses?: boolean;
 }): Promise<AngelScriptDefinition[]> {
   if (isBehaviourPath(source.path)) {
+    if (uses) {
+      const found = await resolveBehaviourUses({ source, offset, ...reader });
+      if (found.length) return found;
+    }
     // A binding's own declaration opens the C function the engine implements it with.
     const native = behaviourNativeSymbol(source, offset);
     if (native) {
       const definitions = await resolveBehaviourNative(source.path, native, reader);
       if (definitions.length) return definitions;
     }
-    return resolveBehaviourNavigation({ source, offset, read: reader.read, search: reader.search });
+    return resolveBehaviourNavigation({ source, offset, ...reader });
   }
   const angelScript = usesAngelScript(source.path, source.contents, api);
   const apiSymbol = angelScript ? angelScriptCppSymbol(source, offset) : null;

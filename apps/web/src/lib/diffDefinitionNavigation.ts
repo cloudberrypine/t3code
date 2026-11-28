@@ -27,8 +27,9 @@ export function diffDefinitionOffset(
   // Compare tokens, not stripped strings: whitespace inside a string remains significant.
   const displayedTokens = tokenizeAngelScript(displayed, true);
   const actualTokens = tokenizeAngelScript(actual, true);
-  // A comment's words keep their order when only its spacing changed (a realigned state tree).
-  const words = (text: string) => text.split(/\s+/).filter(Boolean).join(" ");
+  // A comment hidden as whitespace-only changed nothing but its spacing (git's
+  // --ignore-all-space, a realigned state tree): the same characters once spaces are gone.
+  const words = (text: string) => text.replace(/\s+/g, "");
   if (
     displayedTokens.length !== actualTokens.length ||
     displayedTokens.some(
@@ -45,15 +46,14 @@ export function diffDefinitionOffset(
   const shown = displayedTokens[index]!;
   const real = actualTokens[index]!;
   if (!shown.comment || shown.text === real.text) return start + real.start + column - shown.start;
-  // The same word of the comment, at the same place in it.
+  // The same character of the comment: the nth that is not a space.
   const inside = column - shown.start;
-  const word = [...shown.text.matchAll(/\S+/g)].findIndex(
-    (match) => match.index <= inside && inside < match.index + match[0].length,
-  );
-  const shownWord = [...shown.text.matchAll(/\S+/g)][word];
-  const realWord = [...real.text.matchAll(/\S+/g)][word];
-  if (!shownWord || !realWord) return null;
-  return start + real.start + realWord.index + inside - shownWord.index;
+  if (/\s/.test(shown.text[inside] ?? " ")) return null;
+  const nth = shown.text.slice(0, inside).replace(/\s+/g, "").length;
+  let seen = -1;
+  for (let i = 0; i < real.text.length; i++)
+    if (!/\s/.test(real.text[i]!) && ++seen === nth) return start + real.start + i;
+  return null;
 }
 
 /** Keep hunk-local hit testing separate from resolution against the complete revision. */

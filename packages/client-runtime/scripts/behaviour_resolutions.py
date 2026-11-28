@@ -34,7 +34,7 @@ def main():
     from behc.check import Checker
     from behc.syntax import parse_program
     from behc.tree import (BehError, Node, TypeRef, Name, Field, CallExpr, Arg, Send, ParamEntry, MemoryEntry,
-                           BindNames, Unit, For, Local, Param)
+                           BindNames, Unit, For, Local, Param, Accept)
 
     lines_of = {}
 
@@ -73,6 +73,26 @@ def main():
         return [path, line]
 
     uses = {}
+
+    sound_sites = {}
+
+    def sound_site(name):
+        """Where the sound list names a one-shot's first file (sounds.py reads the list, grouped by
+        gen.py's audio_sounds): its line in assets/external.txt."""
+        if not sound_sites:
+            from devtool import gen
+            rows = text_lines(gen.EXTERNAL_LIST)
+            _, entries = gen.read_external("\n".join(rows), gen.EXTERNAL_LIST)
+            line_of = {row.split("\t", 1)[0].strip(): n + 1 for n, row in enumerate(rows)}
+            for kind, key, files in gen.audio_sounds(entries):
+                if kind == "oneshot":
+                    sound_sites[key] = [gen.EXTERNAL_LIST, line_of["assets/" + files[0]]]
+        return sound_sites.get(name)
+
+    def module_site(module):
+        """An input's engine module: its C file in src/ (syntax.py: "a C file in src/, without its .c")."""
+        found = sorted(str(p) for p in Path("src").rglob(module + ".c"))
+        return [found[0], 1] if found else None
 
     def record(where, name, form, kind, target, seek=False):
         """`seek`: the name the node holds may stand on a later line of its statement (a guard
@@ -211,6 +231,11 @@ def main():
                     record_qualifier(checker, node.where, node.name)
                 elif k == "run":
                     record(node.where, node.name, "name", "run", word_line(ref.where, ref.name))
+                elif k == "sound":
+                    record(node.where, node.name, "name", "sound", sound_site(node.name))
+            elif isinstance(node, Accept) and getattr(node, "var", None) is not None:
+                # `accept activity`: a request helper's state parameter (check.py's accept).
+                record(node.where, node.state, "name", "variable", word_line(node.var.where, node.var.name), seek=True)
             elif isinstance(node, CallExpr):
                 k, ref = getattr(node, "k", None), getattr(node, "ref", None)
                 func = node.func
@@ -242,6 +267,8 @@ def main():
                     record(node.where, node.name, "field", "memory", memory_site(ref, node.name))
                 elif k in ("run_field", "run_read"):
                     record(node.where, node.name, "field", "run field", word_line(ref[1].where, ref[1].name))
+                elif k == "run_target":
+                    record(node.where, node.name, "field", "run target", word_line(ref.where, "keeps_target"))
                 elif k == "message_field":
                     record(node.where, node.name, "field", "event field", field_site(ref.fields, node.name))
                 elif k == "struct":
@@ -308,6 +335,17 @@ def main():
             return None
 
         walk([checker.program.units, checker.program.bindings], set(), visit)
+        # `condition c(entity who) wakes push(who.Life)`: the parameter, and the input it names.
+        for cond in checker.conds.values():
+            for inp, who in cond.pushes:
+                if inp in checker.inputs:
+                    record(cond.where, inp, "field", "input", word_line(checker.inputs[inp].where, inp), seek=True)
+                if who != "self":
+                    record(cond.where, who, "name", "parameter", word_line(cond.where, who), seek=True)
+        # `input { Life from sim_behaviour_rt }`: the module that fires it.
+        for inp in checker.inputs.values():
+            path, line = word_line(inp.where, inp.module)
+            record(f"{path}:{line}", inp.module, "name", "input module", module_site(inp.module))
 
     tree_name = re.compile(r"[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*")
 
@@ -369,6 +407,13 @@ def main():
             add(c.where, c.name, binding_symbol(c, f"cond_{snake(c.name)}"))
             for solver in c.solves:
                 add(c.where, solver, binding_symbol(c, f"solve_{snake(solver)}"))
+        # `router { handle };`: the glue the program's C defines (check.py's declare_router).
+        import beh_layout
+        for b in checker.program.bindings:
+            if isinstance(b, BindNames) and b.kind == "router":
+                stem = beh_layout.stem(checker.program.path)
+                for name, where in zip(b.names, b.wheres):
+                    add(where, name, f"beh_{stem}_route_{name}")
         for r in checker.runs.values():
             for m in r.modes:
                 add(m.where, m.name, binding_symbol(r, f"{snake(r.type)}_{snake(m.name)}"))
@@ -450,8 +495,14 @@ def main():
     # beh_layout.bindings_c): a line that names it before `(` and is no declaration.
     defined = {}
     wanted = set(natives.values())
+    def code_rows(path):
+        """The file's lines with comments blanked: a commented-out body is no definition."""
+        text = "\n".join(text_lines(path))
+        text = re.sub(r"/\*.*?\*/", lambda m: re.sub(r"[^\n]", " ", m.group()), text, flags=re.S)
+        return [re.sub(r"//.*", "", row) for row in text.split("\n")]
+
     for path in sorted(p for p in Path(".").rglob("*.c") if p.parts[0] not in ("build", "external")):
-        for n, row in enumerate(text_lines(str(path))):
+        for n, row in enumerate(code_rows(str(path))):
             m = re.match(r"^(?:[\w ]*[ *])?(beh_\w+)\s*\(", row)
             if m and m.group(1) in wanted and not row.rstrip().endswith(";"):
                 defined.setdefault(m.group(1), [str(path), n + 1])

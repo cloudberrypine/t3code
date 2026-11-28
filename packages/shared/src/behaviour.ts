@@ -91,7 +91,7 @@ const TOKEN = new RegExp(
     /(#[ \t]*[A-Za-z_]\w*)/.source, // 5 directive: #include
     /(\d+(?:\.\d+)?(?:cm|s|t|%)?(?![A-Za-z_\d]))/.source, // 6 number with its unit
     /([A-Za-z_]\w*(?:::[A-Za-z_]\w*)*)/.source, // 7 name, qualified: Lib::name
-    /(\.\.|->|::|==|!=|<=|>=|&&|\|\||\+\+|--|[+\-*/%&|^]=|[-+*/%<>=(),.:?!{}[\];&|^~])/.source, // 8
+    /(\.\.|->|::|==|!=|<=|>=|&&|\|\||\+\+|--|[+\-*/%&|^]=|[-+*/%<>=(),.:?!{}[\];&|^~@])/.source, // 8
   ].join("|"),
   "y",
 );
@@ -148,7 +148,12 @@ const codes = new Map<string, readonly BehaviourLexToken[]>();
 /** A source's tokens without its comments, kept for the last few sources: a click reads them often. */
 function codeOf(source: string): readonly BehaviourLexToken[] {
   const cached = codes.get(source);
-  if (cached) return cached;
+  if (cached) {
+    // Least recently used goes first: the includes every click reads stay.
+    codes.delete(source);
+    codes.set(source, cached);
+    return cached;
+  }
   const code = tokenizeBehaviour(source).filter((token) => token.kind !== "comment");
   codes.set(source, code);
   if (codes.size > 64) codes.delete(codes.keys().next().value!);
@@ -282,6 +287,8 @@ interface Scope {
 const BINDING_WORDS = new Set([
   "level",
   "draws",
+  "leaves",
+  "writes",
   "idle",
   "holds_still",
   "wakes",
@@ -289,6 +296,18 @@ const BINDING_WORDS = new Set([
   "solve",
   "const",
 ]);
+
+/** A run's words that are no mode or field (syntax.py's run): its flags, `idle` and `resolve`. */
+const RUN_WORDS = new Set([
+  "holds_still",
+  "movement",
+  "keeps_target",
+  "lookout",
+  "idle",
+  "resolve",
+]);
+const isRunBlock = (scope: Scope | undefined) =>
+  scope?.kind === "block" && scope.bindings && isWord(scope.header[0], "run");
 
 /** What a `{` opens, from the statement's tokens before it. */
 function scopeKind(header: readonly BehaviourLexToken[], parent: Scope | undefined): ScopeKind {
@@ -313,6 +332,8 @@ function scopeKind(header: readonly BehaviourLexToken[], parent: Scope | undefin
   if (word === "defer") return "defer";
   if ((word === "failure" || word === "refusal" || word === "input") && header.length === 1)
     return "list";
+  // `input for tests { Position from sim_behaviour_tests };`
+  if (word === "input" && isWord(header[1], "for") && isWord(header[2], "tests")) return "list";
   if (header.some((token, i) => isWord(token, "await") && isWord(header[i + 1], "any")))
     return "awaitAny";
   if (
@@ -472,6 +493,7 @@ export function analyzeBehaviour(source: string): BehaviourAnalysis {
     ),
     values: new Set(),
     objects: new Set(),
+    opens: enclosingOpens(code),
   };
   walkScopes(code, (i, statement, scope) => {
     const token = code[i]!;
@@ -549,6 +571,8 @@ interface Context {
   values: Set<string>;
   /** Memory fields that hold a library's Object. */
   objects: Set<string>;
+  /** Each token's enclosing `(` within its statement (enclosingOpens). */
+  opens: Int32Array;
 }
 
 const FLAT_KEYWORDS = new Set(["routine", "activity", "step"]);
@@ -634,6 +658,65 @@ function classifyName(
   const declaration = context.variables.uses.get(token);
   if (declaration && context.variables.types.has(declaration)) return;
 
+  // `@pz(mating.searchDistance)`: a key of Polyzonia's data, read in place as `shows key` is.
+  if (inPolyzoniaKey(code, i, context.opens[i]!)) {
+    set(token, text === "pz" && isOp(previous, "@") ? "keyword" : "string");
+    return;
+  }
+  // A binding's declared name, whatever its word: `resolve void solve();`, `void finish();`.
+  if (
+    scope?.bindings &&
+    isOp(next, "(") &&
+    previous?.kind === "name" &&
+    !BINDING_WORDS.has(previous.text) &&
+    !IN_PLACE.has(previous.text) &&
+    !isOp(code[i - 2], ".")
+  ) {
+    set(token, "function");
+    return;
+  }
+  // `wakes push(host.Life)`: the condition's parameter, then an input the engine fires
+  // (`input { Life from module }`). `writes walk`: the movement run a binding writes.
+  if (scope?.bindings) {
+    const open = context.opens[i]!;
+    if (open > 0 && isWakePush(code, open)) {
+      if (isOp(previous, ".")) set(token, "constant");
+      return;
+    }
+    if (isWord(previous, "writes")) {
+      set(token, "qualifier");
+      return;
+    }
+    // A run's flags (`keeps_target;`, `movement record;`, `resolve void solve();`), `wakes any_wake`.
+    if (
+      (RUN_WORDS.has(text) && !isOp(next, "(") && isRunBlock(scope)) ||
+      (text === "any_wake" && isWord(previous, "wakes"))
+    ) {
+      set(token, "keyword");
+      return;
+    }
+  }
+  // `router { handle, interrupt };`: hooks the program's C defines.
+  if (scope?.bindings && scope.kind === "block" && isWord(scope.header[0], "router")) {
+    set(token, "function");
+    return;
+  }
+  if (scope?.bindings && text === "router" && i === statement && isOp(next, "{")) {
+    set(token, "keyword");
+    return;
+  }
+  // `answer handle_request(request req) { }`: a request helper.
+  if (text === "answer" && i === statement && next?.kind === "name" && isOp(code[i + 2], "(")) {
+    set(token, "keyword");
+    return;
+  }
+  // `input { Course from sim_motion }`: the engine module that fires it.
+  if (scope?.kind === "list" && text === "from") {
+    set(token, "keyword");
+    set(next, "qualifier");
+    return;
+  }
+
   if (i === statement && (scope?.kind === "params" || scope?.kind === "memory")) {
     const field = typedField(code, i);
     if (field) {
@@ -670,7 +753,7 @@ function classifyName(
     set(token, "qualifier");
     return;
   }
-  const open = enclosingOpen(code, i);
+  const open = context.opens[i]!;
   if (
     open > 0 &&
     (isWord(code[open - 1], "requires") ||
@@ -723,7 +806,12 @@ function classifyName(
       set(next, "keyword");
       const subject = code[i + 2];
       if (kind === "event") set(subject, "event");
-      else if (kind === "request") set(subject, "constant");
+      else if (kind === "request") {
+        set(subject, "constant");
+        // `on request GiveBirth inline { }`, `on request Mate(req) inline { }`: answered in place.
+        const after = isOp(code[i + 3], "(") ? closing(code, i + 3) + 1 : i + 3;
+        if (after > i && isWord(code[after], "inline")) set(code[after], "keyword");
+      }
     }
     return;
   }
@@ -763,6 +851,12 @@ function classifyName(
   // A name list: `failure { A, B };`, `refusal { ... };`, `use { M };`, `input { Life };`.
   if (i === statement && isOp(next, "{") && ["failure", "refusal", "use", "input"].includes(text)) {
     set(token, "keyword");
+    return;
+  }
+  if (i === statement && text === "input" && isWord(next, "for") && isWord(code[i + 2], "tests")) {
+    set(token, "keyword");
+    set(next, "keyword");
+    set(code[i + 2], "keyword");
     return;
   }
   // A condition of `await any { }`: `until(t);`, `after(d);`, `E m = event(E);`.
@@ -819,8 +913,11 @@ function classifyName(
   if (CONTROL.has(text)) {
     set(token, "control");
     if (text === "transition" || text === "accept") {
+      // `accept activity`: a request helper's state parameter, a variable first (check.py's accept).
+      const variable = next && context.variables.uses.get(next);
       if (isWord(next, "initial")) set(next, "keyword");
-      else if (next?.kind === "name") set(next, "state");
+      else if (next?.kind === "name" && !(variable && context.variables.types.has(variable)))
+        set(next, "state");
     } else if ((text === "fail" || text === "refuse") && next?.kind === "name") {
       set(next, "constant");
     } else if (text === "discard" && isOp(next, "(")) {
@@ -881,18 +978,29 @@ function inParams(scope: Scope): boolean {
   return false;
 }
 
-/** The `(` the name at `index` stands in, or -1 (never past a statement's `;` or a brace). */
-function enclosingOpen(code: readonly BehaviourLexToken[], index: number): number {
-  let depth = 0;
-  for (let i = index - 1; i >= 0; i--) {
+/**
+ * For each token, the `(` it stands in, or -1: never past a statement's `;` or a brace. One pass,
+ * so a long list (an enum's thousands of values) costs no more than its length.
+ */
+function enclosingOpens(code: readonly BehaviourLexToken[]): Int32Array {
+  const opens = new Int32Array(code.length);
+  const stack: number[] = [];
+  for (let i = 0; i < code.length; i++) {
+    opens[i] = stack.length ? stack[stack.length - 1]! : -1;
     const token = code[i]!;
-    if (isOp(token, ")")) depth++;
-    else if (isOp(token, "(")) {
-      if (depth === 0) return i;
-      depth--;
-    } else if (isOp(token, ";") || isOp(token, "{") || isOp(token, "}")) return -1;
+    if (isOp(token, "(")) stack.push(i);
+    else if (isOp(token, ")")) stack.pop();
+    else if (isOp(token, ";") || isOp(token, "{") || isOp(token, "}")) stack.length = 0;
   }
-  return -1;
+  return opens;
+}
+
+/** Whether the name at `index` is part of a param's Polyzonia key, `@pz(key)` (pz.py). */
+function inPolyzoniaKey(code: readonly BehaviourLexToken[], index: number, open: number) {
+  return (
+    (isWord(code[index], "pz") && isOp(code[index - 1], "@")) ||
+    (open > 1 && isWord(code[open - 1], "pz") && isOp(code[open - 2], "@"))
+  );
 }
 
 // Per-line views for renderers that paint row by row.
@@ -1305,10 +1413,11 @@ function collectVariables(code: readonly BehaviourLexToken[]): BehaviourVariable
         return;
       }
       // A call names a fn, a binding or a state, never a local (check.py's call), and so do
-      // `transition S`, `accept S`, `fail F` and `refuse R`.
-      if (isOp(code[i + 1], "(")) return;
-      if (["transition", "accept", "fail", "refuse"].some((word) => isWord(code[i - 1], word)))
-        return;
+      // `transition S`, `fail F` and `refuse R`. `accept S` takes a request helper's state
+      // parameter first (check.py's accept), arguments or none.
+      const accepted = isWord(code[i - 1], "accept");
+      if (isOp(code[i + 1], "(") && !accepted) return;
+      if (["transition", "fail", "refuse"].some((word) => isWord(code[i - 1], word))) return;
       if (
         i === statement &&
         ["state", "fn", "handler", "defer", "awaitAny", "block"].includes(scope.kind) &&
@@ -1502,38 +1611,173 @@ export function behaviourNavigationTargets(
   for (const token of semantic)
     if (["keyword", "control", "wait", "string", "number", "comment"].includes(token.kind))
       inert.add(token.start);
-  void partial; // A fragment's names resolve against the full revision, as a file's do.
-  const variables = behaviourVariables(tokens).uses;
-  // Each name's chain head: `self` in `self.position.x`.
-  const heads: number[] = [];
+  const variables = behaviourVariables(tokens);
+  const units: string[] = [];
+  walkScopes(tokens, (i, _statement, scope) => {
+    units[i] = scope?.unit ?? "";
+  });
+  const valueType = localTypes(tokens, variables, behaviourIndex("", source), units);
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i]!;
     const { line, start, end } = token;
-    heads[i] = isOp(tokens[i - 1], ".") && tokens[i - 2]?.kind === "name" ? heads[i - 2]! : i;
     const at = includePathIndex(tokens, i);
     const path = at === undefined ? undefined : tokens[at];
     if (path) targets.push({ line: path.line, start: path.start + 1, end: path.end - 1 });
     if (token.kind !== "name") continue;
-    if (!variables.has(token)) {
+    if (!variables.uses.has(token)) {
       // `requests(Mate: wait)` names an action; `requests(wait)` a policy.
       if (inert.has(start) && !isOp(tokens[i + 1], ":")) continue;
       if (BUILTIN_TYPES.has(token.text) || CONSTANTS.has(token.text)) continue;
       if (token.text === "request" || token.text === "self") continue;
-      // `self.position.x`, `request.target`: members the compiler builds in.
-      const head = heads[i]!;
-      if (head < i && (isWord(tokens[head], "self") || isWord(tokens[head], "request"))) continue;
+      if (isBuiltin(tokens, i, variables, valueType)) continue;
     }
     // Each part of `Lib::name` is its own link, as behaviourSymbolAt reads a click: clients
     // resolve a link at its start.
     let partStart = start;
+    // `enum Water::Phase`: the namespace an engine enum declares is no unit to open.
+    const declaresEnum = isWord(tokens[i - 1], "enum");
     for (const part of token.text.split("::").slice(0, -1)) {
-      targets.push({ line, start: partStart, end: partStart + part.length + 2 });
+      if (!declaresEnum) targets.push({ line, start: partStart, end: partStart + part.length + 2 });
       partStart += part.length + 2;
     }
     targets.push({ line, start: partStart, end });
   }
   for (const { line, start, end } of behaviourStateTree(source)) targets.push({ line, start, end });
+  if (partial) for (const entry of partialStateTree(source)) targets.push(entry);
   return targets.sort((a, b) => a.start - b.start);
+}
+
+/**
+ * A hunk that starts inside a State tree, below its heading: the entries of its first comment
+ * block, read as if the heading stood above it, where the block draws a tree (`|-- `). Each
+ * resolves against the full revision, which has the heading.
+ */
+function partialStateTree(source: string): BehaviourNavigationTarget[] {
+  const first = /^(?:[ \t]*\r?\n)*/.exec(source)![0];
+  const rest = source.slice(first.length);
+  if (/^\s*\/\/\s*State tree\b/.test(rest) || !/^\s*\/\//.test(rest)) return [];
+  const block: string[] = [];
+  for (const text of rest.split("\n")) {
+    if (!/^\s*\/\//.test(text)) break;
+    block.push(text);
+  }
+  if (!block.some((text) => /^\s*\/\/[ |`]*-- /.test(text))) return [];
+  const heading = "// State tree\n";
+  const lines = first.split("\n").length - 1;
+  return behaviourStateTree(heading + rest)
+    .filter((entry) => entry.line - 1 <= block.length)
+    .map(({ line, start, end }) => ({
+      line: line - 1 + lines,
+      start: start - heading.length + first.length,
+      end: end - heading.length + first.length,
+    }));
+}
+
+/** The calls check.py's builtin answers before any fn or binding of the name. */
+const BUILTIN_CALLS = new Set(["min", "max", "clamp", "abs", "pos", "claim", "can_perform"]);
+/** The members of the language's own values (check.py's field), by type, with their types. */
+const BUILTIN_MEMBERS: Record<string, Record<string, string>> = {
+  entity: { position: "pos" },
+  range: { lo: "", hi: "" },
+  pos: { x: "int", y: "int" },
+  cell: { row: "int", column: "int", valid: "bool" },
+  list: { count: "int", push: "void" },
+  request: {
+    target: "entity",
+    action: "Action",
+    site: "pos",
+    has_site: "bool",
+    exact: "bool",
+    held: "bool",
+    taking_over: "bool",
+  },
+};
+/** What every run reads, and waits on (`walk.done()`), with no declaration (check.py's run_status). */
+const RUN_STATUS = new Set(["running", "succeeded", "failed", "done"]);
+
+/**
+ * The type of the value before the `.` at `dot`, as far as the file alone says: a variable's, a
+ * param's or memory field's, a builtin member's (`mate.position` a pos), a field of a struct the
+ * file declares. Undefined where an include would have to say.
+ */
+function localTypes(
+  code: readonly BehaviourLexToken[],
+  variables: BehaviourVariables,
+  local: BehaviourIndex,
+  units: readonly string[],
+) {
+  const typeAt = (dot: number, depth = 0): string | undefined => {
+    const head = code[dot - 1];
+    if (head?.kind !== "name" || depth > 32) return undefined;
+    if (isOp(code[dot - 2], ".")) {
+      const base = typeAt(dot - 2, depth + 1);
+      if (!base) return undefined;
+      const unit = local.units.get(units[dot - 1] ?? "");
+      if (base === "#p" || base === "#o")
+        return (base === "#p" ? unit?.params : unit?.memory)?.get(head.text)?.type;
+      if (BUILTIN_MEMBERS[base]) return BUILTIN_MEMBERS[base][head.text];
+      return typeMembers(base, [local])?.get(head.text)?.type;
+    }
+    const declaration = variables.uses.get(head);
+    if (declaration) return variables.types.get(declaration) || undefined;
+    if (head.text === "self") return "entity";
+    if (head.text === "request") return "request";
+    if (head.text === "p" || head.text === "o") return `#${head.text}`;
+    return undefined;
+  };
+  return typeAt;
+}
+
+/**
+ * Whether the name at `i` is one the language builds in, with no declaration to open: a builtin
+ * call (`min(a, b)`, `claim(x)`), a member of a builtin value (`mate.position.x`, `req.site`,
+ * `xs.count`) or what every run has (`walk.failed`, `await walk.done()`).
+ */
+function isBuiltin(
+  code: readonly BehaviourLexToken[],
+  i: number,
+  variables: BehaviourVariables,
+  valueType: (dot: number) => string | undefined,
+) {
+  const token = code[i]!;
+  // A generic binding's `T` (check.py's type_of, generic), a run's movement record.
+  if (token.text === "T" || isWord(code[i - 1], "movement")) return true;
+  if (!isOp(code[i - 1], ".")) return isOp(code[i + 1], "(") && BUILTIN_CALLS.has(token.text);
+  // `perform(Hunt, .on = prey)` and `accept S(.at = p)`: what the statement itself takes.
+  const before = code[i - 2];
+  if (!before || isOp(before, ",") || isOp(before, "(")) {
+    const open = enclosing(code, i);
+    if (open > 0 && isOp(code[open], "(")) {
+      const callee = code[open - 1];
+      if (isWord(callee, "perform") || isWord(code[open - 2], "accept")) return true;
+    }
+  }
+  // `wakes push(self.Life)`: an input, whoever fires it.
+  const open = enclosing(code, i);
+  if (open > 0 && isWakePush(code, open)) return false;
+  const base = valueType(i - 1);
+  if (base && (BUILTIN_TYPES.has(base) || base === "request")) return true;
+  // A message's sender, `m.source` (check.py's message_source): a handler's `on event E(m)` or
+  // `E m = event(E);`.
+  if (token.text === "source" && code[i - 2]?.kind === "name" && !isOp(code[i - 3], ".")) {
+    const declaration = variables.uses.get(code[i - 2]!);
+    const at = declaration ? code.indexOf(declaration) : -1;
+    if (
+      at > 0 &&
+      ((isOp(code[at - 1], "(") && isWord(code[at - 3], "event") && isWord(code[at - 4], "on")) ||
+        (isOp(code[at + 1], "=") && isWord(code[at + 2], "event")))
+    )
+      return true;
+  }
+  const head = code[i - 2];
+  return (
+    RUN_STATUS.has(token.text) &&
+    (token.text === "done") === isOp(code[i + 1], "(") &&
+    head?.kind === "name" &&
+    !isOp(code[i - 3], ".") &&
+    !variables.uses.has(head) &&
+    !["p", "o", "self", "request"].includes(head.text)
+  );
 }
 
 // What a file declares, as the compiler reads it (tools/behc/syntax.py, check.py).
@@ -1557,6 +1801,8 @@ interface CallableSite extends BehaviourSite {
 interface RunSite extends BehaviourSite {
   modes: Map<string, CallableSite>;
   fields: Map<string, MemberSite>;
+  /** `keeps_target;`: the run reads `target` and `target_at` (check.py's run_target). */
+  keepsTarget?: BehaviourSite;
 }
 
 interface FieldsSite extends BehaviourSite {
@@ -1591,10 +1837,15 @@ interface BehaviourIndex {
   failure: Map<string, BehaviourSite>;
   refusal: Map<string, BehaviourSite>;
   use: Map<string, BehaviourSite>;
+  /** `input { Life from sim_behaviour_rt }`: each input, and the engine module that fires it. */
+  input: Map<string, BehaviourSite>;
+  modules: Map<number, string>;
+  /** Where each name the file declares stands (its token's start): a declaration opens itself. */
+  declared: Set<number>;
 }
 
 const RUN_FLAGS = new Set(["holds_still", "keeps_target", "lookout", "movement"]);
-const NAME_LISTS = new Set(["failure", "refusal", "use"]);
+const NAME_LISTS = new Set(["failure", "refusal", "use", "input"]);
 
 const indexes = new Map<string, { contents: string; index: BehaviourIndex }>();
 
@@ -1617,7 +1868,11 @@ export interface BehaviourFile {
 
 function behaviourIndex(path: string, contents: string): BehaviourIndex {
   const cached = indexes.get(path);
-  if (cached?.contents === contents) return cached.index;
+  if (cached?.contents === contents) {
+    indexes.delete(path);
+    indexes.set(path, cached);
+    return cached.index;
+  }
   const index = buildBehaviourIndex(path, contents);
   indexes.delete(path);
   indexes.set(path, { contents, index });
@@ -1639,6 +1894,9 @@ function buildBehaviourIndex(path: string, contents: string): BehaviourIndex {
     failure: new Map(),
     refusal: new Map(),
     use: new Map(),
+    input: new Map(),
+    modules: new Map(),
+    declared: new Set(),
   };
   const code = codeOf(contents);
   const site = (token: BehaviourLexToken): BehaviourSite => ({ path, line: token.line });
@@ -1648,7 +1906,12 @@ function buildBehaviourIndex(path: string, contents: string): BehaviourIndex {
     type,
   });
   const params = (header: readonly BehaviourLexToken[], open: number) =>
-    new Map(parameterList(header, open).map(({ name, type }) => [name.text, member(name, type)]));
+    new Map(
+      parameterList(header, open).map(({ name, type }) => {
+        index.declared.add(name.start);
+        return [name.text, member(name, type)];
+      }),
+    );
   // A declaration `T name`, `T name = e`, `const T name`: its name and type.
   const declared = (header: readonly BehaviourLexToken[]) => {
     const equals = header.findIndex((token) => isOp(token, "=") || isOp(token, "@"));
@@ -1656,10 +1919,12 @@ function buildBehaviourIndex(path: string, contents: string): BehaviourIndex {
       (token) => token.kind === "name" && token.text !== "const",
     );
     const name = names[names.length - 1];
+    if (name && names.length > 1) index.declared.add(name.start);
     return name && names.length > 1 ? { name, type: names[0]!.text } : undefined;
   };
   const callable = (header: readonly BehaviourLexToken[], open: number): CallableSite => {
     const before = header[open - 2];
+    index.declared.add(header[open - 1]!.start);
     return {
       ...site(header[open - 1]!),
       params: params(header, open),
@@ -1680,8 +1945,15 @@ function buildBehaviourIndex(path: string, contents: string): BehaviourIndex {
       const token = code[i]!;
       if (!scope || token.kind !== "name") return;
       const values = enums.get(scope)?.values ?? lists.get(scope);
-      if (values && (i === statement || isOp(code[i - 1], ",")) && !values.has(token.text))
+      if (values && (i === statement || isOp(code[i - 1], ",")) && !values.has(token.text)) {
         values.set(token.text, site(token));
+        index.declared.add(token.start);
+      }
+      // `input { Course from sim_motion }`: the module, a C file of the engine's.
+      if (values && isWord(code[i - 1], "from")) index.modules.set(token.start, token.text);
+      // A label, `Chewing: await ...`: the resume point it names (syntax.py's labelled).
+      if (i === statement && isOp(code[i + 1], ":") && !isOp(code[i + 2], ":"))
+        index.declared.add(token.start);
     },
     (header, kind, scope) => {
       const parent = scope.parent;
@@ -1689,6 +1961,7 @@ function buildBehaviourIndex(path: string, contents: string): BehaviourIndex {
       const first = header[0];
       const open = header.findIndex((token) => isOp(token, "("));
       if (kind === "unit" && header[1]?.kind === "name") {
+        index.declared.add(header[1].start);
         index.units.set(header[1].text, {
           ...site(header[1]),
           paramsBlock: undefined,
@@ -1712,13 +1985,23 @@ function buildBehaviourIndex(path: string, contents: string): BehaviourIndex {
       } else if (kind === "fn" && unit && open > 0 && !isHandlerHeader(header)) {
         unit.fns.set(header[open - 1]!.text, callable(header, open));
       } else if (kind === "enum" && header[1]?.kind === "name") {
+        index.declared.add(header[1].start);
         const decl: EnumSite = { ...site(header[1]), values: new Map() };
         enums.set(scope, decl);
         (unit && parent?.kind === "unit" ? unit.enums : index.enums).set(header[1].text, decl);
-      } else if (scope.bindings && first?.kind === "name" && NAME_LISTS.has(first.text)) {
-        const list = index[first.text as "failure" | "refusal" | "use"];
+      } else if (
+        first?.kind === "name" &&
+        NAME_LISTS.has(first.text) &&
+        (header.length === 1 || (isWord(first, "input") && isWord(header[1], "for")))
+      ) {
+        // A bindings file's lists, and a unit's own `failure { }` (its sites, for a click on one).
+        const list = scope.bindings
+          ? index[first.text as "failure" | "refusal" | "use" | "input"]
+          : new Map<string, BehaviourSite>();
         lists.set(scope, list);
       } else if (scope.bindings && isWord(first, "run") && header[2]?.kind === "name") {
+        index.declared.add(header[2].start);
+        index.declared.add(header[1]!.start);
         const run: RunSite = { ...site(header[2]), modes: new Map(), fields: new Map() };
         runs.set(scope, run);
         index.runs.set(header[2].text, run);
@@ -1727,6 +2010,7 @@ function buildBehaviourIndex(path: string, contents: string): BehaviourIndex {
         (isWord(first, "struct") || isWord(first, "event")) &&
         header[1]?.kind === "name"
       ) {
+        index.declared.add(header[1].start);
         const record: FieldsSite = { ...site(header[1]), fields: new Map() };
         records.set(scope, record);
         (isWord(first, "struct") ? index.structs : index.events).set(header[1].text, record);
@@ -1745,6 +2029,7 @@ function buildBehaviourIndex(path: string, contents: string): BehaviourIndex {
       if (run) {
         const open = header.findIndex((token) => isOp(token, "("));
         if (open > 0) run.modes.set(header[open - 1]!.text, callable(header, open));
+        else if (isWord(first, "keeps_target")) run.keepsTarget = site(first);
         else if (!RUN_FLAGS.has(first.text)) {
           const entry = declared(header);
           if (entry) run.fields.set(entry.name.text, member(entry.name, entry.type));
@@ -1760,6 +2045,7 @@ function buildBehaviourIndex(path: string, contents: string): BehaviourIndex {
       if (scope.kind !== "bindings") return;
       const open = header.findIndex((token) => isOp(token, "("));
       if (isWord(first, "event") && header[1]?.kind === "name") {
+        index.declared.add(header[1].start);
         index.events.set(header[1].text, {
           ...site(header[1]),
           fields: open > 0 ? params(header, open) : new Map(),
@@ -2150,10 +2436,12 @@ function resolveMember(r: Resolution, index: number): Found[] {
   } else {
     const run = runOf(r, index - 2);
     if (run) {
-      // `walk.step()` a mode, `walk.step` a field, where a run has both.
+      // `walk.step()` a mode, `walk.step` a field, where a run has both. A run that keeps its
+      // target reads `target` and `target_at` by its `keeps_target` (check.py's run_target).
       const mode = run.modes.get(name);
       const field = run.fields.get(name);
-      const site = isOp(code[index + 1], "(") ? (mode ?? field) : (field ?? mode);
+      const kept = name === "target" || name === "target_at" ? run.keepsTarget : undefined;
+      const site = isOp(code[index + 1], "(") ? (mode ?? field) : (kept ?? field ?? mode);
       return site ? [{ site, rank: 0 }] : [];
     }
     members = membersBefore(r, index - 1);
@@ -2320,6 +2608,10 @@ function rankTreeEntry(
 
 interface BehaviourRanked {
   definitions: Array<{ path: string; line: number }>;
+  /** A sound's name (a `sound` argument): its files are in the sound list, assets/external.txt. */
+  sound?: string;
+  /** An input's engine module (`input { Life from sim_behaviour_rt }`): a C file of src/. */
+  module?: string;
   /** 0 the clicked unit's own or a qualified name's, 1 a binding, 2 another unit's, 4 a fallback. */
   rank: number;
   /** Nothing an included file holds can change it: a variable, the clicked unit's own state or
@@ -2365,6 +2657,19 @@ export function rankBehaviourDefinitions(
     indexes: files.map(indexOf),
   };
   const qualified = symbol.qualifier ? `${symbol.qualifier}::${symbol.name}` : symbol.name;
+  const token = code[index]!;
+  const local = r.indexes[0]!;
+  const self = { definitions: [{ path: source.path, line: token.line }], rank: 0, settled: true };
+  const module = local.modules.get(token.start);
+  if (module) return { definitions: [], rank: 0, settled: true, module };
+  // `wakes push(host.Life)`: the condition's parameter, then an input of the program's.
+  const open = enclosing(code, index);
+  if (open > 0 && isWakePush(code, open) && !symbol.unit) {
+    if (!isOp(code[index - 1], ".")) return pushParameter(code, open, token, source.path);
+    return rankSites(r.indexes.flatMap((decl) => [decl.input.get(token.text) ?? []].flat()));
+  }
+  // A declaration opens itself: a binding's parameter, a field, a listed name.
+  if (local.declared.has(token.start) && !symbol.unit) return self;
   let found: Found[];
   let settles = true;
   if (symbol.unit) {
@@ -2372,6 +2677,15 @@ export function rankBehaviourDefinitions(
       const unit = decl.units.get(symbol.name);
       return unit ? [{ site: unit, rank: 0 }] : [];
     });
+    // `Water::Phase`: no unit, the namespace of an engine enum (`enum Water::Phase { ... }`).
+    // `Attribute::Poop`: an enum of its own name, the catalogs.
+    const namespace = `${qualified}::`;
+    if (!found.length)
+      found = r.indexes.flatMap((decl) =>
+        [...decl.enums].flatMap(([name, site]) =>
+          name === qualified || name.startsWith(namespace) ? [{ site, rank: 1 }] : [],
+        ),
+      );
   } else if (isOp(code[index - 1], ".")) {
     found = resolveMember(r, index);
   } else if (code[index]!.text === "p" || code[index]!.text === "o") {
@@ -2381,6 +2695,9 @@ export function rankBehaviourDefinitions(
   } else {
     const kinds = kindsAt(code, index);
     const enumName = kinds.has("value") ? expectedEnum(r, index) : undefined;
+    // A name where a `sound` goes is a sound of the catalog, never a value (check.py's sound_key).
+    if (enumName === "sound" && !symbol.qualifier)
+      return { definitions: [], rank: 0, settled: true, sound: symbol.name };
     // A value's enum and a type may come from an include (an argument's type, a bindings enum).
     settles = !kinds.has("value") && !kinds.has("enum");
     const called = isOp(code[index + 1], "(");
@@ -2419,6 +2736,44 @@ export function rankBehaviourDefinitions(
     return [{ path: site.path, line: site.line }];
   });
   return { definitions, rank: ranked[0]!.rank, settled: settles && ranked[0]!.rank === 0 };
+}
+
+/** The sites found, deduplicated, as one rank-0 answer. */
+function rankSites(sites: readonly BehaviourSite[]): BehaviourRanked {
+  const seen = new Set<string>();
+  const definitions = sites.flatMap((site) => {
+    const key = `${site.path}:${site.line}`;
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return [{ path: site.path, line: site.line }];
+  });
+  return definitions.length
+    ? { definitions, rank: 0, settled: true }
+    : { definitions, rank: Number.POSITIVE_INFINITY, settled: false };
+}
+
+/** Whether the `(` at `open` is a condition's `wakes push(`, not a list's `xs.push(`. */
+function isWakePush(code: readonly BehaviourLexToken[], open: number) {
+  if (!isWord(code[open - 1], "push") || isOp(code[open - 2], ".")) return false;
+  for (let i = open - 2; i >= 0 && !isOp(code[i], ";") && !isOp(code[i], "{"); i--)
+    if (isWord(code[i], "wakes")) return true;
+  return false;
+}
+
+/** `who` in `condition c(entity who) wakes push(who.Life)`: the condition's parameter. */
+function pushParameter(
+  code: readonly BehaviourLexToken[],
+  push: number,
+  token: BehaviourLexToken,
+  path: string,
+): BehaviourRanked {
+  let start = push;
+  while (start > 0 && !["{", "}", ";"].some((text) => isOp(code[start - 1], text))) start--;
+  const open = code.findIndex((entry, i) => i >= start && isOp(entry, "("));
+  const entry = parameterList(code, open).find(({ name }) => name.text === token.text);
+  return entry
+    ? { definitions: [{ path, line: entry.name.line }], rank: 0, settled: true }
+    : { definitions: [], rank: Number.POSITIVE_INFINITY, settled: false };
 }
 
 /** The flat form's activities, steps and labels, by name. */
@@ -2497,8 +2852,13 @@ export function behaviourNativeSymbol(source: { path: string; contents: string }
         found = symbol(`solve_${snake(name)}`);
       return;
     }
-    // `run GroundMovement walk { idle void stop(); int gap; const pos at; }`.
+    // `router { handle, exact };`: the glue the program's C defines (check.py's declare_router).
     const header = current.header;
+    if (isWord(header[0], "router") && header.length === 1) {
+      found = `beh_${stem}_route_${name}`;
+      return;
+    }
+    // `run GroundMovement walk { idle void stop(); int gap; const pos at; }`.
     if (current.kind === "block" && isWord(header[0], "run") && header[1]?.kind === "name") {
       const mode = isOp(code[i + 1], "(") && isWord(code[i - 1], "void");
       const field = isOp(code[i + 1], ";") && i > statement && !isWord(first, "movement");
@@ -2507,4 +2867,50 @@ export function behaviourNativeSymbol(source: { path: string; contents: string }
   });
   // Set in the walk's callback, which narrowing does not see.
   return found as string | null;
+}
+
+// Uses: from a library's state or fn back to where programs call it.
+
+/**
+ * The library state or fn whose declaration's name is at `offset`: `state WalkToMate(` or
+ * `bool due()` in `library Mating { }`. Null elsewhere.
+ */
+export function behaviourLibraryDeclaration(
+  source: string,
+  offset: number,
+): { unit: string; name: string; line: number } | null {
+  if (isFlatBehaviour(source)) return null;
+  const code = codeOf(source);
+  const at = code.findIndex((token) => token.start <= offset && offset < token.end);
+  const token = code[at];
+  if (token?.kind !== "name" || !isOp(code[at + 1], "(")) return null;
+  let found: { unit: string; name: string; line: number } | null = null;
+  walkScopes(
+    code,
+    () => {},
+    (header, kind, scope) => {
+      if (found || (kind !== "state" && kind !== "fn") || isHandlerHeader(header)) return;
+      if (!header.includes(token) || header[header.indexOf(token) + 1] !== code[at + 1]) return;
+      const unit = scope.parent;
+      if (unit?.kind === "unit" && isWord(unit.header[0], "library"))
+        found = { unit: scope.unit, name: token.text, line: token.line };
+    },
+  );
+  return found;
+}
+
+/**
+ * Where a source names `name`, as a click would follow it: each token `name` or `Lib::name` (at
+ * the name's part) and each State tree entry of the name, by offset.
+ */
+export function behaviourNameOccurrences(source: string, name: string): number[] {
+  if (isFlatBehaviour(source)) return [];
+  const offsets = codeOf(source).flatMap((token) =>
+    token.kind === "name" && (token.text === name || token.text.endsWith(`::${name}`))
+      ? [token.start + token.text.length - name.length]
+      : [],
+  );
+  for (const entry of behaviourStateTree(source))
+    if (entry.name === name || entry.name.endsWith(`::${name}`)) offsets.push(entry.start); // An entry is one link, `Lib::S` and all.
+  return offsets.sort((a, b) => a - b);
 }
