@@ -14,6 +14,8 @@ import {
   isPolyzoniaTextPath,
   looksLikePolyzoniaText,
   polyzoniaTextBlocks,
+  polyzoniaTextCandidates,
+  polyzoniaTextReferenceAt,
   polyzoniaTextLineSemantics,
   tokenizePolyzoniaText,
   type PolyzoniaTextRole,
@@ -252,6 +254,63 @@ describe("lines", () => {
       source.split("\n"),
     );
     expect(lines[0]!.tokens[0]).toEqual({ content: "level", kind: "keyword" });
+  });
+});
+
+describe("review cases", () => {
+  it("reads escapes pair by pair, as species.py's unescape", () => {
+    expect(lex('v = "foo\\\\bar";')[2]?.[0]).toBe("str");
+    expect(lex('v = "a\\\\";')[2]?.[0]).toBe("str");
+    expect(lex('v = "a\\\\\\n";')[2]?.[0]).toBe("invalid");
+  });
+
+  it("reads an initializer's keys by their tokens and carries its field to every value", () => {
+    const tokens = analyzePolyzoniaText(
+      'step = { .a . b = X, .mesh = "Part.mesh.json", .list = {P, Q} };',
+    );
+    const of = (text: string) => tokens.find((token) => token.text === text);
+    expect(of("b")).toMatchObject({ role: "key" });
+    expect(of("X")).toMatchObject({ role: "value", field: "b" });
+    expect(of('"Part.mesh.json"')).toMatchObject({ role: "string", field: "mesh" });
+    expect(of("Q")).toMatchObject({ role: "value", field: "list" });
+  });
+
+  it("links a path by its field or its shape, never a quoted decimal", () => {
+    const at = (source: string, text: string) =>
+      polyzoniaTextReferenceAt(source, source.indexOf(text) + 1);
+    expect(at('override leafDropChance = "0.15";', "0.15")).toBeNull();
+    expect(at('mesh = "Part Name.mesh.json";', "Part")).toMatchObject({
+      kind: "path",
+      text: "Part Name.mesh.json",
+    });
+    expect(at('iconPath = "icons/campaign/B1.svg";', "icons")).toMatchObject({ kind: "path" });
+    expect(at('englishName = "Cecropia";', "Cecropia")).toBeNull();
+  });
+
+  it("finds the engine's root at whole folder names", () => {
+    const reference = {
+      kind: "name",
+      text: "P00",
+      field: undefined,
+      start: 0,
+      end: 0,
+      line: 1,
+    } as const;
+    expect(
+      polyzoniaTextCandidates("metadata/engine/data/campaign/Campaign.campaign", reference)[1],
+    ).toBe("metadata/engine/levels/P00/P00.level");
+    expect(polyzoniaTextCandidates("data/campaign/Campaign.campaign", reference)[1]).toBe(
+      "levels/P00/P00.level",
+    );
+    expect(polyzoniaTextCandidates("x/myspecies/A/A.species", reference)[0]).toBe(
+      "x/myspecies/A/species/P00/P00.species",
+    );
+  });
+
+  it("checks the content of a .ui only", () => {
+    expect(looksLikePolyzoniaText("<draft>", "species/A/A.species")).toBe(true);
+    expect(looksLikePolyzoniaText("<ui/>", "forms/main.ui")).toBe(false);
+    expect(looksLikePolyzoniaText("hud {", "data/ui/hud.ui")).toBe(true);
   });
 });
 

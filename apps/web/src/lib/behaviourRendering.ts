@@ -55,9 +55,9 @@ function analyzerOf(file: FileContents | FileDiffMetadata): Analyzer | null {
   if (!isPolyzoniaTextPath(file.name)) return null;
   const sample =
     "hunks" in file
-      ? (file.additionLines[0] ?? file.deletionLines[0] ?? "")
+      ? [...file.additionLines.slice(0, 20), ...file.deletionLines.slice(0, 20)].join("")
       : (file as FileContents).contents;
-  return looksLikePolyzoniaText(sample) ? POLYZONIA_TEXT : null;
+  return looksLikePolyzoniaText(sample, file.name) ? POLYZONIA_TEXT : null;
 }
 
 function linesOf(source: string, analyzer: Analyzer): Lines {

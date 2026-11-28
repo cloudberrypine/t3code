@@ -11,7 +11,11 @@ import {
   colorBehaviourTokens,
   isBehaviourPath,
 } from "@t3tools/shared/behaviour";
-import { analyzePolyzoniaText, isPolyzoniaTextPath } from "@t3tools/shared/polyzonia-text";
+import {
+  analyzePolyzoniaText,
+  isPolyzoniaTextPath,
+  looksLikePolyzoniaText,
+} from "@t3tools/shared/polyzonia-text";
 import { getFiletypeFromFileName } from "@pierre/diffs";
 import type { ProjectContentMatch } from "@t3tools/contracts";
 import { memo, Suspense, use, type CSSProperties } from "react";
@@ -245,7 +249,10 @@ export const HighlightedSearchLine = memo(function HighlightedSearchLine(props: 
           }
           api={isAngelScriptPath(props.path) ? (props.api ?? null) : null}
           behaviour={isBehaviourPath(props.path)}
-          polyzoniaText={isPolyzoniaTextPath(props.path)}
+          polyzoniaText={
+            isPolyzoniaTextPath(props.path) &&
+            looksLikePolyzoniaText(props.match.lineContent, props.path)
+          }
           ranges={ranges}
           theme={props.theme}
         />

@@ -36,10 +36,11 @@ export function isPolyzoniaTextLanguage(language: string | null | undefined): bo
 }
 
 /**
- * Whether a file of one of the extensions holds this format: another tool's file that shares an
- * extension (a Qt Designer `.ui` is XML) stays as it is.
+ * Whether a file of the format's extensions holds the format. Only `.ui` is shared, with Qt
+ * Designer's XML, so only a `.ui` (or a fence of no path) that starts with `<` is refused.
  */
-export function looksLikePolyzoniaText(source: string): boolean {
+export function looksLikePolyzoniaText(source: string, path?: string): boolean {
+  if (path !== undefined && !/\.ui$/i.test(path)) return true;
   return !/^\s*</.test(source.slice(0, 256));
 }
 
@@ -105,7 +106,15 @@ const SPACE = /[ \t\r\n]+/y;
 // unit or an exponent, a string that never ends on its line, `::`.
 const BAD_NUMBER = /[0-9]+(?:\.[0-9]+)?(?:[eE][-+]?[0-9]+)?[A-Za-z_0-9/%.]*/y;
 const BAD_STRING = /"[^\n\r]*/y;
-const BAD_ESCAPE = /\\[^"\\]/;
+/** A string's escapes, read pair by pair: only \" and \\ (species.py's unescape). */
+const badEscape = (text: string) => {
+  for (let i = 1; i < text.length - 1; i++)
+    if (text[i] === "\\") {
+      if (text[i + 1] !== '"' && text[i + 1] !== "\\") return true;
+      i++;
+    }
+  return false;
+};
 
 export function tokenizePolyzoniaText(source: string): PolyzoniaTextLexToken[] {
   const tokens: PolyzoniaTextLexToken[] = [];
@@ -147,7 +156,7 @@ export function tokenizePolyzoniaText(source: string): PolyzoniaTextLexToken[] {
       const text = token[0];
       // A number has no leading zero; a string's only escapes are \" and \\.
       const refused =
-        (kind === "num" && /^0[0-9]/.test(text)) || (kind === "str" && BAD_ESCAPE.test(text));
+        (kind === "num" && /^0[0-9]/.test(text)) || (kind === "str" && badEscape(text));
       push(refused ? "invalid" : (kind as PolyzoniaTextLexKind), pos + text.length);
       continue;
     }
@@ -328,38 +337,40 @@ function classifyValue(
   emit: (token: PolyzoniaTextLexToken, role: PolyzoniaTextRole, field?: string) => void,
   literal: (token: PolyzoniaTextLexToken) => void,
 ) {
+  // The field each value goes to: the statement's, or inside `{ .a = X, .b = {Y, Z} }` the
+  // initializer's, kept per brace so a list's comma does not end it.
+  let current = field;
+  const enclosing: Array<string | undefined> = [];
   for (const [index, token] of value.entries()) {
     const previous = value[index - 1];
     const next = value[index + 1];
-    if (token.kind === "op" && token.text === "-" && next?.kind === "num") {
-      emit(token, "number");
+    if (token.kind === "op") {
+      if (token.text === "-" && next?.kind === "num") emit(token, "number");
+      else literal(token);
+      if (token.text === "{") enclosing.push(current);
+      else if (token.text === "}") current = enclosing.pop() ?? field;
+      else if (token.text === ",") current = enclosing.at(-1) ?? field;
       continue;
     }
     if (token.kind === "str") {
-      emit(token, "string", field);
+      emit(token, "string", current);
       continue;
     }
     if (token.kind !== "name") {
       literal(token);
       continue;
     }
-    if (previous?.kind === "op" && previous.text === "." && previous.end === token.start) {
-      // An initializer's `.stagePrefabName`, the field its value goes to.
+    if (previous?.kind === "op" && previous.text === ".") {
+      // An initializer's `.stagePrefabName` (or `.a . b`), the field its value goes to.
       emit(token, "key", token.text);
+      current = token.text;
       continue;
     }
     if (token.text === "true" || token.text === "false") emit(token, "boolean");
     else if (VALUE_FUNCTIONS.has(token.text) && next?.kind === "op" && next.text === "(")
       emit(token, "function");
-    else emit(token, "value", initializerField(value, index) ?? field);
+    else emit(token, "value", current);
   }
-}
-
-/** Inside `{ .a = X, .b = Y }`, the field a name is written to. */
-function initializerField(value: readonly PolyzoniaTextLexToken[], index: number) {
-  if (value[index - 1]?.text !== "=") return undefined;
-  const name = value[index - 2];
-  return value[index - 3]?.text === "." && name?.kind === "name" ? name.text : undefined;
 }
 
 /** Every painted token of the source, in order. */
@@ -529,7 +540,9 @@ export interface PolyzoniaTextReference {
 }
 
 const PATH_FIELDS = new Set(["mesh", "preview"]);
-const looksLikePath = (text: string) => /[/\\]|\.[A-Za-z0-9]{2,5}$/.test(text);
+// A quoted path elsewhere: a folder or an extension that starts with a letter (not "0.15").
+const looksLikePath = (text: string) =>
+  !/\s/.test(text) && /^[\w.-]+(?:\/[\w.-]+)*\.[A-Za-z][A-Za-z0-9]{1,4}$/.test(text);
 
 function references(source: string): PolyzoniaTextReference[] {
   const out: PolyzoniaTextReference[] = [];
@@ -538,7 +551,7 @@ function references(source: string): PolyzoniaTextReference[] {
       out.push({ kind: "name", text: token.text, field: token.field, ...at(token) });
     else if (token.role === "string") {
       const text = token.text.slice(1, -1);
-      if (text && (PATH_FIELDS.has(token.field ?? "") || looksLikePath(text)) && !/\s/.test(text))
+      if (text && (PATH_FIELDS.has(token.field ?? "") || looksLikePath(text)))
         out.push({ kind: "path", text, field: token.field, ...at(token) });
     }
   }
@@ -568,7 +581,8 @@ export function polyzoniaTextReferenceAt(
  * levels/<Level>/<Level>.level and data/... sit at fixed places in it.
  */
 function polyzoniaTextRoot(path: string): string {
-  const placed = /^(.*?)(?:species|levels)\/[^/]+\/[^/]+$/.exec(path) ?? /^(.*?)data\//.exec(path);
+  const placed =
+    /^((?:.*\/)?)(?:species|levels)\/[^/]+\/[^/]+$/.exec(path) ?? /^((?:.*?\/)?)data\//.exec(path);
   return placed ? placed[1]! : path.slice(0, path.lastIndexOf("/") + 1);
 }
 
@@ -610,19 +624,42 @@ export function polyzoniaTextCandidates(path: string, reference: PolyzoniaTextRe
     join(root, `species/${text}/${text}.species`),
     join(root, `levels/${text}/${text}.level`),
     join(root, `data/campaign/${text}.campaign`),
+    join(root, `data/campaign/environments/${text}.environment`),
+    join(root, `data/campaign/environments/${text}.json`),
   ];
 }
 
-/** The line of the block a name names in a file of the format, other than the one at `except`. */
+/** Fields whose name is a file of its own, never a block of this file. */
+export function polyzoniaTextNamesFile(reference: PolyzoniaTextReference): boolean {
+  return (
+    reference.kind === "path" ||
+    reference.field === "script" ||
+    PATH_FIELDS.has(reference.field ?? "")
+  );
+}
+
+// The heads that declare what a name names: a file's top record, its stages, its children and
+// its actions. A level's goal `species X {` only refers to X.
+const DECLARING = new Set(["stage", "child", "action"]);
+
+/** The line of the head that declares a name in a file of the format, other than at `except`. */
 export function polyzoniaTextBlockLine(
   source: string,
   name: string,
   except?: number,
 ): number | null {
   const block = polyzoniaTextBlocks(source).find(
-    (entry) => entry.name === name && entry.start !== except,
+    (entry) =>
+      entry.name === name &&
+      entry.start !== except &&
+      (entry.depth === 0 || DECLARING.has(entry.type)),
   );
   return block?.line ?? null;
+}
+
+/** A content search (a regex) for a stage or child of that name in another species file. */
+export function polyzoniaTextDeclarationQuery(name: string): string {
+  return `^\\s*(stage|child) ${name}\\s*\\{`;
 }
 
 /**

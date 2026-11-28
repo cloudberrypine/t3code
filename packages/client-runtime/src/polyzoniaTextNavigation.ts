@@ -1,3 +1,4 @@
+import type { ProjectSearchContentsResult } from "@t3tools/contracts";
 import type {
   AngelScriptDefinition,
   AngelScriptSource,
@@ -6,44 +7,48 @@ import {
   isPolyzoniaTextPath,
   polyzoniaTextBlockLine,
   polyzoniaTextCandidates,
+  polyzoniaTextDeclarationQuery,
+  polyzoniaTextNamesFile,
   polyzoniaTextReferenceAt,
 } from "@t3tools/shared/polyzonia-text";
 
 import type { ScriptingApiReader } from "./angelscript.ts";
 
 /**
- * Polyzonia: go to definition in the engine's text data format (`.species`, `.level`, ...). A
- * name goes to the block of this file it names (a stage, a child, an action), else to the
- * species, level or campaign file of that name; a mesh or script name and a quoted path go to
- * their file. Each candidate file is one read, the first that exists wins.
+ * Polyzonia: go to definition in the engine's text data format. A mesh, script or path goes to its
+ * file; a name to the head of this file that declares it, else the first candidate file that exists
+ * (read in order), else the stages and children of that name a content search finds.
  */
 export async function resolvePolyzoniaTextNavigation({
   source,
   offset,
   read,
+  search,
 }: {
   source: AngelScriptSource;
   offset: number;
   read: ScriptingApiReader["read"];
+  search?: (query: string) => Promise<ProjectSearchContentsResult | null>;
 }): Promise<AngelScriptDefinition[]> {
   const reference = polyzoniaTextReferenceAt(source.contents, offset);
   if (!reference) return [];
-  if (reference.kind === "name") {
+  if (!polyzoniaTextNamesFile(reference)) {
     const line = polyzoniaTextBlockLine(source.contents, reference.text, reference.start);
     if (line !== null) return [{ path: source.path, line }];
   }
-  const candidates = polyzoniaTextCandidates(source.path, reference).filter(
-    (path) => path !== source.path,
-  );
-  const files = await Promise.all(candidates.map((path) => read(path).catch(() => null)));
-  for (const [index, file] of files.entries()) {
+  for (const path of polyzoniaTextCandidates(source.path, reference)) {
+    if (path === source.path) continue;
+    const file = await read(path).catch(() => null);
     if (!file) continue;
-    const path = candidates[index]!;
     const line =
       reference.kind === "name" && isPolyzoniaTextPath(path) && !file.truncated
         ? polyzoniaTextBlockLine(file.contents, reference.text)
         : null;
     return [{ path, line: line ?? 1 }];
   }
-  return [];
+  if (reference.kind !== "name" || polyzoniaTextNamesFile(reference) || !search) return [];
+  const result = await search(polyzoniaTextDeclarationQuery(reference.text)).catch(() => null);
+  const matches = (result?.matches ?? []).filter((match) => isPolyzoniaTextPath(match.path));
+  // More than one (a child several species share) is a choice the picker offers.
+  return matches.slice(0, 20).map((match) => ({ path: match.path, line: match.lineNumber }));
 }

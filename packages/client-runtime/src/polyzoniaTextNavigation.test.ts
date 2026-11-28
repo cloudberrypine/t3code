@@ -49,11 +49,12 @@ it("follows a name to the block of this file it names, with no read", async () =
   expect(read).not.toHaveBeenCalled();
 });
 
-it("follows a quoted mesh to the file beside the .species", async () => {
-  const { definitions } = await follow('"Cecropia.mesh.json"', {
+it("follows a quoted mesh to the file beside the .species, with one read", async () => {
+  const { definitions, read } = await follow('"Cecropia.mesh.json"', {
     "species/Cecropia/Cecropia.mesh.json": "{}",
   });
   expect(definitions).toEqual([{ path: "species/Cecropia/Cecropia.mesh.json", line: 1 }]);
+  expect(read).toHaveBeenCalledOnce();
 });
 
 it("follows a quoted path relative to the engine's data", async () => {
@@ -105,4 +106,75 @@ it("is reached through the shared resolver, and its click targets are names and 
   expect(definitions).toEqual([{ path: PATH, line: 12 }]);
   expect(navigationTargetAt(source, SPECIES.indexOf("ReproductivePlant") + 1)).not.toBeNull();
   expect(navigationTargetAt(source, SPECIES.indexOf("script") + 1)).toBeNull();
+});
+
+it("follows a script or mesh name to its file, never to a block of the same name", async () => {
+  const source =
+    "species MarshGrass {\n  script = MarshGrass;\n  stage MarshGrassSeed {\n    mesh = MarshGrassSeed;\n  }\n}\n";
+  const path = "species/MarshGrass/MarshGrass.species";
+  const files = {
+    "data/scripts/MarshGrass.as": "",
+    "assets/meshes/MarshGrassSeed.json": "{}",
+  };
+  expect((await follow("MarshGrass;", files, source, path)).definitions).toEqual([
+    { path: "data/scripts/MarshGrass.as", line: 1 },
+  ]);
+  expect((await follow("MarshGrassSeed;", files, source, path)).definitions).toEqual([
+    { path: "assets/meshes/MarshGrassSeed.json", line: 1 },
+  ]);
+});
+
+it("follows a level's roster entry to its species, not to the goal that names it", async () => {
+  const level =
+    "level P00 {\n  plants = {SpikedPepper};\n  goals {\n    species SpikedPepper {\n    }\n  }\n}\n";
+  const files = { "species/SpikedPepper/SpikedPepper.species": "species SpikedPepper {\n}\n" };
+  const { definitions } = await follow("SpikedPepper}", files, level, "levels/P00/P00.level");
+  expect(definitions).toEqual([{ path: "species/SpikedPepper/SpikedPepper.species", line: 1 }]);
+});
+
+it("follows a ground to its environment and a child prefab through a declaration search", async () => {
+  const level =
+    "level P00 {\n  groundPath = RiversEdgeGround;\n  highlightPrefabName = MarshGrassSeedHead;\n}\n";
+  const path = "levels/P00/P00.level";
+  const ground = await follow(
+    "RiversEdgeGround",
+    {
+      "data/campaign/environments/RiversEdgeGround.json": "{}",
+    },
+    level,
+    path,
+  );
+  expect(ground.definitions).toEqual([
+    { path: "data/campaign/environments/RiversEdgeGround.json", line: 1 },
+  ]);
+  const search = vi.fn(async (query: string) => ({
+    truncated: false,
+    matches: new RegExp(query).test("  child MarshGrassSeedHead {")
+      ? [
+          {
+            path: "species/MarshGrass/MarshGrass.species",
+            lineNumber: 51,
+            lineContent: "  child MarshGrassSeedHead {",
+            matchRanges: [],
+          },
+          { path: "notes/README.md", lineNumber: 3, lineContent: "child", matchRanges: [] },
+        ]
+      : [],
+  }));
+  const definitions = await resolvePolyzoniaTextNavigation({
+    source: { path, contents: level },
+    offset: level.indexOf("MarshGrassSeedHead") + 1,
+    read: async () => null,
+    search,
+  });
+  expect(definitions).toEqual([{ path: "species/MarshGrass/MarshGrass.species", line: 51 }]);
+});
+
+it("leaves a Qt Designer .ui alone", () => {
+  const source = {
+    path: "forms/main.ui",
+    contents: '<ui>\n<widget class="QWidget" name="Main">\n',
+  };
+  expect(supportsDefinitionNavigation(source, null)).toBe(false);
+  expect(navigationTargetAt(source, source.contents.indexOf("Main") + 1)).toBeNull();
 });

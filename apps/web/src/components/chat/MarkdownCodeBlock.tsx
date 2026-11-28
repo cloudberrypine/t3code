@@ -306,7 +306,7 @@ export function SuspenseShikiCodeBlock({
   if (isBehaviourLanguage(language))
     return <BehaviourCodeBlock code={code} themeName={themeName} />;
   // Nor has the engine's text data format (`species`, `level`, `campaign`, ...).
-  if (isPolyzoniaTextLanguage(language) && looksLikePolyzoniaText(code))
+  if (isPolyzoniaTextLanguage(language) && looksLikePolyzoniaText(code, `fence.${language}`))
     return (
       <BehaviourCodeBlock code={code} themeName={themeName} highlight={highlightPolyzoniaText} />
     );
