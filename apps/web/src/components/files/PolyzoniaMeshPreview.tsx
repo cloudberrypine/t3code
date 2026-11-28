@@ -25,6 +25,7 @@ import { Button } from "~/components/ui/button";
 import { Toggle } from "~/components/ui/toggle";
 import { isMacPlatform } from "@t3tools/shared/keybindings";
 import { observeResize } from "~/lib/observeResize";
+import { useViewCamera } from "./useViewCamera";
 import {
   MeshConflictBanner,
   MeshEditToolbar,
@@ -176,7 +177,6 @@ function EditableMeshPreview({
 type Drag = {
   readonly pointerId: number;
   readonly start: MeshPoint;
-  readonly pan: MeshPoint;
   readonly offset: MeshPoint;
   moved: boolean;
 } & (
@@ -271,18 +271,27 @@ function MeshPreviewSurface({
     ? mesh.joints
     : (animation.sample?.joints ?? (restPose ? mesh.joints : poseState.joints));
   const [selected, setSelected] = useState<number | null>(null);
-  const [zoom, setZoom] = useState(1);
-  const [pan, setPan] = useState({ x: 0, y: 0 });
   const [size, setSize] = useState({ width: 1, height: 1 });
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const surface = useRef<HTMLDivElement>(null);
+  const canvas = useRef<HTMLCanvasElement | null>(null);
+  // The canvas as state too: the camera listens to its wheel and measures it.
+  const [canvasNode, setCanvasNode] = useState<HTMLCanvasElement | null>(null);
+  const [surface, surfaceRef] = useState<HTMLDivElement | null>(null);
+  // The game's camera (viewCamera.ts): from half the fit out to 20 times it in, held on the mesh.
+  const camera = useViewCamera(
+    canvasNode,
+    { half: { width: size.width / 2, height: size.height / 2 }, minScale: 0.5, maxScale: 20 },
+    wheelZoom,
+  );
+  const zoom = camera.camera.shown;
+  // Whether the last press was the camera's, so a double-click there fits the mesh.
+  const pressedCamera = useRef(false);
   const drag = useRef<Drag | null>(null);
   // The view keeps its framing while the mesh is edited or reloaded; Fit frames it again.
   const [bounds, setBounds] = useState(() => meshBounds(mesh));
   const decals = decalVertices(mesh);
   const vertices = editMode ? mesh.vertices : (animation.sample?.vertices ?? skinMesh(mesh, pose));
-  const fit = meshViewport(bounds, size.width, size.height, zoom);
-  const view = { ...fit, x: fit.x + pan.x, y: fit.y + pan.y };
+  const fit = meshViewport(bounds, size.width, size.height, zoom.scale);
+  const view = { ...fit, x: fit.x + zoom.x, y: fit.y + zoom.y };
   const triangles = mesh.layers.flatMap((layer, l) =>
     layer.triangles.map((triangle, t) => ({ ref: { layer: l, triangle: t }, triangle })),
   );
@@ -291,13 +300,12 @@ function MeshPreviewSurface({
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- follows the canvas area's DOM size while mounted.
   useEffect(() => {
-    const element = surface.current;
-    if (!element) return;
-    return observeResize(element, (entries) => {
+    if (!surface) return;
+    return observeResize(surface, (entries) => {
       const entry = entries.at(-1);
       if (entry) setSize({ width: entry.contentRect.width, height: entry.contentRect.height });
     });
-  }, []);
+  }, [surface]);
 
   // Draw only when geometry, controls, or viewport change; no idle animation loop.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- paints the canvas, a DOM node outside React, from this render's mesh and view.
@@ -487,14 +495,24 @@ function MeshPreviewSurface({
         : edit.status;
 
   const pointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
-    if (event.button !== 0 || drag.current) return;
+    if (event.button !== 0) return;
+    // A second finger while the camera drags pinches, and the press is no click.
+    if (
+      camera.held() > 0 &&
+      (!drag.current || drag.current.kind === "pan" || drag.current.kind === "pick")
+    ) {
+      if (drag.current) drag.current.moved = true;
+      event.currentTarget.setPointerCapture(event.pointerId);
+      camera.press(event);
+      return;
+    }
+    if (drag.current) return;
     event.currentTarget.focus();
     const point = localPoint(event);
     const radius = event.pointerType === "touch" ? 24 : 12;
     const base = {
       pointerId: event.pointerId,
       start: point,
-      pan,
       offset: { x: 0, y: 0 },
       moved: false,
     };
@@ -568,11 +586,17 @@ function MeshPreviewSurface({
     }
     drag.current = next;
     event.currentTarget.setPointerCapture(event.pointerId);
+    // Empty space and a triangle's click are the camera's to drag: a drag there pans.
+    pressedCamera.current = next.kind === "pan" || (next.kind === "pick" && next.triangle === null);
+    if (next.kind === "pan" || next.kind === "pick") camera.press(event);
   };
 
   const pointerMove = (event: React.PointerEvent<HTMLCanvasElement>) => {
     const current = drag.current;
-    if (!current || current.pointerId !== event.pointerId) return;
+    if (!current || current.pointerId !== event.pointerId) {
+      camera.move(event);
+      return;
+    }
     const point = localPoint(event);
     if (!current.moved && Math.hypot(point.x - current.start.x, point.y - current.start.y) < 3)
       return;
@@ -582,10 +606,7 @@ function MeshPreviewSurface({
     switch (current.kind) {
       case "pan":
       case "pick":
-        setPan({
-          x: current.pan.x + point.x - current.start.x,
-          y: current.pan.y + point.y - current.start.y,
-        });
+        camera.move(event);
         return;
       case "box":
         current.end = point;
@@ -619,6 +640,8 @@ function MeshPreviewSurface({
 
   const pointerEnd = (event: React.PointerEvent<HTMLCanvasElement>, cancelled: boolean) => {
     const current = drag.current;
+    // The camera's pointers: the last let go glides on, and a click moves nothing.
+    camera.release(event, current?.pointerId === event.pointerId && !current.moved);
     if (!current || current.pointerId !== event.pointerId) return;
     drag.current = null;
     if (current.kind === "vertex" || current.kind === "joint") {
@@ -655,6 +678,12 @@ function MeshPreviewSurface({
 
   // On the whole preview, so the shortcuts work after a click on its buttons too; text fields
   // and the colour picker keep their keys, and only the canvas takes arrows and Escape.
+  // The mesh framed whole again, as it is now.
+  const fitView = () => {
+    camera.reset();
+    setBounds(meshBounds(mesh));
+  };
+
   const keyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement;
     if (target.closest("input, textarea, select, [contenteditable]")) return;
@@ -761,22 +790,14 @@ function MeshPreviewSurface({
             </Button>
           </>
         )}
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => {
-            setPan({ x: 0, y: 0 });
-            setZoom(1);
-            setBounds(meshBounds(mesh));
-          }}
-        >
+        <Button size="sm" variant="ghost" onClick={fitView}>
           {gt("Fit", { $context: "verb, fits the mesh in the view" })}
         </Button>
         <Button
           size="icon-xs"
           variant="ghost"
           aria-label={gt("Zoom out")}
-          onClick={() => setZoom((value) => Math.max(0.1, value / 1.25))}
+          onClick={() => camera.zoomBy(1 / 1.25)}
         >
           <MinusIcon />
         </Button>
@@ -784,7 +805,7 @@ function MeshPreviewSurface({
           size="icon-xs"
           variant="ghost"
           aria-label={gt("Zoom in")}
-          onClick={() => setZoom((value) => Math.min(20, value * 1.25))}
+          onClick={() => camera.zoomBy(1.25)}
         >
           <PlusIcon />
         </Button>
@@ -827,9 +848,12 @@ function MeshPreviewSurface({
       {edit?.state.conflict != null && (
         <MeshConflictBanner onReload={edit.reload} onKeep={() => edit.update(keepEditing)} />
       )}
-      <div ref={surface} className="relative min-h-0 flex-1 overflow-hidden bg-muted/30">
+      <div ref={surfaceRef} className="relative min-h-0 flex-1 overflow-hidden bg-muted/30">
         <canvas
-          ref={canvas}
+          ref={(node) => {
+            canvas.current = node;
+            setCanvasNode(node);
+          }}
           className="absolute inset-0 size-full touch-none outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
           tabIndex={0}
           aria-label={
@@ -847,11 +871,8 @@ function MeshPreviewSurface({
           onPointerUp={(event) => pointerEnd(event, false)}
           onPointerCancel={(event) => pointerEnd(event, true)}
           onLostPointerCapture={(event) => pointerEnd(event, false)}
-          onWheel={(event) => {
-            if (wheelZoom && !drag.current)
-              setZoom((value) =>
-                Math.max(0.1, Math.min(20, value * Math.exp(-event.deltaY * 0.001))),
-              );
+          onDoubleClick={() => {
+            if (pressedCamera.current) fitView();
           }}
         />
       </div>

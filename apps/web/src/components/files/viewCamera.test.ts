@@ -10,11 +10,13 @@ import {
   stepCamera,
   STILL,
   wheelFactor,
+  WHOLE,
+  zoomAbout,
   zoomTowards,
   type Camera,
-} from "./plantCamera";
+} from "./viewCamera";
 
-const limits = { half: { width: 400, height: 300 }, maxScale: 64 };
+const limits = { half: { width: 400, height: 300 }, minScale: 1, maxScale: 64 };
 const frame = 1 / 60;
 /** Frames until it stops, at most `most`. */
 function run(camera: Camera, dt = frame, most = 600) {
@@ -32,7 +34,7 @@ const under = (camera: Camera, at: { x: number; y: number }) => ({
   y: (at.y - camera.shown.y) / camera.shown.scale,
 });
 
-describe("the L-system view's camera", () => {
+describe("the previews' camera", () => {
   it("zooms a notch by the game's step, easing there with the point under the pointer kept", () => {
     expect(wheelFactor({ deltaY: -100, deltaMode: 0, ctrlKey: false })).toBeCloseTo(1.075);
     expect(wheelFactor({ deltaY: 100, deltaMode: 0, ctrlKey: false })).toBeCloseTo(0.925);
@@ -66,7 +68,7 @@ describe("the L-system view's camera", () => {
     expect(sameZoom(cameraDestination(camera, limits), sixty.camera.shown)).toBe(true);
   });
 
-  it("keeps the zoom between the whole plant and the closest", () => {
+  it("keeps the zoom between the view's farthest and closest", () => {
     let camera = STILL;
     for (let notch = 0; notch < 200; notch++)
       camera = zoomTowards(camera, { x: 0, y: 0 }, 1.075, limits);
@@ -74,6 +76,13 @@ describe("the L-system view's camera", () => {
     for (let notch = 0; notch < 400; notch++)
       camera = zoomTowards(camera, { x: 0, y: 0 }, 0.925, limits);
     expect(camera.target).toBe(1);
+    // The mesh preview's room: out to half the fit, and its pinch held the same.
+    const mesh = { ...limits, minScale: 0.5, maxScale: 20 };
+    for (let notch = 0; notch < 400; notch++)
+      camera = zoomTowards(camera, { x: 0, y: 0 }, 0.925, mesh);
+    expect(camera.target).toBe(0.5);
+    expect(zoomAbout(WHOLE, { x: 10, y: 0 }, 100, mesh).scale).toBe(20);
+    expect(zoomAbout(WHOLE, { x: 10, y: 0 }, 0.01, mesh).scale).toBe(0.5);
   });
 
   it("follows a drag through the game's filter and glides on after the release", () => {

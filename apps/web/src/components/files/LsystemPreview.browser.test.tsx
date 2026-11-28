@@ -532,8 +532,7 @@ it("zooms about the pointer and pans as the game does, easing, then draws the wi
     );
   });
   const zoom = 1.375;
-  await vi.waitFor(() => expect(width()).toBeGreaterThan(105 * s * 1.05));
-  expect(width()).toBeLessThan(105 * s * zoom);
+  // (Each frame's step is the camera's unit test: here only where it ends, at any load.)
   await vi.waitFor(() => expect(width()).toBeCloseTo(105 * s * zoom, 3));
   // Where it came to rest: the panel's window alone, at the panel's device pixels.
   await vi.waitFor(() => expect(vi.mocked(editor.grow).mock.lastCall![0].view).toBeDefined());
@@ -572,7 +571,8 @@ it("zooms about the pointer and pans as the game does, easing, then draws the wi
       new PointerEvent("pointerup", { bubbles: true, pointerId: 1, ...at(30) }),
     );
   });
-  expect(Number.parseFloat(ui.image()!.style.left)).toBeCloseTo(left + 12, 3);
+  // At least the sample's 12 px at once (a frame may already have glided on).
+  expect(Number.parseFloat(ui.image()!.style.left)).toBeGreaterThan(left + 12 - 1e-3);
   // It glides to 12 / (1 - 0.9) past the release, the window there drawn sharp: the world moved
   // right, so the window left.
   await vi.waitFor(() =>

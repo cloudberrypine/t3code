@@ -1,10 +1,8 @@
 /**
- * Polyzonia: the L-system view's camera, the game's feel (src/app/app_ui.h, app_zoom and
- * app_sample_mouse_pan in app_ui.c, app_camera_ease in app_owner.c). A wheel notch sets the target
- * zoom, the zoom shown eases to it with the point under the pointer kept still, a drag follows the
- * pointer through the game's filter and glides on release. CSS pixels, over plantPicture's Zoom.
+ * Polyzonia: the previews' camera, the game's feel (src/app/app_ui.h, app_zoom and
+ * app_sample_mouse_pan in app_ui.c, app_camera_ease in app_owner.c), shared by the L-system view
+ * and the mesh preview. CSS pixels, from the panel's middle.
  */
-import { WHOLE, zoomAbout, panBy, type Zoom } from "./plantPicture";
 
 /** Each wheel notch multiplies the target zoom by 1 plus or minus this (APP_WHEEL_ZOOM_STEP). */
 const WHEEL_ZOOM_STEP = 0.075;
@@ -16,8 +14,57 @@ const MOUSE_SPEED_KEEP = 0.6;
 const MOUSE_SETTLE_KEEP = 0.9;
 /** A glide this slow, CSS pixels a 1/60 s, has stopped (the game's 0.1). */
 const STOPPED = 0.1;
-/** The closest zoom shows a window this many cm across the panel. */
-export const CLOSEST_CM = 2;
+
+/**
+ * The zoom over the subject framed whole: its scale (1 shows the subject as the panel fits it) and
+ * how far the zoomed picture moved, CSS pixels. A gesture changes it at once.
+ */
+export interface Zoom {
+  readonly scale: number;
+  readonly x: number;
+  readonly y: number;
+}
+
+export const WHOLE: Zoom = { scale: 1, x: 0, y: 0 };
+
+/** The camera's room: half the panel, CSS pixels, and its farthest and closest scale. */
+export interface CameraLimits {
+  readonly half: { readonly width: number; readonly height: number };
+  readonly minScale: number;
+  readonly maxScale: number;
+}
+
+const clampScale = (scale: number, limits: CameraLimits) =>
+  Math.min(Math.max(scale, limits.minScale), Math.max(limits.maxScale, limits.minScale));
+
+/**
+ * `zoom` scaled by `factor` about `at` (CSS pixels from the panel's middle), the point there
+ * kept still, and kept so the panel's middle stays on the zoomed subject.
+ */
+export function zoomAbout(
+  zoom: Zoom,
+  at: { readonly x: number; readonly y: number },
+  factor: number,
+  limits: CameraLimits,
+): Zoom {
+  const scale = clampScale(zoom.scale * factor, limits);
+  const f = scale / zoom.scale;
+  return held({ scale, x: at.x - (at.x - zoom.x) * f, y: at.y - (at.y - zoom.y) * f }, limits);
+}
+
+/** `zoom` moved by a drag, CSS pixels. */
+export function panBy(zoom: Zoom, dx: number, dy: number, limits: CameraLimits): Zoom {
+  return held({ ...zoom, x: zoom.x + dx, y: zoom.y + dy }, limits);
+}
+
+function held(zoom: Zoom, { half }: CameraLimits): Zoom {
+  const clamp = (value: number, limit: number) => Math.min(Math.max(value, -limit), limit);
+  return {
+    scale: zoom.scale,
+    x: clamp(zoom.x, half.width * zoom.scale),
+    y: clamp(zoom.y, half.height * zoom.scale),
+  };
+}
 
 type Point = { readonly x: number; readonly y: number };
 
@@ -34,12 +81,6 @@ export interface Camera {
   readonly drag: { readonly pointer: Point; readonly sampled: Point } | null;
 }
 
-/** The camera's room: half the panel, CSS pixels, and its closest scale. */
-export interface CameraLimits {
-  readonly half: { readonly width: number; readonly height: number };
-  readonly maxScale: number;
-}
-
 export const STILL: Camera = {
   shown: WHOLE,
   target: 1,
@@ -49,8 +90,6 @@ export const STILL: Camera = {
 };
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
-const clampScale = (scale: number, limits: CameraLimits) =>
-  Math.min(Math.max(scale, 1), Math.max(limits.maxScale, 1));
 
 /** A wheel's turn at `at`: the target zoom times `factor`, eased to about that point. */
 export function zoomTowards(
@@ -97,7 +136,7 @@ function sample(camera: Camera, limits: CameraLimits): Camera {
   };
   return {
     ...camera,
-    shown: panBy(camera.shown, speed.x, speed.y, limits.half),
+    shown: panBy(camera.shown, speed.x, speed.y, limits),
     speed,
     drag: { pointer, sampled: pointer },
   };
@@ -138,7 +177,7 @@ export function stepCamera(camera: Camera, dt: number, limits: CameraLimits): Ca
         next.shown,
         next.speed.x * distance + speed.x * tail,
         next.speed.y * distance + speed.y * tail,
-        limits.half,
+        limits,
       ),
       speed: gliding(speed) ? speed : { x: 0, y: 0 },
     };
@@ -149,7 +188,7 @@ export function stepCamera(camera: Camera, dt: number, limits: CameraLimits): Ca
     const scale = Math.abs(eased - next.target) <= next.target * 1e-5 ? next.target : eased;
     next = {
       ...next,
-      shown: zoomAbout(next.shown, next.anchor, scale / next.shown.scale, limits.half),
+      shown: zoomAbout(next.shown, next.anchor, scale / next.shown.scale, limits),
     };
   }
   return next;
@@ -163,11 +202,11 @@ export function cameraDestination(camera: Camera, limits: CameraLimits): Zoom {
       shown,
       camera.speed.x / (1 - MOUSE_SETTLE_KEEP),
       camera.speed.y / (1 - MOUSE_SETTLE_KEEP),
-      limits.half,
+      limits,
     );
   return shown.scale === camera.target
     ? shown
-    : zoomAbout(shown, camera.anchor, camera.target / shown.scale, limits.half);
+    : zoomAbout(shown, camera.anchor, camera.target / shown.scale, limits);
 }
 
 /** Two zooms that show the same to the eye: within half a pixel and a thousandth of scale. */

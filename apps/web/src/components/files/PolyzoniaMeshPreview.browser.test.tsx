@@ -92,6 +92,20 @@ function canvasFixture() {
   };
 }
 
+/** Waits out the camera's ease and glide: the drawing the same over a few frames. */
+async function eased(context: ReturnType<typeof canvasFixture>["context"]) {
+  let last = "";
+  await vi.waitFor(
+    () => {
+      const now = JSON.stringify([context.moveTo.mock.lastCall, context.lineTo.mock.lastCall]);
+      const same = now === last;
+      last = now;
+      if (!same) throw new Error("the camera still moves");
+    },
+    { timeout: 3000, interval: 60 },
+  );
+}
+
 function controls(screen: Screen) {
   const canvas = () => screen.container.querySelector("canvas")!;
   const pointer = (
@@ -342,7 +356,7 @@ it("leaves the wheel to the page when embedded and zooms with its buttons", asyn
   });
   expect(context.moveTo).toHaveBeenLastCalledWith(32, 32);
   await ui.click("Zoom in");
-  expect(context.moveTo).not.toHaveBeenLastCalledWith(32, 32);
+  await vi.waitFor(() => expect(context.moveTo).not.toHaveBeenLastCalledWith(32, 32));
 });
 
 // Editing. The 20-unit square below fills the same 200px area: world (x, y) is at
@@ -493,6 +507,7 @@ it("follows the file on disk, keeping the view, and asks before dropping unsaved
   // Bones are drawn with moveTo too: hide them so only triangles start paths.
   await ui.click("Joints");
   await ui.click("Zoom in");
+  await eased(context);
   const zoomed = context.lineTo.mock.lastCall!;
   // An agent moves vertex 0: the view keeps its zoom, so the far corner stays put.
   context.moveTo.mockClear();
@@ -601,4 +616,81 @@ it("applies a taken colour exactly, and takes shortcuts after a click on its but
     );
   });
   expect(editor.save).toHaveBeenCalledTimes(1);
+});
+
+it("zooms about the pointer and pans with the game's glide, and a drag on a vertex still edits", async () => {
+  using fixture = canvasFixture();
+  resetMeshEditSessionsForTest();
+  const { context } = fixture;
+  const { editor, element } = editorFor(square());
+  await using screen = await render(element(), { router: false });
+  const ui = controls(screen);
+  await ui.click("Joints");
+  // The first triangle starts at vertex 0, drawn second to last (the second triangle is last).
+  const vertex0 = () => context.moveTo.mock.calls.at(-2) as [number, number];
+  expect(vertex0()).toEqual([32, 32]);
+  // A wheel notch over vertex 3, at (232, 232): the target zoom is 1.075 times, eased there over
+  // frames, and vertex 3 stays under the pointer while vertex 0 moves away from it.
+  await act(() => {
+    ui.canvas().dispatchEvent(
+      new WheelEvent("wheel", {
+        bubbles: true,
+        cancelable: true,
+        deltaY: -100,
+        clientX: 232,
+        clientY: 232,
+      }),
+    );
+  });
+  expect(vertex0()).toEqual([32, 32]);
+  await eased(context);
+  expect(vertex0()[0]).toBeCloseTo(232 - 200 * 1.075, 6);
+  expect(vertex0()[1]).toBeCloseTo(232 - 200 * 1.075, 6);
+  const zoomed = vertex0();
+  // A flick on empty space in edit mode: 30 px moved and let go in one frame pans 12 px at
+  // once (the game's filter), then glides on to 132 px.
+  await ui.click("Edit");
+  const flick = (type: string, clientX: number) =>
+    new PointerEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      button: 0,
+      pointerId: 1,
+      pointerType: "mouse",
+      clientX,
+      clientY: 132,
+    });
+  await act(() => {
+    ui.canvas().dispatchEvent(flick("pointerdown", 132));
+    ui.canvas().dispatchEvent(flick("pointermove", 162));
+    ui.canvas().dispatchEvent(flick("pointerup", 162));
+  });
+  await eased(context);
+  expect(vertex0()[0]).toBeCloseTo(zoomed[0] + 132, 6);
+  expect(vertex0()[1]).toBeCloseTo(zoomed[1], 6);
+  expect(screen.container.textContent).not.toContain("Unsaved edits");
+  // A drag on vertex 0 moves the vertex, not the view.
+  const [x, y] = vertex0();
+  await ui.pointer("pointerdown", x, y);
+  await ui.pointer("pointermove", x + 20, y);
+  await ui.pointer("pointerup", x + 20, y);
+  await eased(context);
+  // Within the file's decimals.
+  expect(vertex0()[0]).toBeCloseTo(x + 20, 1);
+  expect(vertex0()[1]).toBeCloseTo(y, 1);
+  expect(screen.container.textContent).toContain("Unsaved edits");
+  expect(editor.save).not.toHaveBeenCalled();
+  // A double-click on empty space frames the mesh whole again, at once.
+  await act(() => {
+    ui.canvas().dispatchEvent(flick("pointerdown", 132));
+    ui.canvas().dispatchEvent(flick("pointerup", 132));
+    ui.canvas().dispatchEvent(
+      new MouseEvent("dblclick", { bubbles: true, clientX: 132, clientY: 132 }),
+    );
+  });
+  await eased(context);
+  const [fitX, fitY] = vertex0();
+  expect(fitX).toBeGreaterThanOrEqual(31);
+  expect(fitY).toBeGreaterThanOrEqual(31);
+  expect(fitX).toBeLessThan(60);
 });

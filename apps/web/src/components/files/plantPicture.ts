@@ -5,6 +5,8 @@
  */
 import type { PolyzoniaPlantPicture } from "@t3tools/contracts";
 
+import type { Zoom } from "./viewCamera";
+
 type Framed = Pick<PolyzoniaPlantPicture, "width" | "height" | "pxPerCm" | "baseX" | "baseY"> & {
   readonly view?: PolyzoniaPlantPicture["view"];
 };
@@ -85,53 +87,10 @@ export function drawSize(
   return Math.min(Math.max(wanted, STEP), MAX_DRAW_SIZE);
 }
 
-/**
- * The zoom over the whole plant: its scale (1 shows the window the panel fits) and how far the
- * zoomed picture moved, CSS pixels. A gesture changes it at once, with no engine call.
- */
-export interface Zoom {
-  readonly scale: number;
-  readonly x: number;
-  readonly y: number;
-}
-
-export const WHOLE: Zoom = { scale: 1, x: 0, y: 0 };
 /** The closest zoom: a window of a few cm across the panel. */
 export const MAX_SCALE = 512;
-
-/**
- * `zoom` scaled by `factor` about `at` (CSS pixels from the panel's middle), the point there
- * kept still, and kept so the panel's middle stays on the zoomed window.
- */
-export function zoomAbout(
-  zoom: Zoom,
-  at: { readonly x: number; readonly y: number },
-  factor: number,
-  half: { readonly width: number; readonly height: number },
-): Zoom {
-  const scale = Math.min(Math.max(zoom.scale * factor, 1), MAX_SCALE);
-  const f = scale / zoom.scale;
-  return held({ scale, x: at.x - (at.x - zoom.x) * f, y: at.y - (at.y - zoom.y) * f }, half);
-}
-
-/** `zoom` moved by a drag, CSS pixels. */
-export function panBy(
-  zoom: Zoom,
-  dx: number,
-  dy: number,
-  half: { readonly width: number; readonly height: number },
-): Zoom {
-  return held({ ...zoom, x: zoom.x + dx, y: zoom.y + dy }, half);
-}
-
-function held(zoom: Zoom, half: { readonly width: number; readonly height: number }): Zoom {
-  const clamp = (value: number, limit: number) => Math.min(Math.max(value, -limit), limit);
-  return {
-    scale: zoom.scale,
-    x: clamp(zoom.x, half.width * zoom.scale),
-    y: clamp(zoom.y, half.height * zoom.scale),
-  };
-}
+/** The closest zoom shows a window this many cm across the panel. */
+export const CLOSEST_CM = 2;
 
 /** The panel's room, the world's window it fits and the zoom over it. */
 export interface Layout {

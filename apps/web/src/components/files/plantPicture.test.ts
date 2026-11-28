@@ -5,14 +5,13 @@ import {
   extentOf,
   fitExtent,
   MAX_DRAW_SIZE,
-  panBy,
+  MAX_SCALE,
   screenRect,
   unionExtent,
   viewRequest,
   visibleWindow,
-  WHOLE,
-  zoomAbout,
 } from "./plantPicture";
+import { panBy, WHOLE, zoomAbout } from "./viewCamera";
 
 // Cecropia at seed 1000, generation 30, as the engine drew it alone at 768, and a smaller
 // generation drawn alone at 768 too: each framed on itself.
@@ -57,7 +56,7 @@ describe("the L-system view's pictures", () => {
   it("zoom about the pointer and pan at once, and say the window to draw sharp", () => {
     const frame = extentOf(grown)!;
     const area = { width: 600, height: 800 };
-    const half = { width: 300, height: 400 };
+    const half = { half: { width: 300, height: 400 }, minScale: 1, maxScale: MAX_SCALE };
     // The world point under the pointer stays under it.
     const at = { x: 120, y: -200 };
     const point = (zoom: typeof WHOLE) => {
