@@ -60,8 +60,8 @@ export interface MeshEditorBinding {
   readonly canSave: boolean;
   /** Writes the file, only while it still holds `expected`. */
   readonly save: (contents: string, expected: string) => Promise<MeshSaveOutcome>;
-  /** Runs the mesh validator on the saved file. */
-  readonly validate: () => Promise<MeshValidation>;
+  /** Runs the mesh validator on the saved file. None for a mesh saved into another file's draft. */
+  readonly validate?: () => Promise<MeshValidation>;
   readonly onDirtyChange?: (dirty: boolean) => void;
 }
 
@@ -144,10 +144,13 @@ function EditableMeshPreview({
     }
     update((latest) => savedEdit(latest, text, snapshot));
     setStatus({ text: gt("Saved", { $context: "the mesh file was written" }), error: false });
+    const { validate } = editor;
+    if (!validate) return;
     setValidating(true);
-    const result = await editor
-      .validate()
-      .catch((cause: unknown): MeshValidation => ({ status: "error", reason: String(cause) }));
+    const result = await validate().catch((cause: unknown): MeshValidation => ({
+      status: "error",
+      reason: String(cause),
+    }));
     setChecked({ text, result });
     setValidating(false);
   };

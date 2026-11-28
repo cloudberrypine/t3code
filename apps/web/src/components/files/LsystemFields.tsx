@@ -1,14 +1,17 @@
 /**
  * Polyzonia: the L-system view's fields, every one a file holds, read from the file itself. Each
  * change writes only that value's token (withLsystemValue), so a save keeps the file's form.
- * Inline meshes, and adding or removing entries, are the JSON tab's.
+ * An inline mesh opens in the mesh editor. Adding or removing entries is the JSON tab's.
  */
 import { useGT } from "gt-react";
 import { useRef, useState } from "react";
 import type { LsystemField } from "@t3tools/client-runtime/polyzonia-lsystem";
+import { parsePolyzoniaMesh, type PolyzoniaMesh } from "@t3tools/client-runtime/polyzonia-mesh";
 import type { MeshSourcePath } from "@t3tools/client-runtime/polyzonia-mesh-source";
 
 import { Checkbox } from "~/components/ui/checkbox";
+
+import { MeshThumbnail } from "./MeshThumbnail";
 
 type Primitive = number | boolean | string;
 export interface FieldEdit {
@@ -21,8 +24,19 @@ export interface FieldEdit {
  * no document, so a field no edit touched draws nothing again.
  */
 export interface FieldsContext {
-  readonly set: (edits: readonly FieldEdit[]) => void;
+  readonly actions: FieldActions;
   readonly error: { readonly path: MeshSourcePath; readonly message: string } | null;
+}
+
+/** What a field can do: change the document, and open a mesh. The same object while they stay. */
+export interface FieldActions {
+  readonly set: (edits: readonly FieldEdit[]) => void;
+  /** Opens the inline mesh at the path in the mesh editor. */
+  readonly openMesh: (path: MeshSourcePath) => void;
+  /** The checkout's mesh files as a `filePath` names them, null when it cannot say. */
+  readonly meshFiles: ReadonlySet<string> | null;
+  /** Opens a mesh file a `filePath` names, null where nothing can open it. */
+  readonly openMeshFile: ((filePath: string) => void) | null;
 }
 
 type ObjectField = Extract<LsystemField, { kind: "object" }>;
@@ -63,7 +77,7 @@ function FieldError({ message }: { message: string }) {
 function NumberInput(props: {
   label: string;
   field: ValueField & { value: number };
-  set: FieldsContext["set"];
+  set: FieldActions["set"];
   inline?: boolean;
 }) {
   const { token, value, path } = props.field;
@@ -129,6 +143,151 @@ function NumberInput(props: {
   );
 }
 
+/** A text value, written as typed. */
+function TextInput(props: {
+  label: string;
+  path: MeshSourcePath;
+  value: string;
+  set: FieldActions["set"];
+}) {
+  return (
+    <input
+      className="h-6 w-full min-w-0 rounded border border-input bg-background px-1.5 font-mono text-xs outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      spellCheck={false}
+      aria-label={props.label}
+      value={props.value}
+      onChange={(event) => props.set([{ path: props.path, value: event.target.value }])}
+    />
+  );
+}
+
+/** The JSON a field's tokens write: the text the mesh reader reads. */
+function fieldText(field: LsystemField): string {
+  if (field.kind === "value") return field.token;
+  if (field.kind === "array") return `[${field.items.map(fieldText).join(",")}]`;
+  return `{${field.entries.map(([key, item]) => `${JSON.stringify(key)}:${fieldText(item)}`).join(",")}}`;
+}
+
+/** Each inline mesh read once: a field no edit changed is the same object. */
+const meshesRead = new WeakMap<LsystemField, PolyzoniaMesh | null>();
+/**
+ * The inline mesh the field holds (an object with `vertices`), null for one with nothing to draw
+ * (empty, or no triangles), undefined for no inline mesh.
+ */
+function inlineMesh(field: LsystemField): PolyzoniaMesh | null | undefined {
+  if (field.kind !== "object" || entry(field, "vertices")?.kind !== "array") return undefined;
+  if (!meshesRead.has(field))
+    meshesRead.set(field, parsePolyzoniaMesh("mesh.json", fieldText(field)));
+  return meshesRead.get(field) ?? null;
+}
+const meshCount = (field: ObjectField) => {
+  const vertices = entry(field, "vertices");
+  return vertices?.kind === "array" ? vertices.items.length : 0;
+};
+
+/** A mesh file a field names: `{"filePath": "meshes/Fern.json"}`, its marker beside it. */
+function meshFile(field: LsystemField) {
+  if (field.kind !== "object") return null;
+  const filePath = entry(field, "filePath");
+  return filePath?.kind === "value" &&
+    typeof filePath.value === "string" &&
+    field.entries.every(([key]) => key.startsWith("filePath"))
+    ? { path: filePath.path, value: filePath.value }
+    : null;
+}
+
+function MeshButton(props: {
+  name: string;
+  path: MeshSourcePath;
+  mesh: PolyzoniaMesh;
+  actions: FieldActions;
+  caption?: string;
+}) {
+  const gt = useGT();
+  return (
+    <button
+      type="button"
+      aria-label={gt("Edit the mesh {name}", { name: props.caption ?? props.name })}
+      className="flex w-fit flex-col items-center gap-0.5 rounded border border-border/60 bg-background p-1 text-muted-foreground hover:border-ring hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:outline-none"
+      onClick={() => props.actions.openMesh(props.path)}
+    >
+      <MeshThumbnail mesh={props.mesh} size={48} />
+      {props.caption && <span className="max-w-20 truncate">{props.caption}</span>}
+    </button>
+  );
+}
+
+function MeshFileLink(props: { filePath: string; actions: FieldActions }) {
+  const gt = useGT();
+  const { meshFiles, openMeshFile } = props.actions;
+  if (meshFiles && !meshFiles.has(props.filePath))
+    return (
+      <span className="shrink-0 text-muted-foreground">
+        {gt("Not in this checkout", { $context: "a mesh file the L-system names" })}
+      </span>
+    );
+  if (!openMeshFile) return null;
+  return (
+    <button
+      type="button"
+      className="shrink-0 text-primary underline-offset-2 hover:underline"
+      onClick={() => openMeshFile(props.filePath)}
+    >
+      {gt("Open", { $context: "open a mesh file" })}
+    </button>
+  );
+}
+
+/** A branch type's meshes at the top of its card: each inline one drawn, each file named. */
+export function MeshStrip(props: { branch: LsystemField; context: FieldsContext }) {
+  const found: { field: LsystemField; mesh: PolyzoniaMesh | null; file: string | null }[] = [];
+  const walk = (field: LsystemField) => {
+    const mesh = inlineMesh(field);
+    const file = meshFile(field);
+    if (mesh !== undefined || file) {
+      if (mesh || file) found.push({ field, mesh: mesh ?? null, file: file?.value ?? null });
+      return;
+    }
+    if (field.kind === "array") field.items.forEach(walk);
+    if (field.kind === "object") for (const [, item] of field.entries) walk(item);
+  };
+  walk(props.branch);
+  if (!found.length) return null;
+  const caption = (field: LsystemField) =>
+    field.path
+      .slice(props.branch.path.length)
+      .filter((step) => step !== "mesh")
+      .map((step) => (typeof step === "number" ? `${step + 1}` : step))
+      .join(" ");
+  return (
+    <div className="col-span-2 flex flex-wrap items-start gap-2 pb-1">
+      {found.map(({ field, mesh, file }) =>
+        mesh ? (
+          <MeshButton
+            key={field.path.join(".")}
+            name={caption(field)}
+            caption={caption(field)}
+            path={field.path}
+            mesh={mesh}
+            actions={props.context.actions}
+          />
+        ) : (
+          <span
+            key={field.path.join(".")}
+            className="flex flex-col gap-0.5 rounded border border-border/60 bg-background px-1.5 py-1"
+          >
+            <span className="font-mono text-foreground">{file}</span>
+            <span className="flex items-center gap-2 text-muted-foreground">
+              {caption(field)}
+              <MeshFileLink filePath={file!} actions={props.context.actions} />
+            </span>
+          </span>
+        ),
+      )}
+    </div>
+  );
+}
+
 const channel = (value: number) =>
   Math.round(Math.min(Math.max(value, 0), 1) * 255)
     .toString(16)
@@ -151,7 +310,7 @@ function Field(props: { name: string; field: LsystemField; context: FieldsContex
   if (isNumber(field))
     return (
       <>
-        <NumberInput label={name} field={field} set={context.set} />
+        <NumberInput label={name} field={field} set={context.actions.set} />
         {here}
       </>
     );
@@ -163,7 +322,9 @@ function Field(props: { name: string; field: LsystemField; context: FieldsContex
           <label className="col-span-2 flex items-center gap-2 text-foreground">
             <Checkbox
               checked={value}
-              onCheckedChange={(checked) => context.set([{ path, value: checked === true }])}
+              onCheckedChange={(checked) =>
+                context.actions.set([{ path, value: checked === true }])
+              }
             />
             <span className="min-w-0 truncate">{name}</span>
           </label>
@@ -171,15 +332,7 @@ function Field(props: { name: string; field: LsystemField; context: FieldsContex
         </>
       );
     if (typeof value === "string")
-      return row(
-        <input
-          className="h-6 w-full min-w-0 rounded border border-input bg-background px-1.5 font-mono text-xs outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
-          spellCheck={false}
-          aria-label={name}
-          value={value}
-          onChange={(event) => context.set([{ path, value: event.target.value }])}
-        />,
-      );
+      return row(<TextInput label={name} path={path} value={value} set={context.actions.set} />);
     return row(<span className="font-mono text-muted-foreground">null</span>);
   }
   if (field.kind === "array") {
@@ -213,7 +366,7 @@ function Field(props: { name: string; field: LsystemField; context: FieldsContex
             const hex = event.target.value;
             const part = (at: number) =>
               Number((parseInt(hex.slice(at, at + 2), 16) / 255).toFixed(10));
-            context.set([
+            context.actions.set([
               { path: [...path, "x"], value: part(1) },
               { path: [...path, "y"], value: part(3) },
               { path: [...path, "z"], value: part(5) },
@@ -228,7 +381,7 @@ function Field(props: { name: string; field: LsystemField; context: FieldsContex
                 inline
                 label={"xyzw"[i]!}
                 field={part}
-                set={context.set}
+                set={context.actions.set}
               />
             ),
         )}
@@ -243,30 +396,42 @@ function Field(props: { name: string; field: LsystemField; context: FieldsContex
           const part = entry(field, key);
           return (
             isNumber(part) && (
-              <NumberInput key={key} inline label={key} field={part} set={context.set} />
+              <NumberInput key={key} inline label={key} field={part} set={context.actions.set} />
             )
           );
         })}
       </span>,
     );
-  // A mesh drawn inline: the JSON tab's, as the mesh preview edits its own files.
-  const vertices = entry(field, "vertices");
-  if (vertices?.kind === "array")
+  // A mesh drawn inline: a click opens it in the mesh editor.
+  const mesh = inlineMesh(field);
+  if (mesh !== undefined)
     return row(
-      <span className="text-muted-foreground">
-        {gt("An inline mesh, {count} vertices. Edit it in the JSON tab.", {
-          count: vertices.items.length,
-        })}
-      </span>,
+      mesh ? (
+        <MeshButton name={name} path={path} mesh={mesh} actions={context.actions} />
+      ) : (
+        <span className="text-muted-foreground">
+          {meshCount(field)
+            ? gt("A mesh of no triangles. Edit it in the JSON tab.")
+            : gt("No mesh", { $context: "an L-system's empty mesh" })}
+        </span>
+      ),
     );
-  // A mesh file: its path.
-  const filePath = entry(field, "filePath");
-  if (
-    filePath?.kind === "value" &&
-    typeof filePath.value === "string" &&
-    field.entries.every(([key]) => key.startsWith("filePath"))
-  )
-    return <Field name={name} field={filePath} context={errorContextFor(context, filePath)} />;
+  // A mesh file: its path, and a link to it.
+  const file = meshFile(field);
+  if (file) {
+    const fileError =
+      context.error && samePath(file.path, context.error.path) ? context.error : null;
+    return (
+      <>
+        <span className="min-w-0 truncate text-muted-foreground">{name}</span>
+        <span className="flex min-w-0 items-center gap-2">
+          <TextInput label={name} path={file.path} value={file.value} set={context.actions.set} />
+          <MeshFileLink filePath={file.value} actions={context.actions} />
+        </span>
+        {fileError ? <FieldError message={fileError.message} /> : here}
+      </>
+    );
+  }
   return (
     <Group name={name} path={path} context={context}>
       <LsystemFields field={field} context={context} />
@@ -278,11 +443,11 @@ function Field(props: { name: string; field: LsystemField; context: FieldsContex
  * The context a part of the tree gets: the error only when it lies in that part. Elsewhere the
  * same object, so an error shown or gone draws again only the fields it concerns.
  */
-const quiet = new WeakMap<FieldsContext["set"], FieldsContext>();
+const quiet = new WeakMap<FieldActions, FieldsContext>();
 export function errorContextFor(context: FieldsContext, field: LsystemField): FieldsContext {
   if (errorIn(context, field.path)) return context;
-  let none = quiet.get(context.set);
-  if (!none) quiet.set(context.set, (none = { set: context.set, error: null }));
+  let none = quiet.get(context.actions);
+  if (!none) quiet.set(context.actions, (none = { actions: context.actions, error: null }));
   return none;
 }
 

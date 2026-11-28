@@ -1,5 +1,7 @@
 /** Polyzonia: the Files panel's L-system view, saved and grown through the environment. */
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId, ScopedThreadRef } from "@t3tools/contracts";
+
+import { useRightPanelStore } from "~/rightPanelStore";
 
 import { lsystemEditSessionKey } from "./lsystemEditSession";
 import { growPlant, readLsystemInfo } from "./lsystemFileActions";
@@ -13,7 +15,10 @@ export function FileLsystemPreview(props: {
   contents: string;
   canSave: boolean;
   onPendingChange: (relativePath: string, pending: boolean) => void;
+  /** The thread whose Files panel opens the plant's mesh files. */
+  threadRef?: ScopedThreadRef;
 }) {
+  const { threadRef } = props;
   const target = {
     environmentId: props.environmentId,
     cwd: props.cwd,
@@ -31,6 +36,12 @@ export function FileLsystemPreview(props: {
         info: () => readLsystemInfo(target),
         grow: (request, signal) => growPlant(target, request, signal),
         onDirtyChange: (dirty) => props.onPendingChange(props.relativePath, dirty),
+        ...(threadRef
+          ? {
+              openFile: (relativePath: string) =>
+                useRightPanelStore.getState().openFile(threadRef, relativePath),
+            }
+          : {}),
       }}
     />
   );

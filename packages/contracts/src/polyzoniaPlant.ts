@@ -24,6 +24,17 @@ export const PolyzoniaLsystemInfoInput = Schema.Struct({
 });
 export type PolyzoniaLsystemInfoInput = typeof PolyzoniaLsystemInfoInput.Type;
 
+/** Where the plant's meshes are in the checkout, for the view's links. */
+export const PolyzoniaPlantMeshes = Schema.Struct({
+  /** Each species' own mesh, its .species file's `mesh =` line: its path, and whether it is there. */
+  prefab: Schema.Array(
+    Schema.Struct({ species: Schema.String, path: Schema.String, exists: Schema.Boolean }),
+  ),
+  /** The mesh files under the checkout's assets/, as a `filePath` names them: `meshes/Fern.json`. */
+  files: Schema.Array(Schema.String),
+});
+export type PolyzoniaPlantMeshes = typeof PolyzoniaPlantMeshes.Type;
+
 export const PolyzoniaLsystemInfo = Schema.Union([
   Schema.Struct({
     status: Schema.Literal("ready"),
@@ -33,9 +44,14 @@ export const PolyzoniaLsystemInfo = Schema.Union([
     species: Schema.Array(Schema.String),
     /** Every species the engine grows from an L-system, for a vine's host. */
     plants: Schema.Array(Schema.String),
+    meshes: Schema.optional(PolyzoniaPlantMeshes),
   }),
   /** Not a file the engine can grow here: no checkout, no prefab for it, or no plant render yet. */
-  Schema.Struct({ status: Schema.Literal("unavailable"), reason: Schema.String }),
+  Schema.Struct({
+    status: Schema.Literal("unavailable"),
+    reason: Schema.String,
+    meshes: Schema.optional(PolyzoniaPlantMeshes),
+  }),
 ]);
 export type PolyzoniaLsystemInfo = typeof PolyzoniaLsystemInfo.Type;
 

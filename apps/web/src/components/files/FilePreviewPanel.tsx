@@ -1923,6 +1923,7 @@ export default function FilePreviewPanel({
           ) : relativePath && heldLsystem && renderLsystem && file.error && file.data === null ? (
             <FileLsystemPreview
               key={`${environmentId}:${cwd}:${relativePath}`}
+              threadRef={threadRef}
               environmentId={environmentId}
               cwd={cwd}
               relativePath={relativePath}
@@ -1981,6 +1982,7 @@ export default function FilePreviewPanel({
             ) : lsystem && renderLsystem ? (
               <FileLsystemPreview
                 key={`${environmentId}:${cwd}:${relativePath}`}
+                threadRef={threadRef}
                 environmentId={environmentId}
                 cwd={cwd}
                 relativePath={relativePath}

@@ -160,6 +160,30 @@ describe("an L-system file's plants", () => {
       root,
       species: ["Fern", "TreeFern"],
       plants: ["Fern", "Moss", "TreeFern"],
+      meshes: { prefab: [], files: [] },
+    });
+  });
+
+  it("say where each species' own mesh is, and which mesh files the checkout has", async () => {
+    const { root, fern } = checkout({
+      "species/Fern/Fern.species": 'species Fern {\n  mesh = "Fern.mesh.json";\n}\n',
+      "species/Fern/Fern.mesh.json": "{}",
+      // A name is a mesh file under assets/meshes, here missing. A child's line is not the species'.
+      "species/TreeFern/TreeFern.species":
+        "species TreeFern {\n  mesh = TreeFernIcon;\n  child Spore {\n    mesh = Seed;\n  }\n}\n",
+      "assets/meshes/FernLeaf.json": "{}",
+      "assets/meshes/sub/Frond.json": "{}",
+      "assets/meshes/notes.txt": "",
+    });
+    expect(await polyzoniaLsystemInfo(fern, root)).toMatchObject({
+      status: "ready",
+      meshes: {
+        prefab: [
+          { species: "Fern", path: "species/Fern/Fern.mesh.json", exists: true },
+          { species: "TreeFern", path: "assets/meshes/TreeFernIcon.json", exists: false },
+        ],
+        files: ["meshes/FernLeaf.json", "meshes/sub/Frond.json"],
+      },
     });
   });
 
@@ -176,7 +200,11 @@ describe("an L-system file's plants", () => {
         NodePath.join(orphan.root, "data", "lsystems", "Lichen.json"),
         orphan.root,
       ),
-    ).toEqual({ status: "unavailable", reason: "No prefab in data/prefabs grows this L-system." });
+    ).toEqual({
+      status: "unavailable",
+      reason: "No prefab in data/prefabs grows this L-system.",
+      meshes: { prefab: [], files: [] },
+    });
     expect(
       await polyzoniaLsystemInfo(
         NodePath.join(orphan.root, "tools", "plant", "cli.py"),
@@ -212,12 +240,14 @@ describe("an L-system file's plants", () => {
       root,
       species: ["Fern", "TreeFern"],
       plants: ["Fern", "TreeFern"],
+      meshes: { prefab: [], files: [] },
     });
     const moss = NodePath.join(root, "data", "lsystems", "Moss.json");
     expect(await polyzoniaLsystemInfo(moss, root, { engine: true })).toEqual({
       status: "unavailable",
       reason:
         "Moss is not in the engine yet, so it cannot be grown here. Its rules can still be edited and saved.",
+      meshes: { prefab: [], files: [] },
     });
     const lichen = NodePath.join(root, "data", "lsystems", "Lichen.json");
     expect(await polyzoniaLsystemInfo(lichen, root, { engine: true })).toMatchObject({

@@ -822,3 +822,155 @@ it("keeps the picture's room as the tabs change, so no picture grows again", asy
   await idle(editor.grow);
   expect(vi.mocked(editor.grow).mock.calls.length).toBe(grown);
 });
+
+/** A file whose branch type draws an inline mesh, its leaf a mesh file, beside one empty mesh. */
+const square = [
+  { x: 0, y: 0 },
+  { x: 10, y: 0 },
+  { x: 10, y: 10 },
+  { x: 0, y: 10 },
+];
+const meshFern = () =>
+  `${JSON.stringify(
+    {
+      ruleContexts: [{ rule: "A = F[+A][-A]", evaluateRightAway: false }],
+      branchTypes: [
+        {
+          name: "Frond",
+          meshes: [
+            {
+              mirrorX: false,
+              mesh: {
+                vertices: square,
+                layers: [
+                  {
+                    triangles: [
+                      { indices: [0, 1, 2], color: { x: 0.2, y: 0.6, z: 0.2, w: 1 } },
+                      { indices: [0, 2, 3], color: { x: 0.2, y: 0.5, z: 0.2, w: 1 } },
+                    ],
+                  },
+                ],
+              },
+            },
+            { mirrorX: true, mesh: { vertices: [], layers: [] } },
+          ],
+          leaf: { tipMesh: { filePath: "meshes/FernLeaf.json", filePathSentinel: true } },
+        },
+      ],
+      maxGeneration: 0,
+      previewSeed: 1000,
+      previewGeneration: 0,
+    },
+    null,
+    4,
+  )}\n`;
+
+it("draws a branch type's meshes in its card, edits one in the mesh editor into the draft, and links the mesh files", async () => {
+  selects.clear();
+  resetEditSessionsForTest();
+  const openFile = vi.fn();
+  const { editor, element } = editorFor({
+    contents: meshFern(),
+    openFile,
+    info: vi.fn(async (): Promise<LsystemInfo> => ({
+      ...ready,
+      meshes: {
+        prefab: [{ species: "Fern", path: "species/Fern/Fern.mesh.json", exists: true }],
+        files: ["meshes/FernLeaf.json"],
+      },
+    })),
+  });
+  await using screen = await render(element(), { router: false });
+  await opened(editor.grow);
+  const ui = controls(screen);
+  const byLabel = (label: string) =>
+    [...screen.container.querySelectorAll("button")].find(
+      (node) => node.getAttribute("aria-label") === label || node.textContent === label,
+    );
+  const tab = [...screen.container.querySelectorAll('[role="tab"]')].find(
+    (node) => node.textContent === "Branch types",
+  ) as HTMLButtonElement;
+  await act(() => tab.click());
+  // The plant's own mesh, linked.
+  expect(ui.text()).toContain("Fern's own mesh:species/Fern/Fern.mesh.json");
+  const own = [...screen.container.querySelectorAll("button")].find(
+    (node) => node.textContent === "Open" && node.parentElement?.textContent?.includes("own mesh"),
+  )!;
+  await act(() => own.click());
+  expect(openFile).toHaveBeenLastCalledWith("species/Fern/Fern.mesh.json");
+  const card = screen.container.querySelector("details")!;
+  await act(() => void (card.open = true));
+  // The card's meshes: the inline one drawn, the leaf's file named and linked, the empty one left out.
+  const thumbnail = byLabel("Edit the mesh meshes 1")!;
+  expect(thumbnail.querySelectorAll("polygon")).toHaveLength(2);
+  expect(byLabel("Edit the mesh meshes 2")).toBeUndefined();
+  expect(card.textContent).toContain("meshes/FernLeaf.json");
+  const leaf = [...card.querySelectorAll("button")].find((node) => node.textContent === "Open")!;
+  await act(() => leaf.click());
+  expect(openFile).toHaveBeenLastCalledWith("assets/meshes/FernLeaf.json");
+  // A click opens it in the mesh editor, where a vertex moved and saved goes into the draft.
+  await act(() => thumbnail.click());
+  const canvas = screen.container.querySelector("canvas")!;
+  expect(canvas).not.toBeNull();
+  expect(screen.container.querySelector('[role="tablist"]')!.closest(".hidden")).not.toBeNull();
+  expect(ui.text()).toContain("Frond, meshes 1");
+  const moveTo = vi.spyOn(CanvasRenderingContext2D.prototype, "moveTo");
+  // A synthetic pointer has no active pointer to capture.
+  using _capture = vi.spyOn(Element.prototype, "setPointerCapture").mockImplementation(() => {});
+  // The mesh editor: the canvas's nearest holder of its own toolbar (the pane also has the file's Save).
+  let mesh: Element = canvas;
+  while (![...mesh.querySelectorAll("button")].some((node) => node.textContent === "Fit"))
+    mesh = mesh.parentElement!;
+  const inMesh = (label: string) =>
+    [...mesh.querySelectorAll("button")].find(
+      (node) => node.textContent === label || node.getAttribute("aria-label") === label,
+    )!;
+  await act(() => inMesh("Edit").click());
+  await settle();
+  // Vertex 0 is where the last drawing's first triangle starts: each of its two triangles is one moveTo.
+  const [x, y] = moveTo.mock.calls.at(-2)!;
+  moveTo.mockRestore();
+  const box = canvas.getBoundingClientRect();
+  const pointer = (type: string, dx = 0) =>
+    act(() => {
+      canvas.dispatchEvent(
+        new PointerEvent(type, {
+          bubbles: true,
+          cancelable: true,
+          button: 0,
+          pointerId: 1,
+          pointerType: "mouse",
+          clientX: box.left + x + dx,
+          clientY: box.top + y,
+        }),
+      );
+    });
+  await pointer("pointerdown");
+  await pointer("pointermove", -30);
+  await pointer("pointerup", -30);
+  expect(ui.text()).toContain("The mesh's edits reach the plant when the mesh is saved.");
+  expect(editor.onDirtyChange).toHaveBeenLastCalledWith(true);
+  await act(() => inMesh("Save").click());
+  // The draft holds the moved vertex, every other byte the file's, and the plant grows from it.
+  await vi.waitFor(() => expect(textsAsked(editor).at(-1)).not.toBe(meshFern()));
+  const draft = textsAsked(editor).at(-1)!;
+  const before = JSON.parse(meshFern());
+  const after = JSON.parse(draft);
+  expect(after.branchTypes[0].meshes[0].mesh.vertices[0].x).toBeLessThan(0);
+  after.branchTypes[0].meshes[0].mesh.vertices[0] =
+    before.branchTypes[0].meshes[0].mesh.vertices[0];
+  expect(after).toEqual(before);
+  const line = (text: string) => text.split("\n").findIndex((row) => row.includes('"x": 0,'));
+  expect(draft.split("\n").length).toBe(meshFern().split("\n").length);
+  expect(line(draft)).toBeGreaterThan(0);
+  expect(ui.text()).toContain("Unsaved edits");
+  // Back in the cards, the thumbnail draws the moved mesh, and the file saves with it.
+  await act(() => byLabel("Back to the branch types")!.click());
+  expect(screen.container.querySelector("canvas")).toBeNull();
+  expect(screen.container.querySelector('[role="tablist"]')!.closest(".hidden")).toBeNull();
+  const tableau = [...screen.container.querySelectorAll("button")].filter(
+    (node) => node.textContent === "Save",
+  );
+  await act(() => tableau[0]!.click());
+  expect(vi.mocked(editor.save).mock.calls[0]).toEqual([draft, meshFern()]);
+});

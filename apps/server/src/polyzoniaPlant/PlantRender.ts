@@ -11,7 +11,11 @@ import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
-import type { PolyzoniaLsystemInfo, PolyzoniaPlantRenderResult } from "@t3tools/contracts";
+import type {
+  PolyzoniaLsystemInfo,
+  PolyzoniaPlantMeshes,
+  PolyzoniaPlantRenderResult,
+} from "@t3tools/contracts";
 
 import {
   devNeedsPython,
@@ -145,6 +149,53 @@ async function readPrefabPlants(root: string): Promise<Map<string, string>> {
   return plants;
 }
 
+/**
+ * A .species file's own mesh, its first `mesh =` line (the species format, 2.3): a string names a
+ * file beside it, `mesh = "Part.mesh.json";`, and a name a mesh file, `mesh = Name;` for
+ * assets/meshes/Name.json.
+ */
+const SPECIES_MESH = /^\s*mesh\s*=\s*(?:"([^"\\/]+)"|([A-Za-z_]\w*))\s*;/m;
+
+const isRegularFile = (path: string) =>
+  NodeFSP.lstat(path).then(
+    (stat) => stat.isFile(),
+    () => false,
+  );
+
+/** Each species' own mesh, and the mesh files under assets/meshes, as the view links them. */
+async function plantMeshes(
+  root: string,
+  species: readonly string[],
+): Promise<PolyzoniaPlantMeshes> {
+  const prefab: PolyzoniaPlantMeshes["prefab"][number][] = [];
+  for (const name of species) {
+    const text = await readSmallFile(
+      NodePath.join(root, "species", name, `${name}.species`),
+      MAX_PREFAB_BYTES,
+    );
+    const line = text === null ? null : SPECIES_MESH.exec(text);
+    if (!line) continue;
+    const path = line[1] ? `species/${name}/${line[1]}` : `assets/meshes/${line[2]}.json`;
+    prefab.push({ species: name, path, exists: await isRegularFile(NodePath.join(root, path)) });
+  }
+  const folder = NodePath.join(root, "assets", "meshes");
+  const entries = await NodeFSP.readdir(folder, { recursive: true, withFileTypes: true }).catch(
+    () => [],
+  );
+  const files = entries
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
+    .map((entry) =>
+      [
+        "meshes",
+        ...NodePath.relative(folder, NodePath.join(entry.parentPath, entry.name)).split(
+          NodePath.sep,
+        ),
+      ].join("/"),
+    )
+    .toSorted();
+  return { prefab, files };
+}
+
 /** A regular file's text when it is at most `max` bytes, read without following a link. */
 async function readSmallFile(path: string, max: number): Promise<string | null> {
   const buffer = await readRegularFile(path, max);
@@ -233,20 +284,26 @@ export async function polyzoniaLsystemInfo(
   const species = [...plants]
     .flatMap(([name, lsystem]) => (lsystem === checkout.lsystem ? [name] : []))
     .toSorted();
+  const meshes = await plantMeshes(checkout.root, species);
   if (engine && !engine.has(checkout.lsystem))
     return {
       status: "unavailable",
       reason: `${species[0] ?? checkout.lsystem} is not in the engine yet, so it cannot be grown here. Its rules can still be edited and saved.`,
+      meshes,
     };
   if (!species.length)
-    return { status: "unavailable", reason: "No prefab in data/prefabs grows this L-system." };
+    return {
+      status: "unavailable",
+      reason: "No prefab in data/prefabs grows this L-system.",
+      meshes,
+    };
   // Hosts the engine grows too: the prefabs of its L-systems.
   const hosts = [...plants].flatMap(([name, lsystem]) =>
     !engine || engine.has(lsystem) ? [name] : [],
   );
   // The view's first growth follows: its compiler starts now.
   if (options.engine) warmPlantCompiler(checkout.root);
-  return { status: "ready", root: checkout.root, species, plants: hosts.toSorted() };
+  return { status: "ready", root: checkout.root, species, plants: hosts.toSorted(), meshes };
 }
 
 /** An answer short enough to read: its first lines, never a whole usage text. */

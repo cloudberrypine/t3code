@@ -11,9 +11,17 @@ export type MeshSourceNode = SourceNode;
 type SourceNode =
   | {
       readonly kind: "object";
+      /** From its `{` to past its `}`. */
+      readonly start: number;
+      readonly end: number;
       readonly entries: readonly (readonly [string, SourceNode])[];
     }
-  | { readonly kind: "array"; readonly items: readonly SourceNode[] }
+  | {
+      readonly kind: "array";
+      readonly start: number;
+      readonly end: number;
+      readonly items: readonly SourceNode[];
+    }
   | {
       readonly kind: "value";
       readonly start: number;
@@ -132,13 +140,14 @@ class SourceParser {
   }
 
   object(parentKey: string | null, field: string): SourceNode {
+    const start = this.index;
     this.index++;
     const entries: (readonly [string, SourceNode])[] = [];
     const keys = new Set<string>();
     this.skipWhitespace();
     if (this.text[this.index] === "}") {
       this.index++;
-      return { kind: "object", entries };
+      return { kind: "object", start, end: this.index, entries };
     }
     for (;;) {
       this.skipWhitespace();
@@ -155,25 +164,26 @@ class SourceParser {
       entries.push([key, this.value(key, coordinate, `${field}.${key}`)]);
       this.skipWhitespace();
       const next = this.text[this.index++];
-      if (next === "}") return { kind: "object", entries };
+      if (next === "}") return { kind: "object", start, end: this.index, entries };
       if (next !== ",") throw new Error(`expected ',' or '}' at ${this.index - 1}`);
     }
   }
 
   array(parentKey: string | null, field: string): SourceNode {
+    const start = this.index;
     this.index++;
     const items: SourceNode[] = [];
     this.skipWhitespace();
     if (this.text[this.index] === "]") {
       this.index++;
-      return { kind: "array", items };
+      return { kind: "array", start, end: this.index, items };
     }
     for (;;) {
       this.skipWhitespace();
       items.push(this.value(parentKey, false, `${field}.*`));
       this.skipWhitespace();
       const next = this.text[this.index++];
-      if (next === "]") return { kind: "array", items };
+      if (next === "]") return { kind: "array", start, end: this.index, items };
       if (next !== ",") throw new Error(`expected ',' or ']' at ${this.index - 1}`);
     }
   }
@@ -257,6 +267,15 @@ export function meshSourceSpan(
 ): { readonly start: number; readonly end: number; readonly text: string } | null {
   const node = lookup(source.root, path);
   return node?.kind === "value" ? { start: node.start, end: node.end, text: node.text } : null;
+}
+
+/** Where any value, object or array at `path` is in the text, or null for none. */
+export function meshSourceExtent(
+  source: MeshSource,
+  path: MeshSourcePath,
+): { readonly kind: SourceNode["kind"]; readonly start: number; readonly end: number } | null {
+  const node = lookup(source.root, path);
+  return node ? { kind: node.kind, start: node.start, end: node.end } : null;
 }
 
 /**

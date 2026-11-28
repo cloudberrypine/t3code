@@ -4,6 +4,7 @@
  * every other byte. Growth is never computed here: the checkout's engine grows it.
  */
 import {
+  meshSourceExtent,
   meshSourcePathAt,
   meshSourceToken,
   parseMeshSource,
@@ -224,6 +225,33 @@ export function withLsystemText(
   const read = readLsystemText(text);
   if (isLsystemTextProblem(read)) return read;
   return parseMeshSource(text) ? afterEdit(read, current) : { problem: "duplicate" };
+}
+
+/** The inline mesh at `path` as the file writes it, from its `{` to its `}`: what the mesh editor edits. */
+export function lsystemMeshText(lsystem: PolyzoniaLsystem, path: MeshSourcePath): string | null {
+  const source = sourceOf(lsystem);
+  const extent = source && meshSourceExtent(source, path);
+  return extent?.kind === "object" ? lsystem.text.slice(extent.start, extent.end) : null;
+}
+
+/**
+ * `current` with the inline mesh at `path` written as `text` (the mesh editor's save), `base` when
+ * that gives the file's own text back, or null when the text there would be no L-system.
+ */
+export function withLsystemMeshText(
+  base: PolyzoniaLsystem,
+  current: PolyzoniaLsystem,
+  path: MeshSourcePath,
+  text: string,
+): PolyzoniaLsystem | null {
+  const source = sourceOf(current);
+  const extent = source && meshSourceExtent(source, path);
+  if (extent?.kind !== "object") return null;
+  const next = current.text.slice(0, extent.start) + text + current.text.slice(extent.end);
+  if (next === base.text) return base;
+  if (next === current.text) return current;
+  const read = readLsystemText(next);
+  return isLsystemTextProblem(read) || !parseMeshSource(next) ? null : afterEdit(read, current);
 }
 
 /** The file's new text: the edited one, its every unedited byte the file's. */

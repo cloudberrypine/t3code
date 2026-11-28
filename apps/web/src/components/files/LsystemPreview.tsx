@@ -13,9 +13,13 @@ import {
   withLsystemRules,
   withLsystemText,
   lsystemFields,
+  lsystemMeshText,
+  withLsystemMeshText,
   withLsystemValues,
   type LsystemField,
 } from "@t3tools/client-runtime/polyzonia-lsystem";
+import { parsePolyzoniaMesh } from "@t3tools/client-runtime/polyzonia-mesh";
+import type { MeshSourcePath } from "@t3tools/client-runtime/polyzonia-mesh-source";
 
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -43,6 +47,8 @@ import { MeshConflictBanner } from "./MeshEditControls";
 import {
   errorContextFor,
   FieldGrid,
+  MeshStrip,
+  type FieldActions,
   fieldAt,
   Group,
   LsystemFields,
@@ -50,6 +56,7 @@ import {
   type FieldsContext,
 } from "./LsystemFields";
 import type { MeshSaveOutcome } from "./meshFileActions";
+import { PolyzoniaMeshPreview, type MeshEditorBinding } from "./PolyzoniaMeshPreview";
 import {
   drawSize,
   extentOf,
@@ -77,6 +84,8 @@ export interface LsystemEditorBinding {
   /** Draws one generation of `request.draft`, the file's text with the view's edits. */
   readonly grow: (request: PlantGrowthRequest, signal: AbortSignal) => Promise<PlantGrowth>;
   readonly onDirtyChange?: (dirty: boolean) => void;
+  /** Opens a file of the workspace in the Files panel, by its path there. */
+  readonly openFile?: (relativePath: string) => void;
 }
 
 /** The slider's end when the file names no limit. */
@@ -181,6 +190,17 @@ function fromMiddle(element: Element, clientX: number, clientY: number) {
   };
 }
 
+/** The mesh open in the mesh editor, by its branch type's name and its place there. */
+function meshTitle(branchTypes: readonly LsystemField[], path: MeshSourcePath) {
+  const branch = typeof path[1] === "number" ? branchTypes[path[1]] : undefined;
+  const place = path
+    .slice(2)
+    .filter((step) => step !== "mesh")
+    .map((step) => (typeof step === "number" ? `${step + 1}` : step))
+    .join(" ");
+  return `${(branch && branchName(branch)) || path.slice(0, 2).join(" ")}, ${place}`;
+}
+
 /** A branch type's `name`, or "" for none. */
 function branchName(branch: LsystemField) {
   const name = fieldAt(branch, "name");
@@ -226,7 +246,10 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
   const [shown, setShown] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState<{ text: string; error: boolean } | null>(null);
-  const dirty = state !== null && isDirty(state);
+  // The inline mesh open in the mesh editor, and whether it holds edits not yet in the draft.
+  const [meshOpen, setMeshOpen] = useState<MeshSourcePath | null>(null);
+  const [meshDirty, setMeshDirty] = useState(false);
+  const dirty = state !== null && (isDirty(state) || meshDirty);
   const { onDirtyChange } = editor;
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the file tab's unsaved marker lives in the parent panel's state, outside this view; the parent ignores a repeat.
@@ -500,6 +523,15 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
       ? lsystemErrorField(settled, shownRefused.reason)
       : null;
 
+  // Where the plant's meshes are: each species' own and the checkout's mesh files, from the info.
+  const plantMeshes = info && info.status !== "error" ? info.meshes : undefined;
+  const meshFiles = plantMeshes?.files ?? null;
+  const prefabMeshes = plantMeshes?.prefab ?? [];
+  const { openFile } = editor;
+  // The checkout's folder in the workspace: the file's path before its data/lsystems.
+  const lsystemsAt = editor.path.search(/(?:^|[\\/])data[\\/]lsystems[\\/]/);
+  const checkoutPath = lsystemsAt <= 0 ? "" : editor.path.slice(0, lsystemsAt + 1);
+
   // The editor's tabs: the rules, the growth's own fields, the branch types, and the JSON.
   const [tab, setTab] = useState<"rules" | "growth" | "branches" | "json">("rules");
   // The JSON tab's text while it is no L-system: the draft stays the last one that was.
@@ -513,11 +545,45 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
     ["branches", gt("Branch types")],
     ["json", gt("JSON", { $context: "the file's text" })],
   ] as const;
-  const fields: FieldsContext = {
+  const actions: FieldActions = {
     set: (edits) =>
       update((latest) => showEdit(latest, withLsystemValues(latest.base, latest.current, edits))),
-    error: fieldError,
+    openMesh: setMeshOpen,
+    meshFiles: meshFiles ? new Set(meshFiles) : null,
+    openMeshFile: openFile ? (filePath) => openFile(`${checkoutPath}assets/${filePath}`) : null,
   };
+  const fields: FieldsContext = { actions, error: fieldError };
+  // The inline mesh in the mesh editor: its text in the draft, and its save written back there.
+  const meshText = meshOpen && lsystemMeshText(state.current, meshOpen);
+  const meshShown = meshText ? parsePolyzoniaMesh("mesh.json", meshText) : null;
+  const meshEditor: MeshEditorBinding | null =
+    meshOpen && meshText !== null
+      ? {
+          sessionKey: `${editor.sessionKey}\nmesh ${JSON.stringify(meshOpen)}`,
+          path: `${editor.path}#${meshOpen.join("/")}.json`,
+          contents: meshText,
+          canSave: true,
+          save: async (contents, expected) => {
+            let outcome: MeshSaveOutcome = {
+              status: "error",
+              message: gt("The mesh would make the file no L-system."),
+            };
+            update((latest) => {
+              const now = lsystemMeshText(latest.current, meshOpen);
+              if (now !== expected) {
+                outcome = { status: "changed", contents: now };
+                return latest;
+              }
+              const next = withLsystemMeshText(latest.base, latest.current, meshOpen, contents);
+              if (!next) return latest;
+              outcome = { status: "saved" };
+              return showEdit(latest, next);
+            });
+            return outcome;
+          },
+          onDirtyChange: setMeshDirty,
+        }
+      : null;
   // The fields' tree: a part no edit changed is the same object, so it draws nothing again.
   const tree = lsystemFields(state.current);
   const listOf = (field: LsystemField | undefined) => (field?.kind === "array" ? field.items : []);
@@ -798,7 +864,36 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
         </div>
       )}
       <div className="flex h-[45%] min-h-0 shrink-0 flex-col border-t border-border/60">
-        <div className="flex items-center gap-2 px-3 py-1.5 text-xs">
+        {meshEditor && meshShown && meshOpen && (
+          // A branch type's mesh, edited where the mesh preview edits a file. Its save writes the
+          // draft, and the plant above grows again from it.
+          <>
+            <div className="flex items-center gap-2 px-3 py-1.5 text-xs">
+              <Button size="sm" variant="outline" onClick={() => setMeshOpen(null)}>
+                {gt("Back to the branch types")}
+              </Button>
+              <span className="min-w-0 truncate text-muted-foreground">
+                {meshTitle(branchTypes, meshOpen)}
+              </span>
+              <Button size="sm" disabled={!canSave} onClick={() => void save()}>
+                {saving
+                  ? gt("Saving…")
+                  : gt("Save", { $context: "verb, writes the L-system file" })}
+              </Button>
+              {meshDirty && (
+                <span className="ml-auto text-2xs text-muted-foreground">
+                  {gt("The mesh's edits reach the plant when the mesh is saved.")}
+                </span>
+              )}
+            </div>
+            <div className="flex min-h-0 flex-1 flex-col">
+              <PolyzoniaMeshPreview mesh={meshShown} editor={meshEditor} />
+            </div>
+          </>
+        )}
+        <div
+          className={`flex items-center gap-2 px-3 py-1.5 text-xs ${meshEditor && meshShown ? "hidden" : ""}`}
+        >
           <div role="tablist" aria-label={gt("The L-system's parts")} className="flex gap-1">
             {tabs.map(([id, label]) => (
               <button
@@ -830,7 +925,7 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
         </div>
         <div
           role="tabpanel"
-          className="flex min-h-0 flex-col gap-2 overflow-y-auto px-3 pb-2 text-2xs"
+          className={`flex min-h-0 flex-col gap-2 overflow-y-auto px-3 pb-2 text-2xs ${meshEditor && meshShown ? "hidden" : ""}`}
         >
           {tab === "rules" &&
             contexts.map((context, i) => (
@@ -874,6 +969,24 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
             </FieldGrid>
           )}
           {tab === "branches" &&
+            prefabMeshes.map((own) => (
+              <div key={own.species} className="flex items-center gap-2 text-muted-foreground">
+                {gt("{species}'s own mesh:", { species: own.species })}
+                <span className="font-mono text-foreground">{own.path}</span>
+                {!own.exists ? (
+                  gt("Not in this checkout", { $context: "a mesh file the L-system names" })
+                ) : openFile ? (
+                  <button
+                    type="button"
+                    className="text-primary underline-offset-2 hover:underline"
+                    onClick={() => openFile(`${checkoutPath}${own.path}`)}
+                  >
+                    {gt("Open", { $context: "open a mesh file" })}
+                  </button>
+                ) : null}
+              </div>
+            ))}
+          {tab === "branches" &&
             branchTypes.map((branch, i) => (
               <Group
                 // oxlint-disable-next-line react/no-array-index-key -- a branch type's place in the file is its identity; their number never changes here.
@@ -888,6 +1001,7 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
                 context={fields}
                 className="rounded border border-border/60"
               >
+                <MeshStrip branch={branch} context={fields} />
                 <LsystemFields field={branch} context={errorContextFor(fields, branch)} />
               </Group>
             ))}

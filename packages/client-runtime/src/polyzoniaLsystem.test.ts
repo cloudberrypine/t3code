@@ -8,14 +8,18 @@ import {
   isPolyzoniaLsystemPath,
   lsystemErrorField,
   lsystemFields,
+  lsystemMeshText,
   parsePolyzoniaLsystem,
   saveLsystemEdits,
   withLsystemRules,
   withLsystemText,
+  withLsystemMeshText,
   withLsystemValue,
   type LsystemField,
   type LsystemJson,
 } from "./polyzoniaLsystem.ts";
+import { parsePolyzoniaMesh } from "./polyzoniaMesh.ts";
+import { moveMeshVertices, saveMeshEdits } from "./polyzoniaMeshEdit.ts";
 import {
   formatJsonString,
   meshSourceSpan,
@@ -328,4 +332,62 @@ describe.skipIf(lsystemFiles.length === 0)("the rewrite's L-systems", () => {
     expect(at(third, "previewGeneration")).toMatchObject({ value: 12 });
     expect(at(third, "ruleContexts")).toBe(at(after, "ruleContexts"));
   });
+
+  it.skipIf(!lsystemFiles.length)(
+    "open every inline mesh in the mesh editor, and write its save back in place",
+    () => {
+      let meshes = 0;
+      let empty = 0;
+      let bare = 0;
+      for (const file of lsystemFiles) {
+        const text = NodeFS.readFileSync(file, "utf8");
+        const base = parsePolyzoniaLsystem(PATH, text)!;
+        const paths: (string | number)[][] = [];
+        const walk = (field: LsystemField, path: (string | number)[]) => {
+          if (field.kind === "array") field.items.forEach((item, i) => walk(item, [...path, i]));
+          if (field.kind !== "object") return;
+          // An empty mesh is a placeholder: no mesh to open.
+          if (field.entries.some(([key, child]) => key === "vertices" && child.kind === "array"))
+            empty += field.entries.some(
+              ([key, child]) => key === "vertices" && child.kind === "array" && child.items.length,
+            )
+              ? (paths.push(path), 0)
+              : 1;
+          else for (const [key, child] of field.entries) walk(child, [...path, key]);
+        };
+        walk(lsystemFields(base)!, []);
+        for (const path of paths) {
+          const where = `${NodePath.basename(file)} ${path.join(".")}`;
+          const meshText = lsystemMeshText(base, path)!;
+          const mesh = parsePolyzoniaMesh("mesh.json", meshText);
+          // The mesh editor opens all but a mesh of no triangles (a growth's origin and direction).
+          const value = JSON.parse(meshText) as { layers: { triangles: unknown[] }[] };
+          const drawn = value.layers.some((layer) => layer.triangles.length);
+          expect(mesh !== null, where).toBe(drawn);
+          if (!mesh) {
+            bare++;
+            continue;
+          }
+          meshes++;
+          // Unchanged, the save is the file's own text.
+          const source = parseMeshSource(meshText)!;
+          expect(saveMeshEdits(source, mesh, mesh), where).toBe(meshText);
+          expect(withLsystemMeshText(base, base, path, meshText), where).toBe(base);
+          // A vertex moved: only its tokens change, and moved back the file is byte for byte.
+          const first = mesh.vertices[0]!;
+          const moved = moveMeshVertices(mesh, [0], { x: first.x + 1, y: first.y - 2 }, source);
+          const saved = saveMeshEdits(source, mesh, moved);
+          expect(saved, where).not.toBe(meshText);
+          const edited = withLsystemMeshText(base, base, path, saved)!;
+          expect(edited.text.length - text.length, where).toBe(saved.length - meshText.length);
+          expect(lsystemMeshText(edited, path), where).toBe(saved);
+          const back = saveMeshEdits(parseMeshSource(saved)!, moved, mesh);
+          expect(withLsystemMeshText(base, edited, path, back), where).toBe(base);
+        }
+      }
+      // 164 drawn, 2 of no triangles and 194 empty at the rewrite's main of 2026-11-28.
+      expect(meshes).toBeGreaterThan(100);
+      expect(bare + empty).toBeGreaterThan(0);
+    },
+  );
 });
