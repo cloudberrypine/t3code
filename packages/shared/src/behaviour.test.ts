@@ -200,7 +200,10 @@ describe("tokens", () => {
       ["SlothDung::", "qualifier"],
       ["Params", "type"],
       ["dung", "param"],
+      // A Params initializer's designators are the library's params.
+      ["stop_above_ground_cells", "param"],
       ["1", "number"],
+      ["blend", "param"],
       ["45%", "number"],
     ]);
     expect(kindsOn(SLOTH, lineOf(SLOTH, "entity current_tree;"))).toEqual([
@@ -268,6 +271,7 @@ describe("tokens", () => {
     ]);
     expect(kindsOn(SLOTH, lineOf(SLOTH, "await fall.done()"))).toEqual([
       ["await", "wait"],
+      ["fall", "qualifier"], // a run, before its mode
       ["done", "function"],
     ]);
     expect(kindsOn(SLOTH, lineOf(SLOTH, "on event GroupMove"))).toEqual([
@@ -410,6 +414,49 @@ missed:
         source.indexOf("SlothBrowse") + 1,
       ),
     ).toEqual([{ path: "sloth.beh", line: 6 }]);
+  });
+
+  it("colours each name for what the compiler resolves it to", () => {
+    const source = `library Nest requires(walk) {
+  memory { int tries = 0; }
+  state Build() { walk.start(); }
+}
+behaviour Bird {
+  params {
+    Nest::Params nest = { .tries = 2 };
+  }
+  memory {
+    Nest::Object nest;
+  }
+  initial state Main() requests(Mate: wait, park) {
+    int dist = o.nest.tries + walk.gap;
+    send(self, Pong, .n = dist);
+    discard(Pong);
+    TargetQuery q = (TargetQuery){ .free = false };
+    if (!perform(Mate)) return Helper::handle(req, Resting);
+  }
+  state Resting() { wait_for(1t); }
+  on failed(walk) { restart; }
+  refusal exact Mate(req) { return available; }
+}
+`;
+    const kind = (needle: string, word: string) =>
+      kindsOn(source, lineOf(source, needle)).find(([text]) => text === word)?.[1];
+    expect(kind("requires(walk)", "walk")).toBe("qualifier");
+    expect(kind("walk.start", "walk")).toBe("qualifier");
+    expect(kind(".tries = 2", "tries")).toBe("param");
+    expect(kind("requests(Mate", "Mate")).toBe("constant");
+    expect(kind("requests(Mate", "park")).toBe("keyword");
+    expect(kind("int dist", "dist")).toBeUndefined();
+    expect(kind("int dist", "tries")).toBe("memory");
+    expect(kind("send(self", "Pong")).toBe("event");
+    expect(kind("send(self", "dist")).toBeUndefined();
+    expect(kind("discard(Pong", "Pong")).toBe("event");
+    expect(kind("(TargetQuery){", "TargetQuery")).toBe("type");
+    expect(kind("perform(Mate)", "Mate")).toBe("constant");
+    expect(kind("perform(Mate)", "Resting")).toBe("state");
+    expect(kind("on failed(walk)", "walk")).toBe("qualifier");
+    expect(kind("refusal exact Mate", "Mate")).toBe("constant");
   });
 
   it("reads a request policy as a keyword, never a wait", () => {

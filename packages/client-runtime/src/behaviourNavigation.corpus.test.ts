@@ -10,7 +10,12 @@ import * as NodePath from "node:path";
 
 import { describe, expect, it } from "vite-plus/test";
 import { navigationTargets } from "@t3tools/shared/angelscriptNavigation";
-import { joinBehaviourPath, tokenizeBehaviour } from "@t3tools/shared/behaviour";
+import {
+  analyzeBehaviour,
+  joinBehaviourPath,
+  tokenizeBehaviour,
+  type BehaviourTokenKind,
+} from "@t3tools/shared/behaviour";
 
 import { resolveBehaviourNavigation } from "./behaviourNavigation.ts";
 
@@ -24,6 +29,29 @@ interface OracleUse {
   kind: string;
   targets: Array<[string, number]>;
 }
+
+/**
+ * The colour a name takes for what the compiler resolved it to (absent: not checked). A run
+ * takes the qualifier's colour, as it qualifies its modes and fields.
+ */
+const COLOURS: Record<string, ReadonlyArray<BehaviourTokenKind | "none">> = {
+  "binding/name": ["function"],
+  "fn/name": ["function"],
+  "state/name": ["state"],
+  "enum value/name": ["constant"],
+  "failure/name": ["constant"],
+  "refusal/name": ["constant"],
+  "event/name": ["event", "type"],
+  "struct/name": ["type"],
+  "type/name": ["type"],
+  "unit/qualifier": ["qualifier"],
+  "run/name": ["qualifier"],
+  "run mode/field": ["function"],
+  "param/field": ["param"],
+  "memory/field": ["memory"],
+  "param/designator": ["param", "none"],
+  "variable/name": ["none"],
+};
 
 type Outcome =
   | "ok"
@@ -111,6 +139,14 @@ describe.skipIf(!root)("behaviour corpus", () => {
       return { linked: true, definitions };
     };
 
+    const semantics = new Map<string, ReturnType<typeof analyzeBehaviour>["tokens"]>();
+    const colourAt = (path: string, offset: number) => {
+      if (!semantics.has(path)) semantics.set(path, analyzeBehaviour(text(path)!).tokens);
+      return semantics.get(path)!.find((token) => token.start <= offset && offset < token.end)
+        ?.kind;
+    };
+    const colourMisses: string[] = [];
+
     const report: Array<OracleUse & { outcome: Outcome; got?: string[] }> = [];
     for (const use of oracle.uses) {
       const source = text(use.file);
@@ -152,7 +188,15 @@ describe.skipIf(!root)("behaviour corpus", () => {
           outcome = result;
           got = found;
         }
-        if (outcome === "ok") break;
+        if (outcome === "ok") {
+          const colour = colourAt(use.file, offset) ?? "none";
+          const allowed = COLOURS[`${use.kind}/${use.form}`];
+          if (allowed && !allowed.includes(colour))
+            colourMisses.push(
+              `${use.kind}/${use.form} ${use.name} as ${colour}: ${use.file}:${use.line}`,
+            );
+          break;
+        }
       }
       report.push({ ...use, outcome, ...(got && outcome !== "ok" ? { got } : {}) });
     }
@@ -251,5 +295,7 @@ describe.skipIf(!root)("behaviour corpus", () => {
       misses: 0,
       summary: {},
     });
+    // Every name the compiler resolves is coloured for what it resolved to.
+    expect(colourMisses).toEqual([]);
   });
 });

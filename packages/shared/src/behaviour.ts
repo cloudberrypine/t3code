@@ -461,8 +461,30 @@ export function analyzeBehaviour(source: string): BehaviourAnalysis {
     }
   }
 
+  // What the file declares that colours a name where it is used (check.py resolves the same):
+  // its variables, which stay uncoloured, and its states, which a request helper takes.
+  const context: Context = {
+    variables: collectVariables(code),
+    states: new Set(
+      code.flatMap((token, i) =>
+        isWord(code[i - 1], "state") && token.kind === "name" ? [token.text] : [],
+      ),
+    ),
+    values: new Set(),
+    objects: new Set(),
+  };
   walkScopes(code, (i, statement, scope) => {
-    if (code[i]!.kind === "name") classifyName(code, i, statement, scope, set);
+    const token = code[i]!;
+    if (token.kind !== "name") return;
+    if (scope?.kind === "enum" || scope?.kind === "list") context.values.add(token.text);
+    // `HomeBurrow::Object home;`: the library's memory, which `o.home.x` reaches.
+    if (i === statement && scope?.kind === "memory" && token.text.endsWith("::Object")) {
+      const field = typedField(code, i);
+      if (field) context.objects.add(field.text);
+    }
+  });
+  walkScopes(code, (i, statement, scope) => {
+    if (code[i]!.kind === "name") classifyName(code, i, statement, scope, set, context);
   });
 
   // Waiting lines: the lines of the wait itself, from its keyword to the end of its call
@@ -519,6 +541,15 @@ export function analyzeBehaviour(source: string): BehaviourAnalysis {
 }
 
 type Setter = (token: BehaviourLexToken | undefined, kind: BehaviourTokenKind) => void;
+
+interface Context {
+  variables: BehaviourVariables;
+  states: ReadonlySet<string>;
+  /** Enum values and listed names (failures, refusals) the file declares. */
+  values: Set<string>;
+  /** Memory fields that hold a library's Object. */
+  objects: Set<string>;
+}
 
 const FLAT_KEYWORDS = new Set(["routine", "activity", "step"]);
 const FLAT_CONTROL = new Set([
@@ -593,11 +624,15 @@ function classifyName(
   statement: number,
   scope: Scope | undefined,
   set: Setter,
+  context: Context,
 ) {
   const token = code[i]!;
   const text = token.text;
   const previous = code[i - 1];
   const next = code[i + 1];
+  // A local, a parameter or a handler's binding has no colour of its own, whatever its name.
+  const declaration = context.variables.uses.get(token);
+  if (declaration && context.variables.types.has(declaration)) return;
 
   if (i === statement && (scope?.kind === "params" || scope?.kind === "memory")) {
     const field = typedField(code, i);
@@ -608,9 +643,40 @@ function classifyName(
     }
   }
 
-  // A field or a method: `climb.done()`, `x.position`, a designated argument `.on = x`.
+  // A field or a method: `climb.done()`, `x.position`, a designated argument `.on = x`. A
+  // designator in a params block's initializer names a param (`.partner_pause_duration = 30s`).
   if (isOp(previous, ".")) {
     if (isOp(next, "(")) set(token, "function");
+    else if (scope?.kind === "init" && inParams(scope)) {
+      let first = i - 1;
+      while (isOp(code[first - 2], ".") && code[first - 1]?.kind === "name") first -= 2;
+      const before = code[first - 1];
+      if (!before || isOp(before, ",") || isOp(before, "{")) set(token, "param");
+    }
+    return;
+  }
+  // A run: the name before its mode or field (`walk.start()`, `walk.gap`), the runs a library
+  // requires, and `on failed(walk)`. Only a run has members a name reaches without a variable.
+  if (
+    isOp(next, ".") &&
+    code[i + 2]?.kind === "name" &&
+    !isOp(previous, ".") &&
+    !CONSTANTS.has(text) &&
+    text !== "request" &&
+    text !== "p" &&
+    text !== "o" &&
+    (isOp(code[i + 3], "(") || !/^[A-Z]/.test(text))
+  ) {
+    set(token, "qualifier");
+    return;
+  }
+  const open = enclosingOpen(code, i);
+  if (
+    open > 0 &&
+    (isWord(code[open - 1], "requires") ||
+      (isWord(code[open - 1], "failed") && isWord(code[open - 2], "on")))
+  ) {
+    set(token, "qualifier");
     return;
   }
   // `p.name` and `o.name`: the unit's params and memory.
@@ -618,10 +684,13 @@ function classifyName(
     const kind = text === "p" ? "param" : "memory";
     set(token, kind);
     set(code[i + 2], kind);
-    // p.dung.stop_above_ground_cells: a parameter path is all params.
+    // p.dung.stop_above_ground_cells: a parameter path is all params. o.home.burrow: a library
+    // Object's fields are its memory.
     if (kind === "param")
       for (let j = i + 3; isOp(code[j], ".") && code[j + 1]?.kind === "name"; j += 2)
         set(code[j + 1], kind);
+    else if (context.objects.has(code[i + 2]!.text) && isOp(code[i + 3], "."))
+      set(code[i + 4], kind);
     return;
   }
 
@@ -658,14 +727,17 @@ function classifyName(
     }
     return;
   }
-  if (text === "availability" && next?.kind === "name") {
+  if ((text === "availability" || text === "exact") && next?.kind === "name") {
     set(token, "keyword");
     set(next, "constant"); // the action
     return;
   }
   if (text === "requests" && isOp(next, "(")) {
+    // `requests(wait)` a policy, `requests(Mate: wait, Poop: park)` each action and its policy.
     set(token, "keyword");
-    set(code[i + 2], "keyword"); // the request policy: park, wait, refuse...
+    const close = closing(code, i + 1);
+    for (let j = i + 2; j < (close < 0 ? code.length : close); j++)
+      if (code[j]!.kind === "name") set(code[j], isOp(code[j + 1], ":") ? "constant" : "keyword");
     return;
   }
   if ((text === "behaviour" || text === "library") && next?.kind === "name") {
@@ -751,9 +823,18 @@ function classifyName(
       else if (next?.kind === "name") set(next, "state");
     } else if ((text === "fail" || text === "refuse") && next?.kind === "name") {
       set(next, "constant");
-    } else if ((text === "send" || text === "discard") && next?.kind === "name") {
-      set(next, "event");
+    } else if (text === "discard" && isOp(next, "(")) {
+      set(code[i + 2], "event");
+    } else if (text === "send" && isOp(next, "(")) {
+      // `send(to, E, .field = e)`: the event is the second argument.
+      const event = code[argumentStarts(code, i + 1)[1] ?? -1];
+      if (event?.kind === "name") set(event, "event");
     }
+    return;
+  }
+  // A compound literal's type: `(TargetQuery){ .free = false }`.
+  if (isOp(previous, "(") && isOp(next, ")") && isOp(code[i + 2], "{")) {
+    set(token, "type");
     return;
   }
 
@@ -762,7 +843,7 @@ function classifyName(
   const declares =
     next?.kind === "name" &&
     !CONTROL.has(next.text) &&
-    !CONSTANTS.has(next.text) &&
+    (!CONSTANTS.has(next.text) || isOp(code[i + 2], "=")) &&
     next.text !== "await";
   if (BUILTIN_TYPES.has(text) || declares || isOp(previous, "->")) {
     set(token, "type");
@@ -780,8 +861,38 @@ function classifyName(
     set(token, "function");
     return;
   }
-  // PascalCase names are catalog values: actions, attributes, failures, refusals, enum values.
-  if (isPascal(text)) set(token, "constant");
+  // A state of the file passed to a request helper (`handle_request(req, Burrowing)`), where no
+  // value of its file has the name. Other PascalCase names are catalog values: actions,
+  // attributes, failures, refusals, enum values.
+  if (
+    context.states.has(text) &&
+    !context.values.has(text) &&
+    (isOp(next, ",") || isOp(next, ")")) &&
+    !(isOp(previous, "(") && isWord(code[i - 2], "perform"))
+  )
+    set(token, "state");
+  else if (isPascal(text)) set(token, "constant");
+}
+
+/** Whether an initializer stands in a params block: `Lib::Params mating = { .a = 1 };`. */
+function inParams(scope: Scope): boolean {
+  for (let current: Scope | undefined = scope; current; current = current.parent)
+    if (current.kind !== "init") return current.kind === "params";
+  return false;
+}
+
+/** The `(` the name at `index` stands in, or -1 (never past a statement's `;` or a brace). */
+function enclosingOpen(code: readonly BehaviourLexToken[], index: number): number {
+  let depth = 0;
+  for (let i = index - 1; i >= 0; i--) {
+    const token = code[i]!;
+    if (isOp(token, ")")) depth++;
+    else if (isOp(token, "(")) {
+      if (depth === 0) return i;
+      depth--;
+    } else if (isOp(token, ";") || isOp(token, "{") || isOp(token, "}")) return -1;
+  }
+  return -1;
 }
 
 // Per-line views for renderers that paint row by row.
