@@ -760,17 +760,13 @@ export function behaviourLineSemantics(source: string): BehaviourLineSemantics {
  * a fragment whose omitted lines would change how a line reads (inside a block comment, inside an
  * `await any { }` block, a statement continued from an omitted line).
  */
-export function createBehaviourRevisionSemantics(
-  contents: {
-    oldContents: string;
-    newContents: string;
-  },
-  // Polyzonia's text data format reads its revisions the same way, with its own analyzer.
-  lineSemantics: (source: string) => BehaviourLineSemantics = behaviourLineSemantics,
-) {
+export function createBehaviourRevisionSemantics(contents: {
+  oldContents: string;
+  newContents: string;
+}) {
   const sides = [contents.oldContents, contents.newContents].map((source) => ({
     lines: source.length <= MAX_ANALYZED ? source.split("\n").map(stripCr) : [],
-    semantics: lineSemantics(source),
+    semantics: behaviourLineSemantics(source),
   }));
   return (side: "additions" | "deletions", line: number, displayed: string) => {
     const entry = sides[side === "additions" ? 1 : 0]!;

@@ -8,6 +8,7 @@ import {
   POLYZONIA_TEXT_TYPES,
   POLYZONIA_TEXT_UNITS,
   analyzePolyzoniaText,
+  createPolyzoniaTextRevisionSemantics,
   highlightPolyzoniaText,
   isPolyzoniaTextLanguage,
   isPolyzoniaTextPath,
@@ -251,6 +252,23 @@ describe("lines", () => {
       source.split("\n"),
     );
     expect(lines[0]!.tokens[0]).toEqual({ content: "level", kind: "keyword" });
+  });
+});
+
+describe("revisions", () => {
+  it("reads a diff row from its full revision, as a comment inside a block comment", () => {
+    const newContents = "/* a\n  cost = 1bp;\n*/\ncost = 2bp;\r\n";
+    const revision = createPolyzoniaTextRevisionSemantics({ oldContents: "", newContents });
+    expect(revision("additions", 2, "  cost = 1bp;\n")?.tokens).toEqual([
+      { start: 0, end: 13, line: 2, kind: "comment" },
+    ]);
+    expect(revision("additions", 4, "cost = 2bp;\r\n")?.tokens.map((token) => token.kind)).toEqual([
+      "state",
+      "number",
+    ]);
+    // A row whose text differs from the revision's keeps the hunk's own reading.
+    expect(revision("additions", 2, "  cost = 3bp;\n")).toBeNull();
+    expect(revision("deletions", 1, "x")).toBeNull();
   });
 });
 

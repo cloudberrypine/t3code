@@ -624,3 +624,24 @@ export function polyzoniaTextBlockLine(
   );
   return block?.line ?? null;
 }
+
+/**
+ * Each full revision read once, its rows matched to a partial diff's by their text, as
+ * createBehaviourRevisionSemantics does for the behaviour language (a hunk inside a block comment).
+ */
+export function createPolyzoniaTextRevisionSemantics(contents: {
+  oldContents: string;
+  newContents: string;
+}) {
+  const stripCr = (text: string) => (text.endsWith("\r") ? text.slice(0, -1) : text);
+  const sides = [contents.oldContents, contents.newContents].map((source) => ({
+    lines: source.length <= MAX_ANALYZED ? source.split("\n").map(stripCr) : [],
+    semantics: polyzoniaTextLineSemantics(source),
+  }));
+  return (side: "additions" | "deletions", line: number, displayed: string) => {
+    const entry = sides[side === "additions" ? 1 : 0]!;
+    const actual = entry.lines[line - 1];
+    if (actual === undefined || stripCr(displayed.replace(/\n$/, "")) !== actual) return null;
+    return { tokens: entry.semantics.tokens.get(line) ?? [], lineKind: null };
+  };
+}

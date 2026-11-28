@@ -13,6 +13,7 @@ import {
   type BehaviourSemanticToken,
 } from "@t3tools/shared/behaviour";
 import {
+  createPolyzoniaTextRevisionSemantics,
   isPolyzoniaTextPath,
   looksLikePolyzoniaText,
   polyzoniaTextLineSemantics,
@@ -35,21 +36,32 @@ interface LineSemantics {
 }
 type Lines = Map<number, LineSemantics>;
 
-type LineAnalyzer = (source: string) => ReturnType<typeof behaviourLineSemantics>;
+interface Analyzer {
+  lines: (source: string) => ReturnType<typeof behaviourLineSemantics>;
+  revisions: typeof createBehaviourRevisionSemantics;
+}
+const BEHAVIOUR: Analyzer = {
+  lines: behaviourLineSemantics,
+  revisions: createBehaviourRevisionSemantics,
+};
+const POLYZONIA_TEXT: Analyzer = {
+  lines: polyzoniaTextLineSemantics,
+  revisions: createPolyzoniaTextRevisionSemantics,
+};
 
 /** The analyzer for a file this painter colours, if it colours it. */
-function analyzerOf(file: FileContents | FileDiffMetadata): LineAnalyzer | null {
-  if (isBehaviourPath(file.name)) return behaviourLineSemantics;
+function analyzerOf(file: FileContents | FileDiffMetadata): Analyzer | null {
+  if (isBehaviourPath(file.name)) return BEHAVIOUR;
   if (!isPolyzoniaTextPath(file.name)) return null;
   const sample =
     "hunks" in file
       ? (file.additionLines[0] ?? file.deletionLines[0] ?? "")
       : (file as FileContents).contents;
-  return looksLikePolyzoniaText(sample) ? polyzoniaTextLineSemantics : null;
+  return looksLikePolyzoniaText(sample) ? POLYZONIA_TEXT : null;
 }
 
-function linesOf(source: string, lineSemantics: LineAnalyzer): Lines {
-  const semantics = lineSemantics(source);
+function linesOf(source: string, analyzer: Analyzer): Lines {
+  const semantics = analyzer.lines(source);
   const lines: Lines = new Map();
   for (const [line, tokens] of semantics.tokens) lines.set(line, { tokens, lineKind: null });
   for (const [line, lineKind] of semantics.lines) {
@@ -89,7 +101,7 @@ export function createBehaviourPainter(loadFiles?: FileDiffContentsLoader) {
     painted.delete(node);
   }
 
-  function analyze(file: FileContents | FileDiffMetadata, analyzer: LineAnalyzer) {
+  function analyze(file: FileContents | FileDiffMetadata, analyzer: Analyzer) {
     const diff = "hunks" in file ? file : null;
     const revision = diff ? revisions.get(diff) : undefined;
     const source = diff ? diff.additionLines : (file as FileContents).contents;
@@ -146,7 +158,7 @@ export function createBehaviourPainter(loadFiles?: FileDiffContentsLoader) {
     return entry;
   }
 
-  function loadRevisions(diff: FileDiffMetadata, analyzer: LineAnalyzer) {
+  function loadRevisions(diff: FileDiffMetadata, analyzer: Analyzer) {
     if (!loadFiles || loading.has(diff)) return;
     loading.add(diff);
     const requestGeneration = generation;
@@ -155,13 +167,10 @@ export function createBehaviourPainter(loadFiles?: FileDiffContentsLoader) {
         if (requestGeneration !== generation) return;
         revisions.set(
           diff,
-          createBehaviourRevisionSemantics(
-            {
-              oldContents: files.oldFile?.contents ?? "",
-              newContents: files.newFile?.contents ?? "",
-            },
-            analyzer,
-          ),
+          analyzer.revisions({
+            oldContents: files.oldFile?.contents ?? "",
+            newContents: files.newFile?.contents ?? "",
+          }),
         );
         for (const [target, current] of mounted) if (current === diff) paint(target, current);
       })
