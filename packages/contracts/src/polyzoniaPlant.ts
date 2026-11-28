@@ -89,6 +89,8 @@ export const PolyzoniaPlantRenderResult = Schema.Union([
     buildSeconds: Schema.Number,
     seconds: Schema.Number,
     pictures: Schema.Array(PolyzoniaPlantPicture),
+    /** Grown, but with something to say: the checkout's CLI did not build, so its last one grew it. */
+    warning: Schema.optionalKey(Schema.String),
   }),
   Schema.Struct({ status: Schema.Literal("unavailable"), reason: Schema.String }),
   /** The render ran and failed (a rule the build refuses, a species it does not know). */

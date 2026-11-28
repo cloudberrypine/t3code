@@ -161,16 +161,16 @@ it("grows the first plant on open and shows each generation on the slider", asyn
   expect(editor.grow).toHaveBeenCalledTimes(1);
   expect(asked(editor)).toEqual({ species: "Fern", seed: 1000, generations: 30 });
   expect(ui.text()).toContain("Grown in 2.1 s (build 0.7 s)");
-  // The last picture first: the plant stopped growing at generation 4.
-  expect(ui.slider().max).toBe("30");
+  // The last picture first: the plant stopped growing at generation 4. It starts at generation
+  // 2, so generations 0 and 1 (the same picture) are left out: 2 to 30 on the slider.
+  expect(ui.slider().max).toBe("28");
   expect(ui.text()).toContain("Generation 4 (grows no more)");
-  await ui.set(ui.slider(), "1");
-  expect(ui.image()!.src).toBe(`data:image/png;base64,${btoa("picture 1")}`);
-  // Its initial generations come grown: the first picture is already its second generation.
+  await ui.set(ui.slider(), "0");
+  expect(ui.image()!.src).toBe(`data:image/png;base64,${btoa("picture 2")}`);
   expect(ui.text()).toContain("Generation 2");
   expect(ui.text()).not.toContain("grows no more");
-  expect(ui.text()).toContain("1 segment, 1 branch, 0 leaves, 0 flowers, 0 fruit");
-  expect(ui.text()).toContain("2 cm wide, 10 cm tall, roots 2 cm deep");
+  expect(ui.text()).toContain("2 segments, 1 branch, 2 leaves, 0 flowers, 0 fruit");
+  expect(ui.text()).toContain("4 cm wide, 20 cm tall, roots 2 cm deep");
   // A plant or a host grows at once; a new seed on Enter.
   await ui.select("Plant", "TreeFern");
   expect(asked(editor)).toEqual({
@@ -335,7 +335,8 @@ it("stops a growth that a newer one replaces, and opens at the file's preview ge
   await ui.select("Plant", "TreeFern");
   expect(signals[0]!.aborted).toBe(true);
   expect(signals[1]!.aborted).toBe(false);
-  expect(ui.slider().value).toBe("3");
+  // Generation 3 is the second picture: the plant starts at 2.
+  expect(ui.slider().value).toBe("1");
   expect(ui.text()).toContain("Generation 3");
   // Rules typed since the picture say so.
   await ui.set(ui.rules()[1]!, "A = F");
@@ -433,4 +434,17 @@ it("says the picture is of an older text while the latest edits grow", async () 
   await ui.click("Grow");
   expect(ui.image()).not.toBeNull();
   expect(ui.text()).toContain("The picture is of an older text. Your latest edits are growing.");
+});
+
+it("says when the checkout's CLI did not build and its last build grew the picture", async () => {
+  selects.clear();
+  resetEditSessionsForTest();
+  const warning = "The checkout's CLI did not build, so its last build grew this: ninja: error";
+  const { element } = editorFor({
+    grow: vi.fn(async (request: PlantGrowthRequest) => ({ ...grown(request), warning })),
+  });
+  await using screen = await render(element(), { router: false });
+  await settle();
+  expect(controls(screen).image()).not.toBeNull();
+  expect(screen.container.textContent).toContain(warning);
 });

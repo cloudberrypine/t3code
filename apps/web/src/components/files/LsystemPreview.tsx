@@ -57,6 +57,17 @@ const NO_HOST = "";
 /** What the toolbar picks: everything a growth asks but the text. */
 type GrowthSettings = Omit<PlantGrowthRequest, "draft">;
 
+/**
+ * The pictures a slider steps through: one a generation. A plant starts at its initial
+ * generation, so the generations asked before it show that one again and are left out.
+ */
+function distinctGenerations<T extends { readonly asked: number; readonly generation: number }>(
+  pictures: readonly T[],
+): readonly T[] {
+  const reached = pictures.filter((picture) => picture.generation <= picture.asked);
+  return reached.length || !pictures.length ? reached : pictures.slice(-1);
+}
+
 const wholeNumber = (text: string, max: number) => {
   if (!/^\d{1,10}$/.test(text.trim())) return null;
   const value = Number(text);
@@ -158,11 +169,17 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
 
   if (!state) return null;
   const result = growth?.result;
-  const pictures = result?.status === "rendered" ? result.pictures : [];
+  const pictures = distinctGenerations(result?.status === "rendered" ? result.pictures : []);
   // First the file's preview generation, else the last one grown.
   const preview = state.base.previewGeneration;
-  const opening = preview !== null && preview > 0 ? preview : Infinity;
-  const index = Math.min(shown ?? opening, pictures.length - 1);
+  const opening =
+    preview !== null && preview > 0
+      ? pictures.findIndex((item) => item.asked >= preview)
+      : pictures.length - 1;
+  const index = Math.min(
+    shown ?? (opening < 0 ? pictures.length - 1 : opening),
+    pictures.length - 1,
+  );
   const picture = index >= 0 ? pictures[index] : undefined;
 
   const save = async () => {
@@ -354,6 +371,11 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
       {picture && editsNote && !growthNote && (
         <div className="shrink-0 border-t border-border/60 px-3 py-1.5 text-2xs text-muted-foreground">
           {editsNote}
+        </div>
+      )}
+      {picture && result?.status === "rendered" && result.warning && (
+        <div className="shrink-0 whitespace-pre-wrap border-t border-border/60 px-3 py-1.5 text-2xs text-warning">
+          {result.warning}
         </div>
       )}
       {picture && growthNote && (

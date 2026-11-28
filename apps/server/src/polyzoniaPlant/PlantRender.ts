@@ -24,6 +24,7 @@ import {
   runCommand,
   runPython,
   tail,
+  type MeshValidatorRun,
   type RunCommand,
 } from "../polyzoniaMesh/MeshValidator.ts";
 
@@ -180,15 +181,38 @@ export interface RenderPlantOptions {
 }
 
 /**
- * The tool's own answers for a checkout whose CLI predates installed L-systems or is not built:
- * the CLI is built once. Matched whole, so an error that quotes them (a rule's text) is not one.
+ * The tool's answers when the checkout's CLI is older than the plant render or the L-system
+ * install, or not built (an old one prints its usage for an unknown command). Matched whole, so
+ * an error that quotes them (a rule's text) is not one.
  */
-const CLI_BUILD_NEEDED = [
+const CLI_TOO_OLD = [
+  /^build\/polyzonia plant-render failed: usage: polyzonia /,
   /^build\/polyzonia plant-render failed: plant-render: unknown option --lsystem(?: \(|$)/,
   /^.+[\\/]build[\\/]\S+ is not built: run \.\/dev build release:cli first$/,
   /^build\/polyzonia (?:did not report the installed L-system look|rejected the L-system table format \(.*\)): run \.\/dev build release:cli once$/s,
 ];
-const needsCliBuild = (reason: string) => CLI_BUILD_NEEDED.some((pattern) => pattern.test(reason));
+const cliTooOld = (reason: string) => CLI_TOO_OLD.some((pattern) => pattern.test(reason));
+
+/** An answer short enough to read: its first lines, never a whole usage text. */
+function brief(text: string) {
+  const lines = text.trim().split("\n");
+  const kept = lines.slice(0, 8).join("\n").slice(0, 900);
+  return kept.length < text.trim().length ? `${kept}…` : kept;
+}
+
+/** The checkout's CLI build's fault, from its result line or its output, or null when it built. */
+function buildFault(run: MeshValidatorRun): string | null {
+  const line = run.stdout.trim().split("\n").at(-1) ?? "";
+  let result: { ok?: unknown; error?: unknown } = {};
+  try {
+    result = JSON.parse(line) as typeof result;
+  } catch {
+    // Not a result line: the output says why.
+  }
+  if (run.code === 0 && !run.error && result.ok !== false) return null;
+  if (typeof result.error === "string") return brief(result.error);
+  return brief(tail(`${run.stdout}\n${run.stderr}`) || run.error?.message || `exit ${run.code}`);
+}
 
 /** Whether `dir` is in a polyzonia-rewrite checkout (a folder above with `dev` and data/lsystems). */
 async function inAnyCheckout(dir: string): Promise<boolean> {
@@ -321,36 +345,24 @@ export async function renderPolyzoniaPlant(
       const shownArgs = args.map((arg) =>
         arg === copy || arg === out ? NodePath.basename(arg) : arg,
       );
+      // The checkout's CLI first, however old it is: under a second when it is current. A build
+      // that fails leaves the last one to grow with, and says so.
       const began = performance.now();
-      let { command, result } = await runPython(run, args, root, runOptions, renders);
-      let buildSeconds = 0;
-      // The first try and the build, when it took one: the retry adds its own seconds.
-      let before = 0;
-      const first = result.error ? null : parsePlantResult(result.stdout);
-      if (typeof first === "string" && needsCliBuild(first)) {
-        // Once after the checkout updates: then every edit grows with no build.
-        const started = performance.now();
-        const build = await runPython(
-          run,
-          ["dev", "build", "release:cli"],
-          root,
-          runOptions,
-          renders,
-        );
-        const built = performance.now();
-        buildSeconds = (built - started) / 1000;
-        before = (built - began) / 1000;
-        if (build.result.error || build.result.code !== 0)
-          return {
-            status: "failed",
-            command: `${build.command} dev build release:cli`,
-            reason: signal?.aborted
-              ? "The growth was stopped."
-              : (build.result.error?.message ??
-                tail(`${build.result.stdout}\n${build.result.stderr}`)),
-          };
-        ({ command, result } = await runPython(run, args, root, runOptions, renders));
-      }
+      const build = await runPython(
+        run,
+        ["dev", "build", "release:cli"],
+        root,
+        runOptions,
+        renders,
+      );
+      const buildSeconds = (performance.now() - began) / 1000;
+      if (build.result.error?.code === "ENOENT")
+        return { status: "unavailable", reason: `${build.command} could not start (not found).` };
+      if (signal?.aborted) return { status: "unavailable", reason: "The growth was stopped." };
+      const buildNeeds = devNeedsPython(build.result);
+      if (buildNeeds) return { status: "unavailable", reason: buildNeeds };
+      const notBuilt = buildFault(build.result);
+      const { command, result } = await runPython(run, args, root, runOptions, renders);
       const commandShown = [command, ...shownArgs].join(" ");
       if (result.error) {
         if (result.error.code === "ENOENT")
@@ -372,11 +384,24 @@ export async function renderPolyzoniaPlant(
         // The tool names the copy by its path: the user knows it as their file, edited.
         const named = (text: string) =>
           text.replaceAll(copy, `${NodePath.basename(file)} (as edited)`);
+        if (cliTooOld(parsed))
+          return notBuilt
+            ? {
+                status: "failed",
+                command: `${build.command} dev build release:cli`,
+                reason: `The checkout's CLI is too old to grow plants, and it did not build: ${notBuilt}`,
+              }
+            : {
+                status: "failed",
+                command: commandShown,
+                reason:
+                  "The checkout's CLI is too old to grow plants. Run ./dev build release:cli in the checkout.",
+              };
         const more = result.stderr.trim() && !result.stderr.includes(parsed);
         return {
           status: "failed",
           command: commandShown,
-          reason: named(`${parsed}.${more ? `\n${tail(result.stderr)}` : ""}`),
+          reason: brief(named(`${parsed}.${more ? `\n${tail(result.stderr)}` : ""}`)),
         };
       }
       if (parsed.pictures.length > MAX_PICTURES)
@@ -431,7 +456,12 @@ export async function renderPolyzoniaPlant(
         root,
         species,
         buildSeconds: buildSeconds + parsed.buildSeconds,
-        seconds: before + parsed.seconds,
+        seconds: buildSeconds + parsed.seconds,
+        ...(notBuilt
+          ? {
+              warning: `The checkout's CLI did not build, so its last build grew this: ${notBuilt}`,
+            }
+          : {}),
         pictures,
       };
     } finally {

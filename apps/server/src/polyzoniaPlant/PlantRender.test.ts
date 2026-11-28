@@ -49,10 +49,22 @@ function checkout(files: Record<string, string | null> = {}) {
 
 const DRAFT = '{"ruleContexts": [{"rule": "A = F[+A]"}]}';
 
+const BUILT = { code: 0, stdout: '{"dev": "build", "ok": true}', stderr: "" };
+/** Answers the CLI build as built and the render with `render`. */
+const withBuild =
+  (render: RunCommand): RunCommand =>
+  (command, args, cwd, options) =>
+    args[1] === "build" ? Promise.resolve(BUILT) : render(command, args, cwd, options);
+/** The old CLI's answer to a command it does not know: its usage, every command's options. */
+const USAGE = `build/polyzonia plant-render failed: usage: polyzonia run [--seed N] [--level L]\n${"  polyzonia other [--flag]\n".repeat(40)}`;
+
 /** A fake ./dev, run by the real python3: writes a picture a generation and prints the result line. */
 const FAKE_DEV = [
   "import json, os, sys",
   "args = sys.argv[1:]",
+  'if args[:2] == ["build", "release:cli"]:',
+  '    print(json.dumps({"dev": "build", "ok": True, "changes": "none"}))',
+  "    sys.exit(0)",
   'out = args[args.index("--out") + 1]',
   'last = int(args[args.index("--generations") + 1].split("..")[1])',
   'folder = out[: -len(".png")] + ".pictures"',
@@ -165,10 +177,11 @@ describe("growing a plant", () => {
         "python3 dev plant render TreeFern --lsystem draft.json --seed 7 --generations 0..2 --out TreeFern.sheet.png",
       root,
       species: "TreeFern",
-      buildSeconds: 0,
-      seconds: 0.4,
     });
     if (result.status !== "rendered") return;
+    // The build's seconds, then the tool's own 0.4 s.
+    expect(result.buildSeconds).toBeGreaterThan(0);
+    expect(result.seconds).toBeGreaterThanOrEqual(result.buildSeconds + 0.4);
     expect(result.pictures.map((picture) => picture.generation)).toEqual([0, 1, 2]);
     expect(result.pictures[2]).toEqual({
       asked: 2,
@@ -189,13 +202,14 @@ describe("growing a plant", () => {
     });
   });
 
-  it("grows the view's text as a copy outside the checkout, with no build", async () => {
+  it("builds the checkout's CLI first, then grows the view's text as a copy outside it", async () => {
     const { root, fern } = checkout({ dev: FAKE_DEV });
     const calls: string[][] = [];
     let grown = "";
     const run: RunCommand = (command, args, cwd, options) => {
       calls.push([...args]);
-      grown = NodeFS.readFileSync(args[args.indexOf("--lsystem") + 1]!, "utf8");
+      if (args.includes("--lsystem"))
+        grown = NodeFS.readFileSync(args[args.indexOf("--lsystem") + 1]!, "utf8");
       return runCommand(command, args, cwd, options);
     };
     const result = await renderPolyzoniaPlant(fern, {
@@ -207,17 +221,21 @@ describe("growing a plant", () => {
       run,
     });
     expect(result.status).toBe("rendered");
+    expect(result).not.toHaveProperty("warning");
     expect(grown).toBe(DRAFT);
-    const copy = calls[0]![calls[0]!.indexOf("--lsystem") + 1]!;
+    expect(calls.map((args) => args.slice(0, 3).join(" "))).toEqual([
+      "dev build release:cli",
+      "dev plant render",
+    ]);
+    const copy = calls[1]![calls[1]!.indexOf("--lsystem") + 1]!;
     expect(NodePath.relative(root, copy).startsWith("..")).toBe(true);
-    // The copy is the render's, gone with its folder, and only one run: no build.
+    // The copy is the render's, gone with its folder.
     expect(NodeFS.existsSync(copy)).toBe(false);
-    expect(calls).toHaveLength(1);
   });
 
   it("names a fault in the edited text by the file, not by its copy's path", async () => {
     const { root, fern } = checkout();
-    const run: RunCommand = async (_command, args) => {
+    const run = withBuild(async (_command, args) => {
       const copy = args[args.indexOf("--lsystem") + 1]!;
       const error = `${copy}:2:20: error: Expecting ':' delimiter`;
       return {
@@ -225,7 +243,7 @@ describe("growing a plant", () => {
         stdout: JSON.stringify({ ok: false, error }),
         stderr: `dev plant: ${error}`,
       };
-    };
+    });
     expect(
       await renderPolyzoniaPlant(fern, {
         workspaceRoot: root,
@@ -241,24 +259,9 @@ describe("growing a plant", () => {
     });
   });
 
-  it("builds an older checkout's CLI once, then grows the copy", async () => {
+  it("says in a line that the CLI is too old, never its usage, and grows by the last build", async () => {
     const { root, fern } = checkout();
-    const answers = [
-      {
-        ok: false,
-        error:
-          "build/polyzonia plant-render failed: plant-render: unknown option --lsystem (polyzonia with no command lists each command's options)",
-      },
-      { ok: true },
-      { ok: true, pictures: [], build_s: 0, s: 0.4 },
-    ];
-    const calls: string[][] = [];
-    const run: RunCommand = async (_command, args) => {
-      calls.push([...args]);
-      const answer = answers[calls.length - 1]!;
-      return { code: answer.ok ? 0 : 1, stdout: JSON.stringify(answer), stderr: "" };
-    };
-    const grow = () =>
+    const grow = (run: RunCommand) =>
       renderPolyzoniaPlant(fern, {
         workspaceRoot: root,
         species: "Fern",
@@ -267,56 +270,50 @@ describe("growing a plant", () => {
         draft: DRAFT,
         run,
       });
-    const grown = await grow();
-    expect(grown).toMatchObject({ status: "rendered", pictures: [] });
-    // The whole wait: the first try and the build, then the retry's own 0.4 s.
-    if (grown.status === "rendered")
-      expect(grown.seconds).toBeGreaterThanOrEqual(grown.buildSeconds + 0.4);
-    expect(calls.map((args) => args.slice(0, 3).join(" "))).toEqual([
-      "dev plant render",
-      "dev build release:cli",
-      "dev plant render",
-    ]);
-    // A build that fails is the answer, with its own command.
-    calls.length = 0;
-    const failing: RunCommand = async (_command, args) => {
-      calls.push([...args]);
-      return calls.length === 1
-        ? {
-            code: 1,
-            stdout: JSON.stringify({
-              ok: false,
-              error:
-                "build/polyzonia did not report the installed L-system look: run ./dev build release:cli once",
-            }),
-            stderr: "",
-          }
-        : { code: 1, stdout: "", stderr: "ninja: error: compile failed" };
-    };
+    const answer = (ok: boolean, line: object) => ({
+      code: ok ? 0 : 1,
+      stdout: JSON.stringify(line),
+      stderr: "",
+    });
+    const oldCli = answer(false, { ok: false, error: USAGE });
+    const failedBuild = answer(false, { ok: false, error: "ninja: error: compile failed" });
+    // The build failed and the CLI it left cannot grow plants: the build's fault, in a line.
     expect(
-      await renderPolyzoniaPlant(fern, {
-        workspaceRoot: root,
-        species: "Fern",
-        seed: 1,
-        generations: 0,
-        draft: DRAFT,
-        run: failing,
-      }),
+      await grow(async (_command, args) => (args[1] === "build" ? failedBuild : oldCli)),
     ).toEqual({
       status: "failed",
       command: "python3 dev build release:cli",
-      reason: "ninja: error: compile failed",
+      reason:
+        "The checkout's CLI is too old to grow plants, and it did not build: ninja: error: compile failed",
     });
+    // Built, yet answered so (another build replaced it meanwhile): what to run, in a line.
+    expect(await grow(withBuild(async () => oldCli))).toMatchObject({
+      status: "failed",
+      reason:
+        "The checkout's CLI is too old to grow plants. Run ./dev build release:cli in the checkout.",
+    });
+    // The build failed, the last one grows it: grown, and said.
+    const grown = await grow(async (_command, args) =>
+      args[1] === "build" ? failedBuild : answer(true, { ok: true, pictures: [], s: 0.4 }),
+    );
+    expect(grown).toMatchObject({
+      status: "rendered",
+      warning:
+        "The checkout's CLI did not build, so its last build grew this: ninja: error: compile failed",
+    });
+    // The time shown counts the build.
+    if (grown.status === "rendered")
+      expect(grown.seconds).toBeGreaterThanOrEqual(grown.buildSeconds + 0.4);
   });
 
-  it("builds nothing for an error in the text that quotes the old CLI's words", async () => {
+  it("takes an error in the text that quotes the old CLI's words as the text's", async () => {
     const { root, fern } = checkout();
-    const calls: string[][] = [];
-    const error = "Fern.json:3:9: error: unexpected 'unknown option --lsystem'";
-    const run: RunCommand = async (_command, args) => {
-      calls.push([...args]);
-      return { code: 1, stdout: JSON.stringify({ ok: false, error }), stderr: "" };
-    };
+    const error = "Fern.json:3:9: error: unexpected 'usage: polyzonia run'";
+    const run = withBuild(async () => ({
+      code: 1,
+      stdout: JSON.stringify({ ok: false, error }),
+      stderr: "",
+    }));
     expect(
       await renderPolyzoniaPlant(fern, {
         workspaceRoot: root,
@@ -327,7 +324,29 @@ describe("growing a plant", () => {
         run,
       }),
     ).toMatchObject({ status: "failed", reason: `${error}.` });
-    expect(calls).toHaveLength(1);
+  });
+
+  it("shortens a long answer to its first lines", async () => {
+    const { root, fern } = checkout();
+    const error = Array.from({ length: 40 }, (_, i) => `line ${i}`).join("\n");
+    const run = withBuild(async () => ({
+      code: 1,
+      stdout: JSON.stringify({ ok: false, error }),
+      stderr: "",
+    }));
+    const result = await renderPolyzoniaPlant(fern, {
+      workspaceRoot: root,
+      species: "Fern",
+      seed: 1,
+      generations: 0,
+      draft: DRAFT,
+      run,
+    });
+    expect(result).toMatchObject({ status: "failed" });
+    if (result.status === "failed") {
+      expect(result.reason.split("\n")).toHaveLength(8);
+      expect(result.reason.endsWith("line 7…")).toBe(true);
+    }
   });
 
   it("puts its copy outside every checkout, even when the temporary folder is in one", async () => {
@@ -337,10 +356,10 @@ describe("growing a plant", () => {
     vi.stubEnv("TMPDIR", local);
     try {
       let copy = "";
-      const run: RunCommand = async (_command, args) => {
+      const run = withBuild(async (_command, args) => {
         copy = args[args.indexOf("--lsystem") + 1]!;
         return { code: 1, stdout: JSON.stringify({ ok: false, error: "stop here" }), stderr: "" };
-      };
+      });
       await renderPolyzoniaPlant(fern, {
         workspaceRoot: root,
         species: "Fern",
@@ -359,10 +378,10 @@ describe("growing a plant", () => {
   it("passes a host, and the tool's work goes to a folder of its own that is gone after", async () => {
     const { root, fern } = checkout();
     const calls: { args: readonly string[]; scratch: string | undefined }[] = [];
-    const run: RunCommand = async (_command, args, _cwd, options) => {
+    const run = withBuild(async (_command, args, _cwd, options) => {
       calls.push({ args, scratch: options?.env?.PZ_SCRATCH });
       return { code: 1, stdout: JSON.stringify({ ok: false, error: "no such rule" }), stderr: "" };
-    };
+    });
     const result = await renderPolyzoniaPlant(fern, {
       workspaceRoot: root,
       species: "Fern",
