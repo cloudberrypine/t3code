@@ -6,7 +6,10 @@ import { render } from "../../../test/render";
 import { SourceDefinitionPicker } from "./SourceDefinitionPicker";
 
 it("lists several results under the clicked name and opens the one chosen", async () => {
-  const rect = new DOMRect(120, 200, 50, 16);
+  // The clicked name moves (a scroll) before the menu opens: it opens where the name is now.
+  let rect = new DOMRect(120, 900, 50, 16);
+  const anchor = { getBoundingClientRect: () => rect };
+  rect = new DOMRect(120, 200, 50, 16);
   const choose = vi.fn();
   const onClose = vi.fn();
   const definitions = [
@@ -14,7 +17,10 @@ it("lists several results under the clicked name and opens the one chosen", asyn
     { path: "species/Fox/Fox.beh", line: 12, text: "if (tired(self)) await Rest();" },
   ];
   await using screen = await render(
-    <SourceDefinitionPicker picker={{ open: true, rect, definitions, choose }} onClose={onClose} />,
+    <SourceDefinitionPicker
+      picker={{ open: true, anchor, definitions, choose }}
+      onClose={onClose}
+    />,
   );
   const use = page.getByRole("menuitem", { name: /tired\(self\)/ });
   await expect.element(use).toBeVisible();
@@ -31,7 +37,10 @@ it("lists several results under the clicked name and opens the one chosen", asyn
   expect(choose).toHaveBeenCalledWith(definitions[1]);
 
   await screen.rerender(
-    <SourceDefinitionPicker picker={{ open: true, rect, definitions, choose }} onClose={onClose} />,
+    <SourceDefinitionPicker
+      picker={{ open: true, anchor, definitions, choose }}
+      onClose={onClose}
+    />,
   );
   await userEvent.keyboard("{Escape}");
   await vi.waitFor(() => expect(onClose).toHaveBeenCalled());

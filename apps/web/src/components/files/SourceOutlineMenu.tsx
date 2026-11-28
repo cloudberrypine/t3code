@@ -84,6 +84,7 @@ export function SourceOutlineMenu({
               style={query ? undefined : { paddingInlineStart: `${entry.depth}rem` }}
             >
               <MenuItemLabel>{entry.name}</MenuItemLabel>
+              {/* The behaviour language's own words (state, fn, param), code that stays English. */}
               <MenuItemDetail>{entry.kind}</MenuItemDetail>
             </span>
           </MenuItem>

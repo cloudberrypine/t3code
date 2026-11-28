@@ -806,6 +806,34 @@ it.layer(layerTest, { excludeTestServices: true })("WorkspaceEntries", (it) => {
       }),
     );
 
+    it.effect.each([{ git: false }, { git: true }])(
+      "searches only the files of the extensions asked for, before the limit (git: $git)",
+      ({ git }) =>
+        Effect.gen(function* () {
+          const cwd = yield* makeTempDir({ prefix: "t3code-workspace-content-extensions-", git });
+          // Other files' matches come first and fill the limit without the filter.
+          yield* writeTextFile(cwd, "a/start.c", "start();\n".repeat(5));
+          yield* writeTextFile(cwd, "species/Fox/Fox.beh", "walk.start();\n");
+          yield* writeTextFile(cwd, "libraries/home.pzb", "start\n");
+
+          const workspaceEntries = yield* WorkspaceEntries.WorkspaceEntries;
+          const result = yield* workspaceEntries.searchContents({
+            cwd,
+            query: "start",
+            limit: 2,
+            caseSensitive: true,
+            wholeWord: false,
+            useRegex: false,
+            fileExtensions: [".beh", ".pzb"],
+          });
+
+          expect(result.matches.map((match) => match.path).sort()).toEqual([
+            "libraries/home.pzb",
+            "species/Fox/Fox.beh",
+          ]);
+        }),
+    );
+
     it.effect("finds later whole-word matches in a file after rejected raw matches", () =>
       Effect.gen(function* () {
         const cwd = yield* makeTempDir({ prefix: "t3code-workspace-content-late-whole-word-" });

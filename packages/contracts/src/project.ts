@@ -312,6 +312,11 @@ export const ProjectSearchContentsInput = Schema.Struct({
   caseSensitive: Schema.Boolean,
   wholeWord: Schema.Boolean,
   useRegex: Schema.Boolean,
+  // Only files whose names end in one of these (".beh"), before the limit applies. A server
+  // without the field searches every file.
+  fileExtensions: Schema.optional(
+    Schema.Array(Schema.String.check(Schema.isPattern(/^\.[A-Za-z0-9]+$/))),
+  ),
 });
 export type ProjectSearchContentsInput = typeof ProjectSearchContentsInput.Type;
 

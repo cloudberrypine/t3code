@@ -144,7 +144,7 @@ export function useSourceCodeNavigation(input: {
         uses: true,
         read: async (relativePath) =>
           success(await read({ environmentId, input: { cwd, relativePath } })),
-        search: async (query) =>
+        search: async (query, options) =>
           success(
             await search({
               environmentId,
@@ -155,6 +155,9 @@ export function useSourceCodeNavigation(input: {
                 caseSensitive: true,
                 wholeWord: false,
                 useRegex: true,
+                ...(options?.fileExtensions
+                  ? { fileExtensions: [...options.fileExtensions] }
+                  : {}),
               },
             }),
           ),

@@ -15,6 +15,7 @@ import {
 } from "~/hooks/useDefinitionNavigation";
 import {
   createAngelScriptClickNavigation,
+  type NavigationAnchor,
   type NavigationHover,
 } from "~/lib/angelScriptNavigation";
 import { createAngelScriptPainter } from "~/lib/angelScriptRendering";
@@ -87,12 +88,12 @@ export function useFileSourceNavigation({
   const choose = (
     definitions: DefinitionChoice[],
     open: (definition: Definition) => void,
-    rect: DOMRect | undefined,
+    anchor: NavigationAnchor | undefined,
   ) => {
-    if (!rect) return;
+    if (!anchor) return;
     setPicker({
       open: true,
-      rect,
+      anchor,
       definitions,
       choose: (definition) => {
         setPicker((current) => current && { ...current, open: false });
@@ -125,8 +126,8 @@ export function useFileSourceNavigation({
   };
   // Hover is the behaviour language's: AngelScript and C++ keep their click alone.
   const navigation = createAngelScriptClickNavigation(
-    (file, offset, isCurrent, rect) =>
-      handleDefinitionClick(file, offset, isCurrent, undefined, rect),
+    (file, offset, isCurrent, anchor) =>
+      handleDefinitionClick(file, offset, isCurrent, undefined, anchor),
     api,
     {
       hover: showHover,

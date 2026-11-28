@@ -1311,3 +1311,20 @@ bindings {
     ]);
   });
 });
+
+describe("a unit's blocks", () => {
+  it("links a unit's params and memory words, each opening itself, and no other block word", () => {
+    const source = "library Home {\n  params {\n    int reach = 3;\n  }\n  memory {\n    entity den;\n  }\n  state Go() {\n    params_of(den);\n  }\n}\n";
+    const links = behaviourNavigationTargets(source).map((link) =>
+      source.slice(link.start, link.end),
+    );
+    expect(links.filter((text) => text === "params" || text === "memory")).toEqual([
+      "params",
+      "memory",
+    ]);
+    const file = { path: "libraries/home.beh", contents: source };
+    expect(resolveBehaviourDefinitions([file], source.indexOf("memory"))).toEqual([
+      { path: "libraries/home.beh", line: 5 },
+    ]);
+  });
+});

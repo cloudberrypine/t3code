@@ -138,7 +138,8 @@ describe.skipIf(!root)("behaviour corpus", () => {
         ? core.replaceAll(/\\(.)/g, "$1")
         : undefined;
     };
-    const search = async (query: string) => {
+    // As the environment's search answers: at most 500 matches (the clients' limit).
+    const search = async (query: string, _options?: { fileExtensions?: readonly string[] }) => {
       const pattern = new RegExp(query);
       const word = literal(query);
       const matches = behFiles.flatMap((path) =>
@@ -148,7 +149,7 @@ describe.skipIf(!root)("behaviour corpus", () => {
             : [],
         ),
       );
-      return { matches, truncated: false };
+      return { matches: matches.slice(0, 500), truncated: matches.length > 500 };
     };
     // The environment's file search by exact name, over the whole checkout.
     const allFiles = NodeFS.readdirSync(checkout, { recursive: true, encoding: "utf8" })
@@ -499,12 +500,21 @@ describe.skipIf(!root)("behaviour corpus", () => {
         // The oracle lists a use once per line, as the uses here are.
         // What the compiler checks: a file it fails (an error case) or never reads has no uses.
         const missing = [...uses].filter((use) => !listed.has(use) && use !== place);
-        // `Enum::Value` names its enum too, which the compiler records as the value alone.
+        // `Enum::Value` names its enum too, which the compiler records as the value alone. It
+        // records no use on the declaration's own line (`for (int i = 0; i < n; i++)`), and a
+        // block's own `p.x` and `o.x` as the field's.
+        const receiver = { Params: /\bp\./, Object: /\bo\./ }[name];
         const extra = [...listed].filter(
           (use) =>
             !uses.has(use) &&
+            use !== place &&
             checked.has(use.split(":")[0]!) &&
-            !(named.get(use) ?? []).some((whole) => whole.startsWith(`${name}::`)),
+            !(named.get(use) ?? []).some((whole) => whole.startsWith(`${name}::`)) &&
+            !(
+              receiver &&
+              use.startsWith(`${file}:`) &&
+              receiver.test(contents.split("\n")[Number(use.split(":")[1]) - 1]!)
+            ),
         );
         if (missing.length || extra.length)
           misses.push(`${key} ${kind}: missing ${missing.join(" ")} extra ${extra.join(" ")}`);

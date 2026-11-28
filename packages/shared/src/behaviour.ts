@@ -1616,7 +1616,8 @@ export function behaviourNavigationTargets(
   walkScopes(tokens, (i, _statement, scope) => {
     units[i] = scope?.unit ?? "";
   });
-  const valueType = localTypes(tokens, variables, behaviourIndex("", source), units);
+  const index = behaviourIndex("", source);
+  const valueType = localTypes(tokens, variables, index, units);
   for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i]!;
     const { line, start, end } = token;
@@ -1625,8 +1626,10 @@ export function behaviourNavigationTargets(
     if (path) targets.push({ line: path.line, start: path.start + 1, end: path.end - 1 });
     if (token.kind !== "name") continue;
     if (!variables.uses.has(token)) {
-      // `requests(Mate: wait)` names an action; `requests(wait)` a policy.
-      if (inert.has(start) && !isOp(tokens[i + 1], ":")) continue;
+      // `requests(Mate: wait)` names an action; `requests(wait)` a policy. A unit's `params {`
+      // and `memory {` declare its Lib::Params and Lib::Object.
+      const block = unitBlockAt(tokens, i, index.units.get(units[i] ?? ""));
+      if (inert.has(start) && !isOp(tokens[i + 1], ":") && !block) continue;
       if (BUILTIN_TYPES.has(token.text) || CONSTANTS.has(token.text)) continue;
       if (token.text === "request" || token.text === "self") continue;
       if (isBuiltin(tokens, i, variables, valueType)) continue;
@@ -2668,8 +2671,9 @@ export function rankBehaviourDefinitions(
     if (!isOp(code[index - 1], ".")) return pushParameter(code, open, token, source.path);
     return rankSites(r.indexes.flatMap((decl) => [decl.input.get(token.text) ?? []].flat()));
   }
-  // A declaration opens itself: a binding's parameter, a field, a listed name.
+  // A declaration opens itself: a binding's parameter, a field, a listed name, a unit's block.
   if (local.declared.has(token.start) && !symbol.unit) return self;
+  if (unitBlockAt(code, index, local.units.get(r.here))) return self;
   let found: Found[];
   let settles = true;
   if (symbol.unit) {
@@ -2905,13 +2909,12 @@ export interface BehaviourOutlineEntry {
 export function behaviourOutline(path: string, source: string): BehaviourOutlineEntry[] {
   if (isFlatBehaviour(source)) return [];
   const index = behaviourIndex(path, source);
-  const lines = source.split("\n");
+  const code = codeOf(source);
   const entries: BehaviourOutlineEntry[] = [];
   const add = (name: string, kind: BehaviourOutlineKind, line: number, depth: number) =>
     entries.push({ name, kind, line, depth });
   for (const [name, unit] of index.units) {
-    const word = /^\s*(\w+)/.exec(lines[unit.line - 1] ?? "")?.[1];
-    add(name, word === "library" ? "library" : "behaviour", unit.line, 0);
+    add(name, isWord(unitWord(code, unit), "library") ? "library" : "behaviour", unit.line, 0);
     if (unit.paramsBlock) add("params", "params", unit.paramsBlock.line, 1);
     for (const [field, site] of unit.params) add(field, "param", site.line, 2);
     if (unit.memoryBlock) add("memory", "memory", unit.memoryBlock.line, 1);
@@ -2972,36 +2975,65 @@ export function behaviourDeclarationAt(
   path: string,
   source: string,
   offset: number,
-): { name: string; line: number; unit: string; local: boolean } | null {
+): { name: string; line: number; start: number; unit: string; local: boolean } | null {
   if (isFlatBehaviour(source)) return null;
   const code = codeOf(source);
-  const token = code.find((entry) => entry.start <= offset && offset < entry.end);
+  const at = code.findIndex((entry) => entry.start <= offset && offset < entry.end);
+  const token = code[at];
   if (token?.kind !== "name") return null;
   const name = token.text.split("::").at(-1)!;
-  if (offset < token.end - name.length) return null;
+  const start = token.end - name.length;
+  if (offset < start) return null;
   const unit = unitAt(source, token.start + 1);
   const index = behaviourIndex(path, source);
   const site = index.units.get(unit);
+  const found = (bare: string, local: boolean) => ({
+    name: bare,
+    line: token.line,
+    start,
+    unit,
+    local,
+  });
   // `params {` and `memory {`: the unit's `Lib::Params` and `Lib::Object`.
-  const at = code.indexOf(token);
-  if (site && isOp(code[at + 1], "{") && (name === "params" || name === "memory")) {
-    const block = name === "params" ? site.paramsBlock : site.memoryBlock;
-    if (block?.line === token.line)
-      return {
-        name: name === "params" ? "Params" : "Object",
-        line: token.line,
-        unit,
-        local: false,
-      };
-  }
-  // A unit's params and memory fields are named by other files (`Lib::Params x = { .f = 1 }`).
-  const field = [site?.params.get(name), site?.memory.get(name)].some(
-    (member) => member?.line === token.line,
-  );
-  if (behaviourVariables(code).uses.get(token) === token)
-    return { name, line: token.line, unit, local: !field };
-  if (index.declared.has(token.start)) return { name, line: token.line, unit, local: false };
+  if (unitBlockAt(code, at, site)) return found(BLOCK_TYPES[name]!, false);
+  // A unit's params and memory fields are named by other files (`Lib::Params x = { .f = 1 }`),
+  // and a library callable's parameters by its callers (`Lib::f(.reach = 3)`).
+  const library = site !== undefined && isWord(unitWord(code, site), "library");
+  const callables = library ? [...site.states.values(), ...site.fns.values()] : [];
+  const named = [
+    site?.params.get(name),
+    site?.memory.get(name),
+    ...callables.map((callable) => callable.params.get(name)),
+  ].some((member) => member?.line === token.line);
+  if (behaviourVariables(code).uses.get(token) === token) return found(name, !named);
+  if (index.declared.has(token.start)) return found(name, false);
   return null;
+}
+
+/** `params {` and `memory {` of a unit: the names its includers give them. */
+const BLOCK_TYPES: Record<string, string> = { params: "Params", memory: "Object" };
+
+/** Whether `code[at]` is the word of a unit's own `params {` or `memory {` block. */
+function unitBlockAt(
+  code: readonly BehaviourLexToken[],
+  at: number,
+  site: UnitSite | undefined,
+): boolean {
+  const token = code[at];
+  if (!site || !token || !Object.hasOwn(BLOCK_TYPES, token.text)) return false;
+  const block = token.text === "params" ? site.paramsBlock : site.memoryBlock;
+  return block?.line === token.line && isOp(code[at + 1], "{");
+}
+
+/** The word that opens a unit (`behaviour` or `library`), before its name, on any line. */
+function unitWord(code: readonly BehaviourLexToken[], site: BehaviourSite) {
+  const at = code.findIndex(
+    (token, i) =>
+      token.line === site.line &&
+      i > 0 &&
+      (isWord(code[i - 1], "behaviour") || isWord(code[i - 1], "library")),
+  );
+  return at > 0 ? code[at - 1] : undefined;
 }
 
 /**

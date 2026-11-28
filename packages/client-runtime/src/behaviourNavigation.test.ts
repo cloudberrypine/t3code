@@ -167,7 +167,8 @@ bindings {
       search,
     });
   expect(await resolve("distance")).toEqual([{ path: "behaviours/engine.beh", line: 2 }]);
-  expect(search).toHaveBeenCalledWith('flight\\.beh"');
+  // In the .beh files only, before the search's cap.
+  expect(search).toHaveBeenCalledWith('flight\\.beh"', { fileExtensions: [".beh", ".pzb"] });
   // The species' catalog, not the test program's: species come first.
   expect(await resolve("Hunt")).toEqual([{ path: "species/Bird/Bird.beh", line: 7 }]);
 });
@@ -431,4 +432,52 @@ behaviour Owl {
   // A struct nothing names, and a name that declares nothing.
   expect(await uses(fox, "Leg")).toEqual([]);
   expect(await uses(fox, "self;")).toEqual([]);
+});
+
+it("finds the uses beside a declaration, a library parameter's names, a block's and a program's", async () => {
+  const files = {
+    "libraries/home.beh": `#include bindings "../bindings/other.beh"
+library Home {
+  params {
+    int reach = 3;
+  }
+  int sum(int x) { return x + p.reach; }
+  int clamp_reach(int reach) { return reach; }
+  int level() { return read(High); }
+}
+`,
+    "bindings/other.beh": "bindings {\n  enum Other { High };\n}\n",
+    "species/Fox/Fox.beh": `#include "../../libraries/home.beh"
+behaviour Fox {
+  params {
+    Home::Params home = { .reach = 4 };
+  }
+  initial state Main() { int r = Home::clamp_reach(.reach = 3); }
+}
+bindings {
+  enum Actual { High };
+  query int read(Actual a);
+}
+`,
+  };
+  const { read, search } = checkout(files);
+  const uses = async (path: keyof typeof files, needle: string, skip = 0) =>
+    (
+      await resolveBehaviourUses({
+        source: { path, contents: files[path] },
+        offset: files[path].indexOf(needle) + skip,
+        read,
+        search,
+      })
+    ).map(({ path, line }) => `${path}:${line}`);
+  const home = "libraries/home.beh";
+  const fox = "species/Fox/Fox.beh";
+  // A parameter used on its own declaration's line.
+  expect(await uses(home, "x)")).toEqual([`${home}:6`]);
+  // A library fn's parameter, named by a caller in another file.
+  expect(await uses(home, "reach) {")).toEqual([`${fox}:6`, `${home}:7`]);
+  // `params {`: where programs embed Home::Params, and its own `p.`.
+  expect(await uses(home, "params")).toEqual([`${fox}:4`, `${home}:6`]);
+  // The library's `High` read as the program that includes it reads it.
+  expect(await uses(fox, "High")).toEqual([`${home}:8`]);
 });

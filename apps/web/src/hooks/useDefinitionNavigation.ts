@@ -13,12 +13,14 @@ import {
 
 /** A result to choose from: a use carries its line's text. */
 export type DefinitionChoice = Definition & { text?: string };
-import { useCallback } from "react";
 import { revisionLine } from "~/lib/revisionLine";
+import type { NavigationAnchor } from "~/lib/angelScriptNavigation";
 import type { AngelScriptWorkspace } from "./useAngelScript";
 import { projectEnvironment, projectContentSearch } from "~/state/projects";
 import { useAtomQueryRunner } from "~/state/use-atom-query-runner";
 import { useRightPanelStore } from "~/rightPanelStore";
+import { m } from "~/i18n/messages";
+import { msg } from "gt-react";
 import { stackedThreadToast, toastManager } from "~/components/ui/toast";
 
 /** The selected environment's reads a definition lookup makes, or null without one. */
@@ -47,7 +49,7 @@ function useDefinitionReader(
       });
       return result._tag === "Success" ? result.value : null;
     },
-    search: async (query) => {
+    search: async (query, options) => {
       const result = await searchDefinitionContents({
         environmentId,
         input: {
@@ -57,6 +59,7 @@ function useDefinitionReader(
           caseSensitive: true,
           wholeWord: false,
           useRegex: true,
+          ...(options?.fileExtensions ? { fileExtensions: [...options.fileExtensions] } : {}),
         },
       });
       return result._tag === "Success" ? result.value : null;
@@ -101,77 +104,75 @@ export function useDefinitionNavigation(
   choose?: (
     definitions: DefinitionChoice[],
     open: (definition: Definition) => void,
-    rect: DOMRect | undefined,
+    anchor: NavigationAnchor | undefined,
   ) => void,
 ) {
   const environmentId = workspace?.environmentId;
   const cwd = workspace?.cwd;
   const reader = useDefinitionReader(environmentId, cwd);
-  return useCallback(
-    (
-      current: FileContents,
-      offset: number,
-      isCurrent: () => boolean,
-      side?: "additions" | "deletions",
-      /** The clicked name's text rectangle, where a choice of results opens. */
-      rect?: DOMRect,
-    ) => {
-      if (!reader || !cwd || !threadRef) return;
-      const from: FileJumpLocation = {
-        path: current.name,
-        line: current.contents.slice(0, offset).split("\n").length,
-        ...(diffSelection && side ? { diff: { selection: diffSelection, side } } : {}),
-      };
-      const source = { path: current.name, contents: current.contents };
-      const { read } = reader;
-      const open = ({ path, line }: Definition) =>
-        useRightPanelStore.getState().jumpToFile(threadRef, cwd, from, { path, line });
-      const choosing = choose && !fromRevision;
-      const resolve = async () => {
-        const definitions = await resolveDefinitions({
-          source,
-          offset,
-          api,
-          uses: Boolean(choosing),
-          ...reader,
-        });
-        if (definitions.length > 1 && choosing) {
-          if (isCurrent()) choose(definitions, open, rect);
-          return "chosen" as const;
+  return (
+    current: FileContents,
+    offset: number,
+    isCurrent: () => boolean,
+    side?: "additions" | "deletions",
+    /** The clicked name, where a choice of results opens. */
+    anchor?: NavigationAnchor,
+  ) => {
+    if (!reader || !cwd || !threadRef) return;
+    const from: FileJumpLocation = {
+      path: current.name,
+      line: current.contents.slice(0, offset).split("\n").length,
+      ...(diffSelection && side ? { diff: { selection: diffSelection, side } } : {}),
+    };
+    const source = { path: current.name, contents: current.contents };
+    const { read } = reader;
+    const open = ({ path, line }: Definition) =>
+      useRightPanelStore.getState().jumpToFile(threadRef, cwd, from, { path, line });
+    const choosing = choose && !fromRevision;
+    const resolve = async () => {
+      const definitions = await resolveDefinitions({
+        source,
+        offset,
+        api,
+        uses: Boolean(choosing),
+        ...reader,
+      });
+      if (definitions.length > 1 && choosing) {
+        if (isCurrent()) choose(definitions, open, anchor);
+        return "chosen" as const;
+      }
+      return definitions.length === 1 ? definitions[0]! : null;
+    };
+    void resolve()
+      .then(async (definition) => {
+        if (!isCurrent() || !definition || definition === "chosen") return definition;
+        if (!fromRevision) return definition;
+        const currentFile = await read(source.path);
+        if (!isCurrent()) return null;
+        if (currentFile && !currentFile.truncated) {
+          if (!from.diff)
+            from.line = revisionLine(source.contents, currentFile.contents, from.line) ?? from.line;
+          if (definition.path !== source.path) return definition;
+          const line = revisionLine(source.contents, currentFile.contents, definition.line);
+          return line === null ? null : { ...definition, line };
         }
-        return definitions.length === 1 ? definitions[0]! : null;
-      };
-      void resolve()
-        .then(async (definition) => {
-          if (!isCurrent() || !definition || definition === "chosen") return definition;
-          if (!fromRevision) return definition;
-          const currentFile = await read(source.path);
-          if (!isCurrent()) return null;
-          if (currentFile && !currentFile.truncated) {
-            if (!from.diff)
-              from.line =
-                revisionLine(source.contents, currentFile.contents, from.line) ?? from.line;
-            if (definition.path !== source.path) return definition;
-            const line = revisionLine(source.contents, currentFile.contents, definition.line);
-            return line === null ? null : { ...definition, line };
-          }
-          return definition.path === source.path ? null : definition;
-        })
-        .then((definition) => {
-          if (!isCurrent() || definition === "chosen") return;
-          if (definition) {
-            open(definition);
-          } else {
-            toastManager.add(stackedThreadToast({ type: "info", title: "No definition found" }));
-          }
-        })
-        .catch(() => {
-          if (!isCurrent()) return;
+        return definition.path === source.path ? null : definition;
+      })
+      .then((definition) => {
+        if (!isCurrent() || definition === "chosen") return;
+        if (definition) {
+          open(definition);
+        } else {
           toastManager.add(
-            stackedThreadToast({ type: "error", title: "Unable to open definition" }),
+            stackedThreadToast({ type: "info", title: m(msg("No definition found")) }),
           );
-        });
-    },
-    [api, cwd, reader, threadRef, fromRevision, diffSelection, choose],
-  );
+        }
+      })
+      .catch(() => {
+        if (!isCurrent()) return;
+        toastManager.add(
+          stackedThreadToast({ type: "error", title: m(msg("Unable to open definition")) }),
+        );
+      });
+  };
 }

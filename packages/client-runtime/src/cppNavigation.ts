@@ -35,9 +35,16 @@ const contentIdKinds: Record<string, string> = {
   Refusal: "refusal",
 };
 
+/** The environment's content search: a regex over each line, in only the files of
+ * `fileExtensions` when given. */
+export type ContentSearch = (
+  query: string,
+  options?: { fileExtensions?: readonly string[] },
+) => Promise<ProjectSearchContentsResult | null>;
+
 interface CppNavigationReader {
   read: (path: string) => Promise<ProjectReadFileResult | null>;
-  search: (query: string) => Promise<ProjectSearchContentsResult | null>;
+  search: ContentSearch;
   findFiles: (name: string) => Promise<ProjectSearchEntriesResult | null>;
 }
 function relativeInclude(sourcePath: string, include: string) {

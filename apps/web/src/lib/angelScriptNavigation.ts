@@ -26,6 +26,12 @@ export interface NavigationHover {
   isCurrent: () => boolean;
 }
 
+/** Where a link stands now: its text rectangle, measured again each time, while its row lives. */
+export interface NavigationAnchor {
+  getBoundingClientRect: () => DOMRect;
+  contextElement?: Element;
+}
+
 /** How long the pointer rests on a link before its hover asks for the definition. */
 export const HOVER_DELAY_MS = 450;
 
@@ -35,8 +41,8 @@ export function createAngelScriptClickNavigation(
     file: FileContents,
     offset: number,
     isCurrent: () => boolean,
-    /** The clicked name's text rectangle, where a choice of results opens. */
-    rect: DOMRect,
+    /** The clicked name, where a choice of results opens. */
+    anchor: NavigationAnchor,
   ) => void,
   api: AngelScriptApi | null = null,
   options: {
@@ -174,14 +180,23 @@ export function createAngelScriptClickNavigation(
         for (const token of linesFor(current, location.partial).get(location.line) ?? []) {
           const range = textRange(row, token.start, token.end);
           if (!range) continue;
-          for (const rect of range.getClientRects()) {
+          for (const [part, rect] of [...range.getClientRects()].entries()) {
             if (
               rect.left <= event.clientX &&
               event.clientX < rect.right &&
               rect.top <= event.clientY &&
               event.clientY < rect.bottom
-            )
-              return { row, file: current, offset: token.offset, rect };
+            ) {
+              const anchor: NavigationAnchor = {
+                // The row may scroll or leave: its rectangle now, else the one clicked.
+                getBoundingClientRect: () =>
+                  (row.isConnected
+                    ? textRange(row, token.start, token.end)?.getClientRects()[part]
+                    : undefined) ?? rect,
+                contextElement: row,
+              };
+              return { row, file: current, offset: token.offset, rect, anchor };
+            }
           }
         }
         return null;
@@ -240,7 +255,7 @@ export function createAngelScriptClickNavigation(
         event.stopImmediatePropagation();
         clear();
         const request = ++requestId;
-        navigate(target.file, target.offset, () => request === requestId, target.rect);
+        navigate(target.file, target.offset, () => request === requestId, target.anchor);
       };
       root.addEventListener("pointermove", move);
       node.addEventListener("pointerleave", leave);

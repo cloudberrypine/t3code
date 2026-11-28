@@ -1,11 +1,12 @@
 import type { Definition } from "@t3tools/client-runtime/definition-navigation";
 import { Menu, MenuItem, MenuPopup } from "~/components/ui/menu";
 import type { DefinitionChoice } from "~/hooks/useDefinitionNavigation";
+import type { NavigationAnchor } from "~/lib/angelScriptNavigation";
 
 export interface SourcePickerState {
   open: boolean;
-  /** The clicked name's text rectangle, in the viewport. */
-  rect: DOMRect;
+  /** The clicked name, where it stands now. */
+  anchor: NavigationAnchor;
   definitions: DefinitionChoice[];
   choose: (definition: Definition) => void;
 }
@@ -23,7 +24,6 @@ export function SourceDefinitionPicker({
   onClose: () => void;
 }) {
   if (!picker) return null;
-  const { rect } = picker;
   return (
     <Menu
       open={picker.open}
@@ -32,7 +32,7 @@ export function SourceDefinitionPicker({
       }}
     >
       <MenuPopup
-        anchor={{ getBoundingClientRect: () => rect }}
+        anchor={picker.anchor}
         side="bottom"
         align="start"
         className="max-w-120"

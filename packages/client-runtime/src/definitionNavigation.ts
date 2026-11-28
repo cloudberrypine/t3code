@@ -141,6 +141,10 @@ export function definitionPreview(contents: string, line: number) {
     }
     if (depth <= 0) break;
   }
+  // `params` with its brace on the next line opens the block there.
+  const next = lines[index + code.length];
+  if (DATA_BLOCK.test(code[0]!.trim()) && !code.at(-1)!.includes("{") && next?.trim().startsWith("{"))
+    code.push(next);
   const opens = /\{\s*(?:\/\/.*)?$/.test(code.at(-1)!);
   if (opens && DATA_BLOCK.test(code[0]!.trim())) {
     // A block of declarations (Lib::Params, Lib::Object, an enum's values) shows what it holds.
@@ -170,18 +174,20 @@ export function definitionPreview(contents: string, line: number) {
 export async function resolveDefinitionPreviews(
   input: Parameters<typeof resolveDefinitions>[0],
 ): Promise<DefinitionPreview[]> {
-  const definitions = (await resolveDefinitions({ ...input, uses: false })).slice(0, MAX_PREVIEWS);
-  const files = new Map<string, Promise<string | null>>();
-  const contentsOf = (path: string) => {
-    if (path === input.source.path) return Promise.resolve(input.source.contents);
-    let file = files.get(path);
-    if (!file) {
-      file = input
-        .read(path)
-        .then((result) => (result && !result.truncated ? result.contents : null));
-      files.set(path, file);
-    }
-    return file;
+  // One read of each file, for the resolution and the previews both.
+  const reads = new Map<string, ReturnType<DefinitionReader["read"]>>();
+  const read: DefinitionReader["read"] = (path) => {
+    if (!reads.has(path)) reads.set(path, input.read(path));
+    return reads.get(path)!;
+  };
+  const definitions = (await resolveDefinitions({ ...input, read, uses: false })).slice(
+    0,
+    MAX_PREVIEWS,
+  );
+  const contentsOf = async (path: string) => {
+    if (path === input.source.path) return input.source.contents;
+    const result = await read(path);
+    return result && !result.truncated ? result.contents : null;
   };
   const previews = await Promise.all(
     definitions.map(async (definition) => {

@@ -323,6 +323,13 @@ it("previews a definition with the comment above it, its open parentheses and no
       "}",
     ],
   });
+  // Its brace on the next line.
+  expect(definitionPreview("memory\n{\n  entity den;\n}\n", 1)?.code).toEqual([
+    "memory",
+    "{",
+    "  entity den;",
+    "}",
+  ]);
   const values = Array.from({ length: 20 }, (_, i) => `  Value${i},`);
   expect(definitionPreview(["enum Action {", ...values, "}"].join("\n"), 1)?.code).toEqual([
     "enum Action {",
@@ -385,4 +392,8 @@ it("previews what a .beh name opens, in this file and in an included one, readin
   expect(await at("Idle")).toEqual([
     { path: source.path, line: 6, comment: [], code: ["state Idle()"] },
   ]);
+  // The include is read once, for the resolution and the preview.
+  expect(
+    environment.read.mock.calls.filter(([path]) => path === "libraries/home.beh"),
+  ).toHaveLength(1);
 });

@@ -17,6 +17,7 @@ class ElementStub extends EventTarget {
   dataset = { line: "1" };
   style = { cursor: "text" };
   code = true;
+  isConnected = true;
   hasAttribute(name: string) {
     return name === "data-line";
   }
@@ -72,12 +73,18 @@ it("follows Cmd/Ctrl-clicks on code text across shadow DOM and wrapped text rect
     file,
     file.contents.lastIndexOf("helper"),
     expect.any(Function),
-    // The clicked rectangle, where a choice of results opens.
-    expect.objectContaining({ left: 0, right: 60, top: 0 }),
+    expect.anything(),
   );
+  // The clicked name's rectangle, where a choice of results opens, measured again while its
+  // row lives and the one clicked once it is gone.
+  const anchor = navigate.mock.lastCall![3];
+  expect(anchor.getBoundingClientRect()).toMatchObject({ left: 0, right: 60, top: 0 });
   dispatch("click", { metaKey: false, ctrlKey: true, clientY: 30 });
   expect(navigate).toHaveBeenCalledTimes(2);
-  expect(navigate.mock.lastCall![3]).toMatchObject({ top: 20, bottom: 40 });
+  const wrapped = navigate.mock.lastCall![3];
+  expect(wrapped.getBoundingClientRect()).toMatchObject({ top: 20, bottom: 40 });
+  wrapped.contextElement.isConnected = false;
+  expect(wrapped.getBoundingClientRect()).toMatchObject({ top: 20, bottom: 40 });
   navigation.dispose();
 });
 
