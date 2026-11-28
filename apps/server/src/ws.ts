@@ -35,6 +35,7 @@ import * as Path from "effect/Path";
 import * as Queue from "effect/Queue";
 import * as Ref from "effect/Ref";
 import * as Schema from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import { rpcInitialItems } from "./rpcInitialItems.ts";
 import { subscribeChatGptHandoff } from "./provider/CodexChatGptHandoff.ts";
@@ -1664,6 +1665,9 @@ export const layerWsRpc = (
       });
       // Compares and writes in one request, so a change on disk that the preview has not seen
       // yet is never overwritten.
+      // Guarded saves take turns, so no two compare and write the same file at once. A writer
+      // outside the server can still land between one's compare and its write.
+      const polyzoniaSaves = yield* Semaphore.make(1);
       const savePolyzoniaMeshInWorkspace = Effect.fn("ws.polyzoniaMeshSave")(function* (
         input: PolyzoniaMeshSaveInput,
       ) {
@@ -1673,26 +1677,32 @@ export const layerWsRpc = (
           return yield* new PolyzoniaMeshSaveError({ message: "This server cannot save files." });
         yield* knownWorkspaces.value.assertContains(cwd);
         yield* workspacePaths.resolveRelativePathWithinRoot({ workspaceRoot: cwd, relativePath });
-        const current = yield* workspaceFileSystem.readFile({
-          cwd,
-          relativePath,
-          allowMissing: true,
-          maxBytes: 4 * 1024 * 1024,
-        });
-        if (current.truncated)
-          return yield* new PolyzoniaMeshSaveError({
-            message: "The file is too large to compare before saving.",
-          });
-        // A deleted file counts as empty, so edits the user kept over its deletion write it again.
-        const gone = current.exists === false;
-        if ((gone ? "" : current.contents) !== input.expected)
-          return {
-            status: "changed",
-            contents: gone ? null : current.contents,
-          } satisfies PolyzoniaMeshSaveResult;
-        yield* workspaceFileSystem.writeFile({ cwd, relativePath, contents: input.contents });
-        return { status: "saved" } satisfies PolyzoniaMeshSaveResult;
+        return yield* polyzoniaSaves.withPermits(1)(compareAndSavePolyzoniaFile(input));
       });
+      const compareAndSavePolyzoniaFile = Effect.fn("ws.polyzoniaMeshSave.compareAndWrite")(
+        function* (input: PolyzoniaMeshSaveInput) {
+          const { cwd, relativePath } = input;
+          const current = yield* workspaceFileSystem.readFile({
+            cwd,
+            relativePath,
+            allowMissing: true,
+            maxBytes: 4 * 1024 * 1024,
+          });
+          if (current.truncated)
+            return yield* new PolyzoniaMeshSaveError({
+              message: "The file is too large to compare before saving.",
+            });
+          // A deleted file counts as empty, so edits the user kept over its deletion write it again.
+          const gone = current.exists === false;
+          if ((gone ? "" : current.contents) !== input.expected)
+            return {
+              status: "changed",
+              contents: gone ? null : current.contents,
+            } satisfies PolyzoniaMeshSaveResult;
+          yield* workspaceFileSystem.writeFile({ cwd, relativePath, contents: input.contents });
+          return { status: "saved" } satisfies PolyzoniaMeshSaveResult;
+        },
+      );
       const serverEnvironment = yield* ServerEnvironment.ServerEnvironment;
       const backgroundPolicy = yield* BackgroundPolicy.BackgroundPolicy;
       const rpcClientIds = yield* Ref.make(new Set<RpcClientId>());

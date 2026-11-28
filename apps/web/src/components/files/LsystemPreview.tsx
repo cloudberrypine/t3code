@@ -44,14 +44,15 @@ export interface LsystemEditorBinding {
   readonly save: (contents: string, expected: string) => Promise<MeshSaveOutcome>;
   /** The plants that grow the file, from its checkout. */
   readonly info: () => Promise<LsystemInfo>;
-  /** Grows the file as saved, by its checkout's engine. */
-  readonly grow: (request: PlantGrowthRequest) => Promise<PlantGrowth>;
+  /** Grows the file as saved, by its checkout's engine. Aborting `signal` stops it. */
+  readonly grow: (request: PlantGrowthRequest, signal: AbortSignal) => Promise<PlantGrowth>;
   readonly onDirtyChange?: (dirty: boolean) => void;
 }
 
 /** The generations a first growth shows when the file names no limit. */
 const DEFAULT_GENERATIONS = 30;
-const MAX_GENERATIONS = 400;
+/** The engine draws at most 400 pictures a sweep: generations 0 to 399. */
+const MAX_GENERATIONS = 399;
 const NO_HOST = "";
 
 const wholeNumber = (text: string, max: number) => {
@@ -128,15 +129,14 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a growth is a server call; its answer arrives after this render.
   useEffect(() => {
     if (!request) return;
-    let live = true;
-    void grow(request.params)
+    // A newer request, another file or a closed view stops this growth, on the server too.
+    const abandoned = new AbortController();
+    void grow(request.params, abandoned.signal)
       .catch((cause: unknown): PlantGrowth => ({ status: "error", reason: String(cause) }))
       .then((result) => {
-        if (live) setGrowth({ id: request.id, result });
+        if (!abandoned.signal.aborted) setGrowth({ id: request.id, result });
       });
-    return () => {
-      live = false;
-    };
+    return () => abandoned.abort();
     // One call a request: a new binding must not grow the same request again.
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- keyed by the request, not by the binding's identity.
   }, [request]);
@@ -145,7 +145,10 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
   const growing = request !== null && growth?.id !== request.id;
   const result = growth?.result;
   const pictures = result?.status === "rendered" ? result.pictures : [];
-  const index = Math.min(shown ?? pictures.length - 1, pictures.length - 1);
+  // First the file's preview generation, else the last one grown.
+  const preview = state.base.previewGeneration;
+  const opening = preview !== null && preview > 0 ? preview : Infinity;
+  const index = Math.min(shown ?? opening, pictures.length - 1);
   const picture = index >= 0 ? pictures[index] : undefined;
 
   const save = async () => {
@@ -318,6 +321,11 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
           </span>
         )}
       </div>
+      {picture && dirty && !growthNote && (
+        <div className="shrink-0 border-t border-border/60 px-3 py-1.5 text-2xs text-muted-foreground">
+          {gt("The picture is of the file on disk, without your unsaved edits.")}
+        </div>
+      )}
       {picture && growthNote && (
         <div className="shrink-0 whitespace-pre-wrap border-t border-border/60 px-3 py-1.5 text-2xs text-warning">
           {growthNote}
@@ -336,11 +344,11 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
               onChange={(event) => setShown(Number(event.target.value))}
             />
             <span className="shrink-0 tabular-nums text-foreground">
-              {picture.generation === picture.asked
-                ? gt("Generation {generation}", { generation: picture.generation })
-                : gt("Generation {generation} (grows no more)", {
+              {picture.generation < picture.asked
+                ? gt("Generation {generation} (grows no more)", {
                     generation: picture.generation,
-                  })}
+                  })
+                : gt("Generation {generation}", { generation: picture.generation })}
             </span>
           </div>
           <span className="tabular-nums">

@@ -271,6 +271,46 @@ describe("project query refresh", () => {
     }
   });
 
+  it("reads a followed JSON file as gone once it is deleted, not as its last text", () => {
+    const readAtom = Atom.make<AsyncResult.AsyncResult<ProjectReadFileResult, unknown>>(
+      AsyncResult.success({ ...file("{}"), relativePath: "data/lsystems/Fern.json" }),
+    );
+    const registry = AtomRegistry.make();
+    projectMocks.readFile.mockReturnValue(readAtom);
+    projectMocks.optimisticFile.mockReturnValue(Atom.make(null));
+    atomHooks.registry = registry;
+    const render = () => {
+      reactHooks.beginRender();
+      return useProjectFileQuery(
+        environmentId,
+        "/repo",
+        "data/lsystems/Fern.json",
+        true,
+        undefined,
+        true,
+      );
+    };
+    try {
+      expect(render().data?.contents).toBe("{}");
+      expect(projectMocks.liveFile).toHaveBeenCalledWith(
+        expect.objectContaining({ input: expect.objectContaining({ allowMissing: true }) }),
+      );
+      registry.set(
+        readAtom,
+        AsyncResult.success({
+          ...file(""),
+          relativePath: "data/lsystems/Fern.json",
+          exists: false,
+        }),
+      );
+      expect(render().data).toBeNull();
+      expect(render().error).toContain("does not exist");
+    } finally {
+      registry.dispose();
+      atomHooks.registry = null;
+    }
+  });
+
   it("confirms files from reads and preserves that identity until a definitive folder result", () => {
     const contents = file("# readme");
     const success = AsyncResult.success(contents);

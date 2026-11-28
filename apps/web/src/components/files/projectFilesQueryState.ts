@@ -80,7 +80,11 @@ export function getProjectFileQueryAtom(
       cwd,
       relativePath: relativePath ?? EMPTY_PROJECT_FILE_PATH,
       ...(/\.json$/i.test(relativePath ?? "") ? { maxBytes: 4 * 1024 * 1024 } : {}),
-      ...(relativePath === T3_PROJECT_FILE_NAME ? { allowMissing: true } : {}),
+      // Polyzonia: a followed JSON file (a mesh, an L-system) reads as gone once deleted, so an
+      // editor holding unsaved edits over it asks instead of keeping the last text read.
+      ...(relativePath === T3_PROJECT_FILE_NAME || (live && /\.json$/i.test(relativePath ?? ""))
+        ? { allowMissing: true }
+        : {}),
     },
   });
 }

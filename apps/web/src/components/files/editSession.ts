@@ -153,7 +153,8 @@ export function savedEdit<T>(state: EditState<T>, text: string, saved: T): EditS
     ...state,
     source,
     base: saved,
-    saved: [...state.saved, text].slice(-8),
+    // An echo the file view reported before the save's answer came is no longer to come.
+    saved: state.seen === text ? state.saved : [...state.saved, text].slice(-8),
     overridden: null,
     conflict: state.conflict === text ? null : state.conflict,
   };

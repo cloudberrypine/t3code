@@ -126,6 +126,21 @@ describe("mesh edit session", () => {
     expect(state.current.vertices[0]!.x).toBe(5);
   });
 
+  it("takes an echo that came before the save's answer, so a later return to it is a change", () => {
+    let state = moved(start(), 5);
+    const text = textToSave(state)!;
+    // The file view reports the save before the save answers: a change, held as a conflict.
+    state = receiveContents(state, PATH, text)!;
+    state = savedEdit(state, text, state.current);
+    expect(state.conflict).toBeNull();
+    expect(isDirty(state)).toBe(false);
+    // An agent writes another text, then the saved one again: both are followed.
+    state = receiveContents(state, PATH, file(9))!;
+    expect(state.current.vertices[0]!.x).toBe(9);
+    state = receiveContents(state, PATH, text)!;
+    expect(state.current.vertices[0]!.x).toBe(5);
+  });
+
   it("holds the edits when a save finds another text on disk, and saves over it once kept", () => {
     const edited = moved(start(), 5);
     expect(expectedOnDisk(edited)).toBe(file(0));

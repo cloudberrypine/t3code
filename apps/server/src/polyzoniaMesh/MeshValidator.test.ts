@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   parseDevMeshCheck,
   parseValidateMeshPy,
+  runCommand,
   validatePolyzoniaMesh,
   type RunCommand,
 } from "./MeshValidator.ts";
@@ -155,12 +156,12 @@ describe("validatePolyzoniaMesh", () => {
     ).toEqual({ status: "unavailable", reason: needs });
   });
 
-  it("stops the validator when the request is abandoned, even one that ignores SIGTERM", async () => {
+  it("stops the validator and what it started when the request is abandoned", async () => {
     const { root, mesh } = checkout({
       dev: [
-        "import os, signal, time",
-        "signal.signal(signal.SIGTERM, signal.SIG_IGN)",
-        'open("started", "w").write(str(os.getpid()))',
+        "import os, subprocess, sys, time",
+        'child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"])',
+        'open("started", "w").write("%d %d" % (os.getpid(), child.pid))',
         "time.sleep(30)",
       ].join("\n"),
       "tools/mesh/cli.py": "",
@@ -168,10 +169,33 @@ describe("validatePolyzoniaMesh", () => {
     const controller = new AbortController();
     const pending = validatePolyzoniaMesh(mesh, { signal: controller.signal });
     const started = NodePath.join(root, "started");
-    const pid = await vi.waitFor(() => Number(NodeFS.readFileSync(started, "utf8")));
+    const pids = await vi.waitFor(() => {
+      const text = NodeFS.readFileSync(started, "utf8");
+      expect(text).toMatch(/^\d+ \d+$/);
+      return text.split(" ").map(Number);
+    });
     controller.abort();
     expect(await pending).toMatchObject({ status: "failed" });
-    await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow());
+    for (const pid of pids) await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow());
+  });
+
+  it("kills a run that ignores SIGTERM once its grace is over", async () => {
+    const { root } = checkout({});
+    const script = [
+      "import os, signal, time",
+      "signal.signal(signal.SIGTERM, signal.SIG_IGN)",
+      'open("started", "w").write(str(os.getpid()))',
+      "time.sleep(30)",
+    ].join("\n");
+    const controller = new AbortController();
+    const pending = runCommand("python3", ["-c", script], root, {
+      signal: controller.signal,
+      graceMs: 50,
+    });
+    const started = NodePath.join(root, "started");
+    await vi.waitFor(() => expect(NodeFS.readFileSync(started, "utf8")).toMatch(/^\d+$/));
+    controller.abort();
+    expect(await pending).toMatchObject({ error: { killed: true } });
   });
 });
 

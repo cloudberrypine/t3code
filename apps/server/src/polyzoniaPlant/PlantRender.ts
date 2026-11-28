@@ -4,6 +4,7 @@
  * `./dev plant render` (docs/PLANTS.md, "Rendering a plant"): the engine grows and draws it, this
  * only reads the result line and its pictures. The plants come from the checkout's prefabs.
  */
+import * as NodeFS from "node:fs";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -18,6 +19,7 @@ import {
   devNeedsPython,
   exists,
   inside,
+  limiter,
   runCommand,
   runPython,
   tail,
@@ -26,6 +28,15 @@ import {
 
 /** A first build of a checkout's CLI takes minutes; an edit's about 3 s. */
 const RENDER_TIMEOUT_MS = 10 * 60_000;
+/** Renders of several checkouts at once, apart from the mesh checks' turns. */
+const renders = limiter(2);
+/** A prefab is a few kB; a larger file is no prefab the scan reads. */
+const MAX_PREFAB_BYTES = 1024 * 1024;
+/** The engine draws at most 400 pictures a sweep. */
+const MAX_PICTURES = 400;
+/** A sweep's pictures together, under the socket's 100 MB message as base64: 400 at 384 px are about 8 MB. */
+const MAX_PICTURE_BYTES = 32 * 1024 * 1024;
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 type Checkout = { readonly root: string; readonly lsystem: string };
 type Unavailable = { readonly status: "unavailable"; readonly reason: string };
@@ -38,7 +49,10 @@ export function lsystemAssetName(filePath: string): string {
   return path.replaceAll("/", "_");
 }
 
-/** The checkout (the nearest folder above with `dev` and `data/lsystems`) whose L-system `file` is. */
+/**
+ * The checkout whose L-system `file` is: the nearest folder above it with `dev` and
+ * `data/lsystems`, inside the workspace, whose `dev` and plant tool are its own files.
+ */
 async function checkoutOf(file: string, workspaceRoot: string): Promise<Checkout | Unavailable> {
   const real = await NodeFSP.realpath(file).catch(() => null);
   if (!real) return { status: "unavailable", reason: "The file is not on disk." };
@@ -46,7 +60,8 @@ async function checkoutOf(file: string, workspaceRoot: string): Promise<Checkout
   const workspace = await NodeFSP.realpath(workspaceRoot).catch(() => null);
   if (!workspace || !inside(workspace, real))
     return { status: "unavailable", reason: "The file links outside the workspace." };
-  for (let dir = NodePath.dirname(real); ;) {
+  // `real` has no links, so neither has any folder above it.
+  for (let dir = NodePath.dirname(real); inside(workspace, dir); dir = NodePath.dirname(dir)) {
     const lsystems = NodePath.join(dir, "data", "lsystems");
     if ((await exists(NodePath.join(dir, "dev"))) && (await exists(lsystems))) {
       if (!inside(lsystems, real))
@@ -54,23 +69,43 @@ async function checkoutOf(file: string, workspaceRoot: string): Promise<Checkout
           status: "unavailable",
           reason: "The file is not in the checkout's data/lsystems.",
         };
+      for (const tool of ["dev", NodePath.join("tools", "plant", "cli.py")]) {
+        const target = await NodeFSP.realpath(NodePath.join(dir, tool)).catch(() => null);
+        if (target && !inside(dir, target))
+          return { status: "unavailable", reason: `The checkout's ${tool} links outside it.` };
+      }
       const relative = NodePath.relative(lsystems, real).split(NodePath.sep).join("/");
       return { root: dir, lsystem: lsystemAssetName(relative) };
     }
-    const parent = NodePath.dirname(dir);
-    if (parent === dir)
-      return { status: "unavailable", reason: "The file is not in a polyzonia-rewrite checkout." };
-    dir = parent;
+    if (dir === workspace) break;
   }
+  return {
+    status: "unavailable",
+    reason: "The file is not in a polyzonia-rewrite checkout inside the workspace.",
+  };
 }
+
+/** Python's order of paths: part by part, as the tool sorts the prefabs it finds. */
+const byParts = (a: string, b: string) => {
+  const [left, right] = [a.split(NodePath.sep), b.split(NodePath.sep)];
+  for (let i = 0; i < Math.min(left.length, right.length); i++)
+    if (left[i] !== right[i]) return left[i]! < right[i]! ? -1 : 1;
+  return left.length - right.length;
+};
 
 /** Every species whose prefab names an L-system: species → the L-system's name. */
 async function prefabPlants(root: string): Promise<Map<string, string>> {
   const folder = NodePath.join(root, "data", "prefabs");
-  const names = (await NodeFSP.readdir(folder, { recursive: true }).catch(() => [])) as string[];
+  // Its own regular files only, never what a link names.
+  const entries = await NodeFSP.readdir(folder, { recursive: true, withFileTypes: true }).catch(
+    () => [],
+  );
+  const names = entries
+    .filter((entry) => entry.isFile() && entry.name.endsWith(".json"))
+    .map((entry) => NodePath.relative(folder, NodePath.join(entry.parentPath, entry.name)));
   const plants = new Map<string, string>();
-  for (const name of names.filter((item) => item.endsWith(".json")).toSorted()) {
-    const text = await NodeFSP.readFile(NodePath.join(folder, name), "utf8").catch(() => null);
+  for (const name of names.toSorted(byParts)) {
+    const text = await readSmallFile(NodePath.join(folder, name), MAX_PREFAB_BYTES);
     let record: unknown = null;
     try {
       record = text === null ? null : JSON.parse(text);
@@ -84,6 +119,29 @@ async function prefabPlants(root: string): Promise<Map<string, string>> {
       plants.set(species, lsystemAssetName(filePath));
   }
   return plants;
+}
+
+/** A regular file's text when it is at most `max` bytes, read without following a link. */
+async function readSmallFile(path: string, max: number): Promise<string | null> {
+  const buffer = await readRegularFile(path, max);
+  return buffer && buffer.toString("utf8");
+}
+
+async function readRegularFile(path: string, max: number): Promise<Buffer | null> {
+  const handle = await NodeFSP.open(
+    path,
+    NodeFS.constants.O_RDONLY |
+      (NodeFS.constants.O_NOFOLLOW ?? 0) |
+      (NodeFS.constants.O_NONBLOCK ?? 0),
+  ).catch(() => null);
+  if (!handle) return null;
+  try {
+    const stat = await handle.stat();
+    if (!stat.isFile() || stat.size > max) return null;
+    return await handle.readFile();
+  } finally {
+    await handle.close();
+  }
 }
 
 export async function polyzoniaLsystemInfo(
@@ -191,8 +249,12 @@ export async function renderPolyzoniaPlant(
     return { status: "unavailable", reason: `${host} is no plant of this checkout.` };
   const root = info.root;
   return queued(root, async () => {
+    // A request abandoned while it waited its turn runs nothing.
+    if (signal?.aborted) return { status: "unavailable", reason: "The growth was stopped." };
     // The pictures and the tool's own work go to a folder of this render's, outside the checkout.
-    const folder = await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "polycode-plant-"));
+    const folder = await NodeFSP.realpath(
+      await NodeFSP.mkdtemp(NodePath.join(NodeOS.tmpdir(), "polycode-plant-")),
+    );
     try {
       const out = NodePath.join(folder, `${species}.sheet.png`);
       const args = [
@@ -208,11 +270,13 @@ export async function renderPolyzoniaPlant(
         "--out",
         out,
       ];
-      const { command, result } = await runPython(run, args, root, {
-        signal,
-        timeoutMs: RENDER_TIMEOUT_MS,
-        env: { PZ_SCRATCH: folder },
-      });
+      const { command, result } = await runPython(
+        run,
+        args,
+        root,
+        { signal, timeoutMs: RENDER_TIMEOUT_MS, env: { PZ_SCRATCH: folder } },
+        renders,
+      );
       const shown = [command, ...args.slice(0, -1), NodePath.basename(out)].join(" ");
       if (result.error) {
         if (result.error.code === "ENOENT")
@@ -220,9 +284,11 @@ export async function renderPolyzoniaPlant(
         return {
           status: "failed",
           command: shown,
-          reason: result.error.killed
-            ? `It did not finish in ${RENDER_TIMEOUT_MS / 60_000} minutes.`
-            : result.error.message,
+          reason: signal?.aborted
+            ? "The growth was stopped."
+            : result.error.killed
+              ? `It did not finish in ${RENDER_TIMEOUT_MS / 60_000} minutes.`
+              : result.error.message,
         };
       }
       const needs = devNeedsPython(result);
@@ -234,15 +300,25 @@ export async function renderPolyzoniaPlant(
           command: shown,
           reason: `${parsed}.${result.stderr.trim() ? `\n${tail(result.stderr)}` : ""}`,
         };
+      if (parsed.pictures.length > MAX_PICTURES)
+        return { status: "failed", command: shown, reason: "It drew more pictures than asked." };
       const pictures: PolyzoniaPlantPicture[] = [];
+      // Only this render's own pictures are read back: regular PNG files in the sheet's folder.
+      const own = NodePath.join(folder, `${species}.sheet.pictures`);
+      let bytes = 0;
       for (const picture of parsed.pictures) {
         const path = typeof picture.file === "string" ? picture.file : "";
-        // Only this render's own pictures are read back.
-        const real = await NodeFSP.realpath(path).catch(() => null);
-        const own = await NodeFSP.realpath(folder);
-        if (!real || !inside(own, real))
-          return { status: "failed", command: shown, reason: `${path} is not this render's.` };
-        const png = await NodeFSP.readFile(real);
+        const png =
+          NodePath.dirname(path) === own && path.endsWith(".png")
+            ? await readRegularFile(path, MAX_PICTURE_BYTES - bytes)
+            : null;
+        if (!png || !png.subarray(0, 8).equals(PNG_SIGNATURE))
+          return {
+            status: "failed",
+            command: shown,
+            reason: `${path} is no picture of this render's (its own PNG files, 32 MB in all).`,
+          };
+        bytes += png.length;
         pictures.push({
           asked: num(picture.asked),
           generation: num(picture.generation),

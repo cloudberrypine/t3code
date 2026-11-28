@@ -40,8 +40,8 @@ export const PolyzoniaPlantRenderInput = Schema.Struct({
   /** A grown plant there first, for a vine to climb. */
   host: Schema.optionalKey(SpeciesName),
   seed: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(2 ** 31 - 1)),
-  /** The last generation: one picture each for 0 to this. */
-  generations: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(400)),
+  /** The last generation: one picture each for 0 to this (the engine draws 400 at most). */
+  generations: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0), Schema.isLessThanOrEqualTo(399)),
 });
 export type PolyzoniaPlantRenderInput = typeof PolyzoniaPlantRenderInput.Type;
 

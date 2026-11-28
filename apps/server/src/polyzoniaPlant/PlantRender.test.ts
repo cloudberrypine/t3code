@@ -1,4 +1,5 @@
 // @effect-diagnostics nodeBuiltinImport:off -- builds throwaway checkouts on disk for the plant render to find.
+import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -12,6 +13,7 @@ import {
   renderPolyzoniaPlant,
 } from "./PlantRender.ts";
 
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const roots: string[] = [];
 afterEach(() => {
   for (const root of roots.splice(0)) NodeFS.rmSync(root, { recursive: true, force: true });
@@ -21,12 +23,12 @@ const prefab = (lsystem: string) =>
   JSON.stringify({ LSystem: { filePath: `lsystems/${lsystem}.json`, filePathSentinel: true } });
 
 /** A rewrite checkout: ./dev, a Fern and a Moss L-system, their prefabs, and a fish. */
-function checkout(files: Record<string, string> = {}) {
+function checkout(files: Record<string, string | null> = {}) {
   const root = NodeFS.realpathSync(
     NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "plant-render-")),
   );
   roots.push(root);
-  const all: Record<string, string> = {
+  const all: Record<string, string | null> = {
     dev: "",
     "tools/plant/cli.py": "",
     "data/lsystems/Fern.json": '{"ruleContexts": [{"rule": "A"}]}',
@@ -56,7 +58,7 @@ const FAKE_DEV = [
   "pictures = []",
   "for g in range(last + 1):",
   '    path = os.path.join(folder, "%s.s1.g%d.png" % (args[2], g))',
-  '    open(path, "wb").write(b"PNG%d" % g)',
+  '    open(path, "wb").write(b"\\x89PNG\\r\\n\\x1a\\n%d" % g)',
   '    pictures.append({"file": path, "seed": int(args[args.index("--seed") + 1]), "asked": g, "generation": g,',
   '        "ticks": 31 * g, "alive": True, "done": False, "bounds_cm": {"left": -g, "right": g, "height": 10 * g, "depth": 0},',
   '        "segments": g, "branches": 1, "leaves": 0, "flowers": 0, "fruit": 0,',
@@ -115,6 +117,34 @@ describe("an L-system file's plants", () => {
       reason: "The file links outside the workspace.",
     });
   });
+
+  it("come only from a checkout inside the workspace, with its own tools and prefabs", async () => {
+    const { root, fern } = checkout();
+    // A workspace opened below the checkout runs nothing above it.
+    expect(await polyzoniaLsystemInfo(fern, NodePath.join(root, "data"))).toEqual({
+      status: "unavailable",
+      reason: "The file is not in a polyzonia-rewrite checkout inside the workspace.",
+    });
+    const elsewhere = checkout();
+    const linked = checkout({ dev: null });
+    NodeFS.symlinkSync(NodePath.join(elsewhere.root, "dev"), NodePath.join(linked.root, "dev"));
+    expect(await polyzoniaLsystemInfo(linked.fern, linked.root)).toEqual({
+      status: "unavailable",
+      reason: "The checkout's dev links outside it.",
+    });
+    // A linked prefab, or one that is no regular file, is not read.
+    NodeFS.symlinkSync(
+      NodePath.join(elsewhere.root, "data", "prefabs", "amazonia", "Fern.json"),
+      NodePath.join(root, "data", "prefabs", "amazonia", "Bracken.json"),
+    );
+    NodeChildProcess.execFileSync("mkfifo", [
+      NodePath.join(root, "data", "prefabs", "amazonia", "Pipe.json"),
+    ]);
+    expect(await polyzoniaLsystemInfo(fern, root)).toMatchObject({
+      status: "ready",
+      species: ["Fern", "TreeFern"],
+    });
+  });
 });
 
 describe("growing a plant", () => {
@@ -152,7 +182,7 @@ describe("growing a plant", () => {
       fruit: 0,
       width: 236,
       height: 384,
-      image: `data:image/png;base64,${Buffer.from("PNG2").toString("base64")}`,
+      image: `data:image/png;base64,${Buffer.concat([PNG, Buffer.from("2")]).toString("base64")}`,
     });
   });
 
@@ -175,6 +205,37 @@ describe("growing a plant", () => {
     expect(calls[0]!.args).toContain("--host");
     expect(calls[0]!.args.slice(4, 8)).toEqual(["--seed", "1", "--generations", "0..0"]);
     expect(NodeFS.existsSync(calls[0]!.scratch!)).toBe(false);
+  });
+
+  it("reads back only its own PNG pictures, and runs nothing once abandoned", async () => {
+    const { root, fern } = checkout();
+    const outside = NodePath.join(root, "data", "lsystems", "Moss.json");
+    const answer =
+      (file: string): RunCommand =>
+      async () => ({
+        code: 0,
+        stdout: JSON.stringify({ ok: true, pictures: [{ file }], s: 1 }),
+        stderr: "",
+      });
+    const grow = (run: RunCommand, signal?: AbortSignal) =>
+      renderPolyzoniaPlant(fern, {
+        workspaceRoot: root,
+        species: "Fern",
+        seed: 1,
+        generations: 0,
+        run,
+        signal,
+      });
+    expect(await grow(answer(outside))).toMatchObject({
+      status: "failed",
+      reason: `${outside} is no picture of this render's (its own PNG files, 32 MB in all).`,
+    });
+    const aborted = new AbortController();
+    aborted.abort();
+    expect(await grow(() => Promise.reject(new Error("must not run")), aborted.signal)).toEqual({
+      status: "unavailable",
+      reason: "The growth was stopped.",
+    });
   });
 
   it("grows only a species of this file and a plant of this checkout", async () => {

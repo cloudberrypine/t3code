@@ -31,7 +31,7 @@ vi.mock("~/components/ui/select", async () => {
 });
 
 const PATH = "data/lsystems/Fern.json";
-const fern = (rule = "A = F[+A][-A]") =>
+const fern = (rule = "A = F[+A][-A]", previewGeneration = 0) =>
   `${JSON.stringify(
     {
       ruleContexts: [
@@ -40,7 +40,7 @@ const fern = (rule = "A = F[+A][-A]") =>
       ],
       maxGeneration: 0,
       previewSeed: 1000,
-      previewGeneration: 0,
+      previewGeneration,
     },
     null,
     4,
@@ -64,8 +64,8 @@ function grown(request: PlantGrowthRequest): PlantGrowth {
     seconds: 2.1,
     pictures: Array.from({ length: request.generations + 1 }, (_, g) => ({
       asked: g,
-      // The plant stops at generation 4.
-      generation: Math.min(g, 4),
+      // The plant starts at generation 2 and stops at generation 4.
+      generation: Math.max(2, Math.min(g, 4)),
       seed: request.seed,
       ticks: 31 * g,
       alive: true,
@@ -102,6 +102,9 @@ function editorFor(overrides: Partial<LsystemEditorBinding> = {}) {
     ),
   };
 }
+
+/** What the view last asked the engine to grow. */
+const asked = (editor: LsystemEditorBinding) => vi.mocked(editor.grow).mock.lastCall?.[0];
 
 /** Lets the server calls' answers arrive, a few promise turns deep. */
 const settle = () =>
@@ -151,25 +154,27 @@ it("grows the first plant on open and shows each generation on the slider", asyn
   const ui = controls(screen);
   // The file's preview seed, and 30 generations where the file names no limit.
   expect(editor.grow).toHaveBeenCalledTimes(1);
-  expect(editor.grow).toHaveBeenLastCalledWith({ species: "Fern", seed: 1000, generations: 30 });
+  expect(asked(editor)).toEqual({ species: "Fern", seed: 1000, generations: 30 });
   expect(ui.text()).toContain("Grown in 2.1 s (build 0.7 s)");
   // The last picture first: the plant stopped growing at generation 4.
   expect(ui.slider().max).toBe("30");
   expect(ui.text()).toContain("Generation 4 (grows no more)");
   await ui.set(ui.slider(), "1");
   expect(ui.image()!.src).toBe(`data:image/png;base64,${btoa("picture 1")}`);
-  expect(ui.text()).toContain("Generation 1");
+  // Its initial generations come grown: the first picture is already its second generation.
+  expect(ui.text()).toContain("Generation 2");
+  expect(ui.text()).not.toContain("grows no more");
   expect(ui.text()).toContain("1 segment, 1 branch, 0 leaves, 0 flowers, 0 fruit");
   expect(ui.text()).toContain("2 cm wide, 10 cm tall, roots 2 cm deep");
   // A plant or a host grows at once; a new seed on Enter.
   await ui.select("Plant", "TreeFern");
-  expect(editor.grow).toHaveBeenLastCalledWith({
+  expect(asked(editor)).toEqual({
     species: "TreeFern",
     seed: 1000,
     generations: 30,
   });
   await ui.select("Host plant", "Cecropia");
-  expect(editor.grow).toHaveBeenLastCalledWith({
+  expect(asked(editor)).toEqual({
     species: "TreeFern",
     seed: 1000,
     generations: 30,
@@ -182,7 +187,7 @@ it("grows the first plant on open and shows each generation on the slider", asyn
   await ui.set(generations!, "3");
   expect(editor.grow).toHaveBeenCalledTimes(3);
   await ui.key(generations!, { key: "Enter" });
-  expect(editor.grow).toHaveBeenLastCalledWith({
+  expect(asked(editor)).toEqual({
     species: "TreeFern",
     seed: 7,
     generations: 3,
@@ -304,4 +309,32 @@ it("says why it grows nothing, and what a failed growth ran", async () => {
   expect(screen.container.textContent).toContain(
     "The growth failed (python3 dev plant render Fern --seed 1000): rule 2: unknown symbol Q.",
   );
+});
+
+it("stops a growth that a newer one replaces, and opens at the file's preview generation", async () => {
+  selects.clear();
+  resetEditSessionsForTest();
+  const signals: AbortSignal[] = [];
+  const grow = vi.fn((request: PlantGrowthRequest, signal: AbortSignal) => {
+    signals.push(signal);
+    // The first growth never answers by itself.
+    return signals.length === 1
+      ? new Promise<PlantGrowth>(() => {})
+      : Promise.resolve(grown(request));
+  });
+  const { element } = editorFor({ contents: fern(undefined, 3), grow });
+  await using screen = await render(element(), { router: false });
+  await settle();
+  const ui = controls(screen);
+  expect(ui.text()).toContain("Growing…");
+  await ui.select("Plant", "TreeFern");
+  expect(signals[0]!.aborted).toBe(true);
+  expect(signals[1]!.aborted).toBe(false);
+  expect(ui.slider().value).toBe("3");
+  expect(ui.text()).toContain("Generation 3");
+  // Unsaved rules are not what the picture shows.
+  await ui.set(ui.rules()[1]!, "A = F");
+  expect(ui.text()).toContain("The picture is of the file on disk, without your unsaved edits.");
+  await screen.unmount();
+  expect(signals[1]!.aborted).toBe(true);
 });

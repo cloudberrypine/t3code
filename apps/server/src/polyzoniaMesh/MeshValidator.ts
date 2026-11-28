@@ -1,4 +1,4 @@
-// @effect-diagnostics nodeBuiltinImport:off -- one short run of a checkout's script, with execFile's timeout and output cap.
+// @effect-diagnostics nodeBuiltinImport:off globalTimers:off -- runs a checkout's script as a process group, with a timeout, a grace period and an output cap.
 /**
  * Fork: the mesh preview's check on save. A polyzonia-rewrite checkout (`./dev`, `tools/mesh`) runs
  * `./dev mesh check <file> --format json` from its root, a Polyzonia checkout its
@@ -12,8 +12,8 @@ import type { PolyzoniaMeshFinding, PolyzoniaMeshValidateResult } from "@t3tools
 
 const TIMEOUT_MS = 120_000;
 const MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
-/** Saves of several meshes at once each check theirs; more than this wait their turn. */
-const MAX_RUNNING = 2;
+/** A stopped run's tools get this long to stop their own children before all are killed. */
+const STOP_GRACE_MS = 5_000;
 
 export interface MeshValidatorRun {
   readonly code: number | null;
@@ -27,6 +27,8 @@ export interface RunOptions {
   readonly signal?: AbortSignal | undefined;
   /** 120 s unless given. */
   readonly timeoutMs?: number | undefined;
+  /** How long a stopped run has to stop its children before all are killed: 5 s unless given. */
+  readonly graceMs?: number | undefined;
   /** Added to the server's environment. */
   readonly env?: Readonly<Record<string, string>> | undefined;
 }
@@ -38,52 +40,97 @@ export type RunCommand = (
   options?: RunOptions,
 ) => Promise<MeshValidatorRun>;
 
-/** One run of a checkout's script, the L-system view's plant render too. */
+/**
+ * One run of a checkout's script, the L-system view's plant render too. It runs in a process group
+ * of its own, so a timeout or an abandoned request stops what it started too (./dev's build and
+ * the engine): SIGTERM first, which ./dev passes on, then SIGKILL for the whole group.
+ */
 export const runCommand: RunCommand = (command, args, cwd, options = {}) =>
   new Promise((resolve) => {
     const { signal } = options;
-    const child = NodeChildProcess.execFile(
-      command,
-      args,
-      // The timeout stops it for certain, even one that ignores SIGTERM.
-      {
-        cwd,
-        timeout: options.timeoutMs ?? TIMEOUT_MS,
-        maxBuffer: MAX_OUTPUT_BYTES,
-        windowsHide: true,
-        killSignal: "SIGKILL",
-        ...(options.env ? { env: { ...process.env, ...options.env } } : {}),
-      },
-      (error, stdout, stderr) => {
-        signal?.removeEventListener("abort", abandon);
-        const code = error ? (typeof error.code === "number" ? error.code : null) : 0;
-        // A non-zero exit is an answer (errors found), not a failure to run.
-        const failed = error && (typeof error.code !== "number" || error.killed);
-        const run: MeshValidatorRun = { code, stdout: String(stdout), stderr: String(stderr) };
-        resolve(failed ? { ...run, error } : run);
-      },
+    const output = { stdout: [] as Buffer[], stderr: [] as Buffer[], bytes: 0 };
+    let stopped: string | null = null;
+    let settled = false;
+    let killTimer: ReturnType<typeof setTimeout> | undefined;
+    const child = NodeChildProcess.spawn(command, args, {
+      cwd,
+      windowsHide: true,
+      detached: true,
+      stdio: ["ignore", "pipe", "pipe"],
+      ...(options.env ? { env: { ...process.env, ...options.env } } : {}),
+    });
+    const text = (chunks: Buffer[]) => Buffer.concat(chunks).toString("utf8");
+    const finish = (code: number | null, error?: MeshValidatorRun["error"]) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      clearTimeout(killTimer);
+      signal?.removeEventListener("abort", abandon);
+      // A stopped or failed run leaves nothing of its group behind.
+      if (stopped !== null || error) send("SIGKILL");
+      const run = { code, stdout: text(output.stdout), stderr: text(output.stderr) };
+      resolve(error ? { ...run, error } : run);
+    };
+    // Windows has no process groups: there a stop reaches the script alone.
+    function send(name: NodeJS.Signals) {
+      try {
+        if (child.pid !== undefined) process.kill(-child.pid, name);
+      } catch {
+        try {
+          child.kill(name);
+        } catch {
+          // It is gone already.
+        }
+      }
+    }
+    function stop(why: string) {
+      if (stopped !== null) return;
+      stopped = why;
+      send("SIGTERM");
+      killTimer = setTimeout(() => send("SIGKILL"), options.graceMs ?? STOP_GRACE_MS);
+    }
+    const collect = (into: Buffer[]) => (chunk: Buffer) => {
+      output.bytes += chunk.length;
+      if (output.bytes > MAX_OUTPUT_BYTES) stop("its output passed 16 MB");
+      else into.push(chunk);
+    };
+    child.stdout.on("data", collect(output.stdout));
+    child.stderr.on("data", collect(output.stderr));
+    child.on("error", (error: NodeJS.ErrnoException) =>
+      finish(null, { code: error.code, message: error.message }),
     );
-    // An abandoned request stops it too. execFile's own `signal` would send SIGTERM only.
+    // After the output closes: what the run wrote is all there.
+    child.on("close", (code, killedBy) => {
+      if (stopped !== null) finish(code, { killed: true, message: `stopped: ${stopped}` });
+      else if (code === null) finish(null, { message: `ended by ${killedBy ?? "a signal"}` });
+      else finish(code);
+    });
+    const timeout = setTimeout(() => stop("it ran too long"), options.timeoutMs ?? TIMEOUT_MS);
     function abandon() {
-      child.kill("SIGKILL");
+      stop("the request was abandoned");
     }
     if (signal?.aborted) abandon();
     else signal?.addEventListener("abort", abandon, { once: true });
   });
 
-let running = 0;
-const queued: (() => void)[] = [];
-
-async function limited<T>(task: () => Promise<T>): Promise<T> {
-  if (running >= MAX_RUNNING) await new Promise<void>((resolve) => queued.push(resolve));
-  running++;
-  try {
-    return await task();
-  } finally {
-    running--;
-    queued.shift()?.();
-  }
+/** At most `max` runs at once; the others wait their turn. */
+export function limiter(max: number) {
+  let running = 0;
+  const queued: (() => void)[] = [];
+  return async <T>(task: () => Promise<T>): Promise<T> => {
+    if (running >= max) await new Promise<void>((resolve) => queued.push(resolve));
+    running++;
+    try {
+      return await task();
+    } finally {
+      running--;
+      queued.shift()?.();
+    }
+  };
 }
+
+/** Saves of several meshes at once each check theirs. */
+const meshChecks = limiter(2);
 
 export const exists = (path: string) =>
   NodeFSP.stat(path).then(
@@ -166,6 +213,7 @@ export async function runPython(
   args: readonly string[],
   cwd: string,
   options: RunOptions,
+  limited: <T>(task: () => Promise<T>) => Promise<T> = meshChecks,
 ): Promise<{ command: string; result: MeshValidatorRun }> {
   const result = await limited(() => run("python3", args, cwd, options));
   if (result.error?.code !== "ENOENT") return { command: "python3", result };

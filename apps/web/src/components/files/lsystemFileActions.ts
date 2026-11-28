@@ -35,9 +35,11 @@ export async function readLsystemInfo(target: MeshFileTarget): Promise<LsystemIn
     : { status: "error", reason: formatEnvironmentQueryError(result.cause) };
 }
 
+/** Aborting `signal` stops the growth, on the server too. */
 export async function growPlant(
   target: MeshFileTarget,
   request: PlantGrowthRequest,
+  signal?: AbortSignal,
 ): Promise<PlantGrowth> {
   const result = await runAtomCommand(
     appAtomRegistry,
@@ -46,7 +48,7 @@ export async function growPlant(
       environmentId: target.environmentId,
       input: { cwd: target.cwd, relativePath: target.relativePath, ...request },
     },
-    { reportFailure: false },
+    { reportFailure: false, signal },
   );
   return result._tag === "Success"
     ? result.value

@@ -29,7 +29,7 @@ export function FileLsystemPreview(props: {
         // The mesh preview's guarded save: written only while the file holds what was edited.
         save: (contents, expected) => saveMeshFile(target, contents, expected),
         info: () => readLsystemInfo(target),
-        grow: (request) => growPlant(target, request),
+        grow: (request, signal) => growPlant(target, request, signal),
         onDirtyChange: (dirty) => props.onPendingChange(props.relativePath, dirty),
       }}
     />

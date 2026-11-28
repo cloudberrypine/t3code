@@ -312,13 +312,16 @@ export function createProjectEnvironmentAtoms<R, E>(
       tag: WS_METHODS.polyzoniaLsystemInfo,
       scheduler: fileScheduler,
     }),
-    /** Fork: the L-system view's growth; one at a time a file, as each builds the checkout. */
+    /**
+     * Fork: the L-system view's growth. One at a time a file, as each builds the checkout, and
+     * of those waiting only the newest runs.
+     */
     renderPolyzoniaPlant: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:projects:render-polyzonia-plant",
       tag: WS_METHODS.polyzoniaPlantRender,
       scheduler: fileScheduler,
       concurrency: {
-        mode: "serial",
+        mode: "latest",
         key: ({ environmentId, input }) =>
           JSON.stringify([environmentId, input.cwd, input.relativePath, "plant"]),
       },
