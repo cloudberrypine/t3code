@@ -261,10 +261,12 @@ it.each([
     row.dispatchEvent(new MouseEvent("click", click));
     expect(jump).not.toHaveBeenCalled();
     row.dispatchEvent(new MouseEvent("click", { ...click, metaKey: true }));
+    // The row clicked comes too: the picker of several definitions opens beside it.
     expect(jump).toHaveBeenCalledExactlyOnceWith(
       expect.objectContaining({ name, contents: source }),
       source.lastIndexOf(symbol),
       expect.any(Function),
+      expect.objectContaining({ contextElement: expect.any(Element) }),
     );
     const referenceColumn = source.split("\n")[2]!.lastIndexOf(reference);
     const referenceRange = textRange(row, referenceColumn, referenceColumn + reference.length)!;
