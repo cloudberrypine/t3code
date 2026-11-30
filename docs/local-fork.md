@@ -256,6 +256,20 @@ the same items as before.
 - Stored outputs of deleted threads stay in the table. `migrate-dev-db` keeps only the outputs its
   kept rows reference.
 
+## Codex runs on the Standard tier
+
+Anton's decision of 2026-11-30: no Codex run uses Ultrafast unless someone picks it. Upstream
+makes the `service_tier` in `~/.codex/config.toml` (Anton's says `ultrafast`) the default of
+every Codex model, and Codex applies it to any turn that names no tier. The fork instead defaults
+every model's Service Tier to Standard (`applyConfiguredCodexServiceTier` in
+`apps/server/src/provider/CodexProvider.ts`), and `turn/start` sends that default when the thread's
+selection names no tier, or Standard before the model catalog has loaded
+(`codexDefaultServiceTier` in `CodexAdapterV2.ts`). An explicit choice, Ultrafast included, still
+goes as chosen. The clients save every option's value once any option is changed, so threads and
+the composer's remembered settings from earlier builds can still hold `ultrafast`. Text generation
+(`codex exec`) and turns Codex starts by itself on a thread no T3 turn has set yet still follow
+the config.
+
 ## Settled-thread purge
 
 `apps/server/src/persistence/ThreadPurge.ts` deletes settled threads from `statev2.sqlite` and
