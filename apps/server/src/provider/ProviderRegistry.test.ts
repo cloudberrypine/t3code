@@ -812,6 +812,55 @@ it.layer(
       }),
     );
 
+    it.effect(
+      "defaults every Codex model to Standard, whatever Codex's config or catalog says",
+      () =>
+        Effect.gen(function* () {
+          const tier = (id: string, name: string) => ({ id, name, description: "" });
+          const catalogModel = (slug: string, defaultServiceTier?: string) => ({
+            slug,
+            name: slug,
+            isCustom: false,
+            capabilities: mapCodexModelCapabilities({
+              serviceTiers: [tier("priority", "Fast"), tier("ultrafast", "Ultrafast")],
+              ...(defaultServiceTier ? { defaultServiceTier } : {}),
+              defaultReasoningEffort: "medium",
+              description: slug,
+              displayName: slug,
+              hidden: false,
+              id: slug,
+              isDefault: false,
+              model: slug,
+              supportedReasoningEfforts: [],
+            }),
+          });
+          const status = yield* checkCodexProviderStatus(defaultCodexSettings, () =>
+            Effect.succeed(
+              makeCodexProbeSnapshot({
+                models: [catalogModel("configured"), catalogModel("catalog", "ultrafast")],
+                serviceTier: "ultrafast",
+              }),
+            ),
+          );
+
+          for (const model of status.models) {
+            const descriptor = model.capabilities?.optionDescriptors?.find(
+              (option) => option.id === "serviceTier",
+            );
+            assert(descriptor?.type === "select");
+            assert.strictEqual(descriptor.currentValue, "default");
+            assert.deepStrictEqual(
+              descriptor.options.map(({ id, isDefault }) => [id, isDefault === true]),
+              [
+                ["default", true],
+                ["priority", false],
+                ["ultrafast", false],
+              ],
+            );
+          }
+        }),
+    );
+
     it.effect("reads the version of a Codex CLI too old to run app-server (#20351)", () =>
       Effect.gen(function* () {
         if ((yield* HostProcess.Platform) === "win32") return;

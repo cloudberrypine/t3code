@@ -801,6 +801,19 @@ function codexCyberAccess(
   return descriptor?.type === "select" ? { defaultProgram: descriptor.currentValue } : undefined;
 }
 
+export function codexDefaultServiceTier(
+  models: ReadonlyArray<ServerProviderModel>,
+  model: string,
+): string | undefined {
+  const listed = models.find((candidate) => candidate.slug === model);
+  // Before the catalog loads, or after a failed probe, Codex would apply its config's tier.
+  if (listed === undefined) return "default";
+  const descriptor = listed.capabilities?.optionDescriptors?.find(
+    (candidate) => candidate.id === "serviceTier",
+  );
+  return descriptor?.type === "select" ? descriptor.currentValue : undefined;
+}
+
 export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTurnStartParams")(
   function* (input: {
     readonly nativeThreadId: string;
@@ -812,6 +825,8 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
     readonly deviceToolsAvailable?: boolean;
     /** ChatGPT token sharing does not accept service tiers. */
     readonly omitServiceTier?: boolean;
+    /** Sent when the selection names no tier; Codex would otherwise apply its config's tier. */
+    readonly defaultServiceTier?: string | undefined;
     readonly appContext?: ProviderAdapter.ProviderAdapterV2TurnInput["appContext"];
     /** Set only for a model that offers Cyber Access; custom models never do. */
     readonly cyberAccess?: { readonly defaultProgram: string | undefined } | undefined;
@@ -846,7 +861,7 @@ export const buildCodexTurnStartParams = Effect.fn("CodexAdapterV2.buildCodexTur
     const serviceTier =
       input.omitServiceTier === true
         ? undefined
-        : getCodexServiceTierOptionValue(input.modelSelection);
+        : (getCodexServiceTierOptionValue(input.modelSelection) ?? input.defaultServiceTier);
     // A chosen program goes as is, even one the model lacks, so Codex rejects it visibly.
     const cyberAccessProgram =
       input.cyberAccess === undefined
@@ -7706,6 +7721,14 @@ export const makeCodexAdapterV2 = Effect.fn("makeCodexAdapterV2")(function* (
               browserToolsAvailable: mcpSession?.browserToolsAvailable ?? true,
               deviceToolsAvailable: mcpSession?.capabilities?.has("device") ?? false,
               omitServiceTier: adapterOptions.resolveRuntime !== undefined,
+              ...(adapterOptions.models === undefined
+                ? {}
+                : {
+                    defaultServiceTier: codexDefaultServiceTier(
+                      models,
+                      turnInput.modelSelection.model,
+                    ),
+                  }),
               ...(turnInput.appContext === undefined ? {} : { appContext: turnInput.appContext }),
               ...(configuredReasoningSummary === undefined ? {} : { configuredReasoningSummary }),
             });

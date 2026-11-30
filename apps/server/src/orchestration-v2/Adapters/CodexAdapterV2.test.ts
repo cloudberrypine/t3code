@@ -290,6 +290,55 @@ describe("CodexAdapterV2 runtime policy", () => {
     }),
   );
 
+  it.effect("sends the chosen service tier, else the model's default", () =>
+    Effect.gen(function* () {
+      const build = (value?: string, defaultServiceTier?: string, omitServiceTier = false) =>
+        CodexAdapterV2.buildCodexTurnStartParams({
+          nativeThreadId: "native-tier",
+          codexInput: [{ type: "text", text: "test" }],
+          runtimePolicy: { runtimeMode: "full-access", interactionMode: "default", cwd: null },
+          modelSelection: {
+            instanceId: ProviderInstanceId.make("codex"),
+            model: "gpt-5.4",
+            ...(value === undefined ? {} : { options: [{ id: "serviceTier", value }] }),
+          },
+          defaultServiceTier,
+          omitServiceTier,
+        });
+
+      assert.equal((yield* build(undefined, "default")).serviceTier, "default");
+      assert.equal((yield* build("ultrafast", "default")).serviceTier, "ultrafast");
+      // A listed model without tiers leaves the tier to Codex.
+      assert.notProperty(yield* build(), "serviceTier");
+      assert.notProperty(yield* build(undefined, "default", true), "serviceTier");
+
+      const model = (slug: string, tierDefault?: string) => ({
+        slug,
+        name: slug,
+        isCustom: false,
+        capabilities: {
+          optionDescriptors:
+            tierDefault === undefined
+              ? []
+              : [
+                  {
+                    id: "serviceTier",
+                    label: "Service Tier",
+                    type: "select" as const,
+                    options: [{ id: "default", label: "Standard" }],
+                    currentValue: tierDefault,
+                  },
+                ],
+        },
+      });
+      const models = [model("tiered", "default"), model("plain")];
+      assert.equal(CodexAdapterV2.codexDefaultServiceTier(models, "tiered"), "default");
+      assert.equal(CodexAdapterV2.codexDefaultServiceTier(models, "plain"), undefined);
+      // The catalog has not loaded, so Codex's config must not pick the tier.
+      assert.equal(CodexAdapterV2.codexDefaultServiceTier([], "gpt-6.2-sol"), "default");
+    }),
+  );
+
   it.effect("sends MCP app model context as untrusted Codex context", () =>
     Effect.gen(function* () {
       const policy = { runtimeMode: "full-access", interactionMode: "default", cwd: null } as const;

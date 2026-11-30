@@ -1155,7 +1155,8 @@ export const checkCodexProviderStatus = Effect.fn("checkCodexProviderStatus")(fu
     models: pipe(
       appendCustomCodexModels(snapshot.models ?? [], codexSettings.customModels),
       applyPreferredCodexDefaultModel,
-      (models) => applyConfiguredCodexServiceTier(models, snapshot.serviceTier),
+      // PolyCode: T3 runs default to Standard, whatever Codex's config or catalog prefers.
+      (models) => applyConfiguredCodexServiceTier(models, DEFAULT_SERVICE_TIER_ID),
       (models) => applyConfiguredCodexCyberAccess(models, snapshot),
     ),
     skills: snapshot.skills,
