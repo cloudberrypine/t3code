@@ -4993,6 +4993,13 @@
     },
     ". Ouvrez ChatGPT avec le compte que vous avez connecté."
   ],
+  "ffde2d9ab76495df": "Utilisation de {provider}, indisponible",
+  "afe6fcee02a761bd": "Utilisation de {provider}, {remaining} % restant",
+  "dd5c80473c382c77": "Affiche les limites d’utilisation et leurs réinitialisations",
+  "fb5220863ce6b6e6": "Fermer les détails d’utilisation",
+  "4000a4be8b2d9c4a": "Limites d’utilisation de {provider}",
+  "1298fad37a77da43": "{provider} : pas encore de données de limites d’utilisation : {reason}",
+  "b512156253a7eab8": "Pas encore de données de limites d’utilisation : {reason}",
   "a3d040c4ef4fc6e9": "En avance sur le rythme",
   "b16fdf56b16d99c9": "Dans le rythme",
   "90f977e97ae8b6c6": "En dessous du rythme",

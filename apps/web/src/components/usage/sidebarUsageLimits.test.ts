@@ -12,8 +12,17 @@ import {
   type LimitAccount,
   type LimitPresentations,
 } from "@t3tools/shared/usageLimits";
-import { selectPooledSidebarRings, selectSidebarLimit } from "@t3tools/shared/sidebarUsageLimits";
-import { sidebarLimitLabel, sidebarWindowName, selectSidebarRings } from "./sidebarUsageLimits";
+import {
+  concentricRings,
+  selectPooledSidebarRings,
+  selectSidebarLimit,
+} from "@t3tools/shared/sidebarUsageLimits";
+import {
+  sidebarLimitLabel,
+  sidebarRingLabel,
+  sidebarWindowName,
+  selectSidebarRings,
+} from "./sidebarUsageLimits";
 
 const primary = EnvironmentId.make("primary");
 const other = EnvironmentId.make("other");
@@ -76,7 +85,7 @@ describe("sidebar limit selection", () => {
 
 const instance = (
   instanceId: string,
-  driver: "codex" | "claudeAgent",
+  driver: "codex" | "claudeAgent" | "antigravity",
   overrides: Partial<ServerProvider> & { email?: string } = {},
 ): ServerProvider => {
   const { email, ...rest } = overrides;
@@ -104,7 +113,16 @@ const instance = (
 const primaryWith = (...providers: ServerProvider[]) =>
   new Map([[primary, { entry: { target: { label: "Primary" } }, serverConfig: { providers } }]]);
 const ringSummary = (rings: ReturnType<typeof selectSidebarRings>) =>
-  rings.map((ring) => [ring.title, ring.window?.usedPercent, ring.accentColor, ring.noDataReason]);
+  rings.flatMap((ring) =>
+    ring.plans.map((plan) => [
+      plan.title,
+      plan.window?.usedPercent,
+      plan.accentColor,
+      plan.noDataReason,
+    ]),
+  );
+const ringShape = (rings: ReturnType<typeof selectSidebarRings>) =>
+  rings.map((ring) => [ring.key, ring.plans.length, ring.window?.usedPercent]);
 const signedOutCodex = instance("codex", "codex", {
   auth: { status: "unauthenticated" },
   usageLimits: undefined,
@@ -148,6 +166,33 @@ describe("sidebar rings per provider instance", () => {
       ["Claude (one@example.com)", 27, undefined, null],
       ["Claude 2 (two@example.com)", 90, "#22aa44", null],
     ]);
+    // Claude's plans share one ring showing the most left; Antigravity shows its weekly model
+    // family with the most left, never a session window.
+    const antigravity = instance("antigravity", "antigravity", {
+      usageLimits: {
+        checkedAt: "2026-10-29T10:00:00Z",
+        windows: [
+          { ...window("3p-weekly", "weekly"), usedPercent: 80 },
+          { ...window("gemini-5h", "session"), usedPercent: 5 },
+          { ...window("gemini-weekly", "weekly"), usedPercent: 30 },
+        ],
+        credentialFingerprint: "google",
+      },
+    });
+    expect(
+      ringShape(
+        selectSidebarRings(primaryWith(codex, antigravity, second, claude), primary, [
+          second.instanceId,
+        ]),
+      ),
+    ).toEqual([
+      ["codex", 1, 27],
+      ["claudeAgent", 2, 27],
+      ["antigravity", 1, 30],
+    ]);
+    // The first plan sits inside today's 12-radius ring, the rest outside it.
+    expect(concentricRings(4)).toEqual({ size: 40, radii: [9, 12, 15, 18] });
+    expect(concentricRings(1)).toEqual({ size: 28, radii: [12] });
     // The shared ring belongs to the first instance and takes its colour, not the other's.
     const sameAccount = instance("claude2", "claudeAgent", {
       email: "One@example.com",
@@ -160,7 +205,10 @@ describe("sidebar rings per provider instance", () => {
       ["Claude", 27, undefined, null],
     ]);
     const disabled = { ...second, enabled: false };
-    expect(selectSidebarRings(primaryWith(codex, claude, disabled), primary)).toHaveLength(2);
+    expect(ringShape(selectSidebarRings(primaryWith(codex, claude, disabled), primary))).toEqual([
+      ["codex", 1, 27],
+      ["claudeAgent", 1, 27],
+    ]);
     const signedOut = instance("claude2", "claudeAgent", {
       displayName: "Claude 2",
       auth: { status: "unauthenticated" },
@@ -230,7 +278,7 @@ describe("sidebar rings per provider instance", () => {
       ["Codex", undefined, undefined, "not signed in"],
       ["Claude", 27, undefined, null],
     ]);
-    expect(rings[0]?.account).toBeUndefined();
+    expect(rings[0]?.plans[0]?.account).toBeUndefined();
   });
 });
 
@@ -273,13 +321,16 @@ describe("pooled rings without a primary environment (the phone)", () => {
       environment("Mac", [codex, claude]),
       environment("Linux", [instance("claudeAgent", "claudeAgent", { email: "ONE@example.com" })]),
     );
-    expect(rings.map((ring) => [ring.key, ring.title])).toEqual([
+    expect(rings.flatMap((ring) => ring.plans.map((plan) => [plan.key, plan.title]))).toEqual([
       ["codex:me@example.com", "Codex"],
       ["claudeAgent:one@example.com", "Claude"],
     ]);
-    expect(pooled(environment("Mac", [codex, claude, { ...second, enabled: false }]))).toHaveLength(
-      2,
-    );
+    expect(
+      ringShape(pooled(environment("Mac", [codex, claude, { ...second, enabled: false }]))),
+    ).toEqual([
+      ["codex:me@example.com", 1, 27],
+      ["claudeAgent", 1, 27],
+    ]);
     const signedOut = instance("claude2", "claudeAgent", {
       displayName: "Claude 2",
       auth: { status: "unauthenticated" },
@@ -298,18 +349,19 @@ describe("pooled rings without a primary environment (the phone)", () => {
       environment("Mac", [signedOutCodex]),
       environment("Linux", [], [], "connected", hubReporting("another@example.com")),
     );
-    expect(rings.map((ring) => [ring.key, ring.account, ring.window, ring.noDataReason])).toEqual([
-      ["Mac:codex", undefined, undefined, "not signed in"],
-    ]);
+    expect(
+      rings.flatMap((ring) =>
+        ring.plans.map((plan) => [plan.key, plan.account, plan.window, plan.noDataReason]),
+      ),
+    ).toEqual([["Mac:codex", undefined, undefined, "not signed in"]]);
   });
   it("leaves out an environment that is not connected, cached limits and all", () => {
     const bob = instance("codex", "codex", { email: "bob@example.com" });
     for (const phase of ["reconnecting", "offline", "connecting", "error"]) {
       expect(
-        pooled(environment("Mac", [codex], [], phase), environment("Linux", [bob])).map((ring) => [
-          ring.key,
-          ring.account?.email,
-        ]),
+        pooled(environment("Mac", [codex], [], phase), environment("Linux", [bob])).flatMap(
+          (ring) => ring.plans.map((plan) => [plan.key, plan.account?.email]),
+        ),
       ).toEqual([["codex:bob@example.com", "bob@example.com"]]);
       // With no environment connected the phone keeps its two empty driver rings.
       expect(ringSummary(pooled(environment("Mac", [codex, claude], [], phase)))).toEqual([
@@ -368,7 +420,7 @@ describe("sidebar limit accessible tooltip summary", () => {
       ),
       primary,
     );
-    expect(ring && sidebarLimitLabel(ring, "24-hour", now)).toBe(
+    expect(ring && sidebarRingLabel(ring, "24-hour", now)).toBe(
       "Claude: no usage limit data yet (not loaded yet)",
     );
   });

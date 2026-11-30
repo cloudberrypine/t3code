@@ -1,6 +1,6 @@
 import type { ServerProviderUsageWindow } from "@t3tools/contracts";
 import { selectUsageLimitWindows, remainingPercent } from "@t3tools/shared/usageLimits";
-import type { SidebarRing } from "@t3tools/shared/sidebarUsageLimits";
+import type { SidebarPlan, SidebarRing } from "@t3tools/shared/sidebarUsageLimits";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { formatLimitResetCountdown } from "./usageLimitFormatting";
 import { formatDayAwareTimestamp, formatUpcomingTimestamp } from "../../timestampFormat";
@@ -19,7 +19,7 @@ export function sidebarWindowName(window: ServerProviderUsageWindow) {
 
 /** One sentence with the same facts the existing compact widgets display. */
 export function sidebarLimitLabel(
-  { driver, title, account, window, noDataReason }: SidebarRing,
+  { driver, title, account, window, noDataReason }: SidebarPlan,
   timestampFormat: TimestampFormat,
   now: number,
 ): string {
@@ -43,4 +43,18 @@ export function sidebarLimitLabel(
       `updated ${formatDayAwareTimestamp(account.limits.checkedAt, timestampFormat, now)}`,
     );
   return `${title}: ${details.join("; ")}`;
+}
+
+/** A combined ring leads with the most left of its plans, then each plan's own sentence. */
+export function sidebarRingLabel(
+  ring: SidebarRing,
+  timestampFormat: TimestampFormat,
+  now: number,
+): string {
+  const plans = ring.plans.map((plan) => sidebarLimitLabel(plan, timestampFormat, now));
+  if (ring.plans.length === 1) return plans[0]!;
+  const lead = ring.window
+    ? `${ring.title}: ${remainingPercent(ring.window)}% left on the plan with the most left`
+    : `${ring.title}: no usage limit data yet`;
+  return [lead, ...plans].join(". ");
 }
