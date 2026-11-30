@@ -8,8 +8,8 @@ is in [docs/local-fork.md](docs/local-fork.md).
 
 - `polyzonia` is the only long-lived branch. It lives on GitHub as `cloudberrypine/polyzonia`.
   Every build and every install comes from it.
-- The main checkout, `~/Projects/t3code`, stays on `polyzonia`. Only the coordinating thread
-  (below) commits there, and only merges.
+- The main checkout, `~/Projects/t3code`, stays on `polyzonia`. Nobody edits there. It is only
+  where finished branches are merged and builds are made.
 - `main` only follows upstream's `origin/main`. Nothing of ours goes on it.
 - There are no other branches of our own: no `local/*`, no `backup/*`, no clones or copies of the
   repository elsewhere. A branch that is gone but worth remembering is kept as a tag,
@@ -19,26 +19,26 @@ is in [docs/local-fork.md](docs/local-fork.md).
 ## Who does the work
 
 All PolyCode work happens in the T3 project **T3 Code (PolyCode fork)**
-(`mcp:bc7bb149-5ee4-4fc1-923a-778f4d74532f`), whose folder is this checkout.
-
-- One **coordinating thread** in that project takes requests, starts task threads, reviews and
-  merges their branches, builds, and asks Anton before installing.
-- Each change gets its own **task thread** in that project, started with a new T3 worktree from
-  `polyzonia`. T3 puts the worktree under `~/.t3/worktrees/t3code/<name>` and runs the setup script.
+(`mcp:bc7bb149-5ee4-4fc1-923a-778f4d74532f`), whose folder is this checkout. Every request gets
+its own new thread there. There is no standing coordinator thread: each thread carries its change
+from start to finish. Other projects' threads (Polyzonia, the rewrite) do not do t3code work. They
+start a thread here instead.
 
 ## Making a change
 
-1. The coordinating thread starts a task thread with a worktree from `polyzonia` on a new branch
-   `pc/<topic>`. One change per thread.
-2. The task thread commits on its branch, runs focused tests and
-   `vp run check:changed polyzonia`, and reports back. It does not build, install, merge or push.
-3. Review: a reviewer that did not write the change reads the diff. Real findings are fixed on the
+1. Start a new thread in the project with a new T3 worktree from `polyzonia` on a new branch
+   `pc/<topic>`. T3 puts the worktree under `~/.t3/worktrees/t3code/<name>` and runs the setup
+   script. One change per thread.
+2. Commit on the branch. Run focused tests and `vp run check:changed polyzonia`.
+3. Review: a reviewer that did not write the change reads the diff. Fix real findings on the
    branch.
-4. The coordinating thread merges the branch into `polyzonia` in the main checkout with
-   `git merge --no-ff pc/<topic>`, runs `vp run check:changed <previous polyzonia head>`, and
-   pushes `polyzonia` to `cloudberrypine`.
-5. Then it removes the worktree (`git worktree remove`) and deletes the branch (`git branch -d`),
-   and settles the task thread.
+4. Land it, one thread at a time. In the main checkout, check that `git status` is clean and
+   `polyzonia` matches `cloudberrypine/polyzonia`. If `polyzonia` moved, merge it into your branch
+   and check again. Then `git merge --no-ff pc/<topic>`, run
+   `vp run check:changed <previous polyzonia head>`, and push `polyzonia` to `cloudberrypine`. If
+   the push is refused, someone landed first: fetch, merge, check, push again.
+5. Remove the worktree (`git worktree remove`), delete the branch (`git branch -d`), and settle the
+   thread.
 
 ## Upstream
 
@@ -54,7 +54,8 @@ All PolyCode work happens in the T3 project **T3 Code (PolyCode fork)**
 
 ## Builds
 
-Build only from the head of `polyzonia` in the main checkout, after it is pushed:
+Build only from the head of `polyzonia` in the main checkout, after it is pushed. The thread that
+landed a user-visible change builds it:
 
 ```sh
 vp i
@@ -69,7 +70,8 @@ Every build gets a new version.
 ## Installs
 
 Install only when Anton says yes in the current conversation. A yes for one build is not a yes for
-the next. The installer waits until PolyCode is idle, then quits it, swaps the app and relaunches:
+the next. If an installer from another thread is still waiting, replace it with the newer build
+(see the link below) rather than queue a second one. The installer waits until PolyCode is idle, then quits it, swaps the app and relaunches:
 
 ```sh
 node scripts/local-install.mjs --launchd --app "release/<label>-<n>/mac-arm64/PolyCode.app" \

@@ -436,7 +436,7 @@ Only install when the active conversation authorizes it; past installs are not b
 
 ## A newer head while an installer waits
 
-If `polyzonia` moves on while an installer still waits for idle T3, the coordinating thread finds
+If `polyzonia` moves on while an installer still waits for idle T3, the thread with the newer build finds
 the waiting job with `launchctl list | grep com.t3code.local-install.`, checks that its latest log
 line under `~/Library/Logs/t3-local-install/` is still a `Gate:` line, removes it with
 `launchctl remove <label>`, then builds and, with Anton's yes, submits a new installer for the
