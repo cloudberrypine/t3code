@@ -48,12 +48,11 @@ const mostLeft = (windows: readonly (ServerProviderUsageWindow | undefined)[]) =
   );
 
 /** The window a plan draws. Antigravity meters its model families apart, so it shows the weekly
- * family with the most left: what can still run this week. */
+ * family with the most left: what can still run this week. Never a shorter window. */
 function weeklyWindow(driver: SidebarDriver, account: LimitAccount | undefined) {
   const windows = account ? selectUsageLimitWindows(driver, account.limits).windows : [];
   const weekly = windows.filter((window) => window.kind === "weekly");
-  if (driver !== "antigravity") return weekly[0];
-  return mostLeft(weekly.length > 0 ? weekly : windows);
+  return driver === "antigravity" ? mostLeft(weekly) : weekly[0];
 }
 
 export function selectSidebarLimit(

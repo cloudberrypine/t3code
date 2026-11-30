@@ -1,11 +1,12 @@
-import { useGT } from "gt-react";
-import { useState } from "react";
+import { useGT, useMessages } from "gt-react";
+import { useState, type CSSProperties } from "react";
 import { useAtomValue } from "@effect/atom-react";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import { concentricRings, type SidebarRing } from "@t3tools/shared/sidebarUsageLimits";
 import { remainingPercent } from "@t3tools/shared/usageLimits";
 
 import { usePrimarySettings } from "../../hooks/useSettings";
+import { cn } from "../../lib/utils";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { environmentPresentations } from "../../state/presentation";
 import { primaryEnvironmentIdAtom } from "../../state/primaryEnvironment";
@@ -18,7 +19,11 @@ const DRIVER_COLOR_CLASS = {
   antigravity: "text-usage-antigravity",
 } as const;
 
+/** The folded (icon) sidebar leaves 2rem: a wider combined ring scales down to it. */
+const ICON_MODE_MAX_SIZE = 32;
+
 export function SidebarUsageRings() {
+  const m = useMessages();
   const presentations = useAtomValue(environmentPresentations.presentationsWithProvidersAtom);
   const primaryEnvironmentId = useAtomValue(primaryEnvironmentIdAtom);
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
@@ -33,6 +38,9 @@ export function SidebarUsageRings() {
     <span className="flex shrink-0 items-center gap-1 pb-0.5 group-data-[collapsible=icon]:flex-col">
       {rings.map((ring) => {
         const { size } = concentricRings(ring.plans.length);
+        const label = ring.window ? String(remainingPercent(ring.window)) : "–";
+        // A combined ring's innermost circle leaves too little room for "100" at the usual size.
+        const small = ring.plans.length > 1 && label.length > 2;
         return (
           <Tooltip
             key={ring.key}
@@ -45,15 +53,23 @@ export function SidebarUsageRings() {
               render={
                 <span
                   role="img"
-                  aria-label={sidebarRingLabel(ring, timestampFormat, now)}
+                  aria-label={sidebarRingLabel(ring, timestampFormat, now, m)}
                   tabIndex={0}
-                  className="relative inline-flex items-center justify-center text-3xs font-medium text-foreground tabular-nums"
-                  style={{ width: size, height: size }}
+                  className={cn(
+                    "relative inline-flex size-(--ring-size) items-center justify-center font-medium text-foreground tabular-nums",
+                    small ? "text-4xs" : "text-3xs",
+                    size > ICON_MODE_MAX_SIZE && "group-data-[collapsible=icon]:size-8",
+                    size > ICON_MODE_MAX_SIZE &&
+                      (small
+                        ? "group-data-[collapsible=icon]:text-5xs"
+                        : "group-data-[collapsible=icon]:text-4xs"),
+                  )}
+                  style={{ "--ring-size": `${size}px` } as CSSProperties}
                 />
               }
             >
               <RingSvg ring={ring} />
-              <span aria-hidden>{ring.window ? remainingPercent(ring.window) : "–"}</span>
+              <span aria-hidden>{label}</span>
             </TooltipTrigger>
             <TooltipPopup side="top">
               <RingDetails ring={ring} now={now} />

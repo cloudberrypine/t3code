@@ -2,6 +2,8 @@ import type { ServerProviderUsageWindow } from "@t3tools/contracts";
 import { selectUsageLimitWindows, remainingPercent } from "@t3tools/shared/usageLimits";
 import type { SidebarPlan, SidebarRing } from "@t3tools/shared/sidebarUsageLimits";
 import type { TimestampFormat } from "@t3tools/contracts/settings";
+import { msg } from "gt-react";
+import { m, type MessageResolver } from "../../i18n/messages";
 import { formatLimitResetCountdown } from "./usageLimitFormatting";
 import { formatDayAwareTimestamp, formatUpcomingTimestamp } from "../../timestampFormat";
 
@@ -50,11 +52,18 @@ export function sidebarRingLabel(
   ring: SidebarRing,
   timestampFormat: TimestampFormat,
   now: number,
+  resolve: MessageResolver = m,
 ): string {
   const plans = ring.plans.map((plan) => sidebarLimitLabel(plan, timestampFormat, now));
   if (ring.plans.length === 1) return plans[0]!;
+  const provider = ring.title;
   const lead = ring.window
-    ? `${ring.title}: ${remainingPercent(ring.window)}% left on the plan with the most left`
-    : `${ring.title}: no usage limit data yet`;
+    ? resolve(
+        msg("{provider}: {percent}% left on the plan with the most left", {
+          provider,
+          percent: remainingPercent(ring.window),
+        }),
+      )
+    : resolve(msg("{provider}: no usage limit data yet", { provider }));
   return [lead, ...plans].join(". ");
 }

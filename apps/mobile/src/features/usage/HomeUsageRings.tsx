@@ -130,7 +130,12 @@ export function HomeUsageRings() {
                   ];
                 })}
               </Svg>
-              <Text allowFontScaling={false} className="text-foreground" style={{ fontSize: 9 }}>
+              <Text
+                allowFontScaling={false}
+                className="text-foreground"
+                // "100" inside a combined ring's innermost circle needs the smaller size.
+                style={{ fontSize: ring.plans.length > 1 && remaining === 100 ? 7.5 : 9 }}
+              >
                 {remaining ?? "–"}
               </Text>
             </View>

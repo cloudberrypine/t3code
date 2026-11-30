@@ -190,6 +190,19 @@ describe("sidebar rings per provider instance", () => {
       ["claudeAgent", 2, 27],
       ["antigravity", 1, 30],
     ]);
+    // Without a weekly family it shows no number rather than a shorter window's.
+    const sessionOnly = instance("antigravity", "antigravity", {
+      usageLimits: {
+        checkedAt: "2026-10-29T10:00:00Z",
+        windows: [{ ...window("gemini-5h", "session"), usedPercent: 5 }],
+        credentialFingerprint: "google",
+      },
+    });
+    expect(ringShape(selectSidebarRings(primaryWith(codex, sessionOnly), primary)).at(-1)).toEqual([
+      "antigravity",
+      1,
+      undefined,
+    ]);
     // The first plan sits inside today's 12-radius ring, the rest outside it.
     expect(concentricRings(4)).toEqual({ size: 40, radii: [9, 12, 15, 18] });
     expect(concentricRings(1)).toEqual({ size: 28, radii: [12] });

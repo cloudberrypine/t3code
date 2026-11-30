@@ -5660,7 +5660,10 @@
   "b75105bef8f564a4": "Se muestran las primeras 1024 columnas. El código fuente y Guardar conservan todas las columnas.",
   "2a6e1b1f209c3888": "Este archivo está vacío.",
   "7881df92a47b4c82": "Edit the mesh {name}",
+  "40ad82139c29d07b": "Open the mesh {name}",
+  "daa15dd3d2d2654e": "Not a split mesh's name",
   "cdc931a3e02a9fcc": "Not in this checkout",
+  "89a8a6bcfac1ed4f": "A mesh of no triangles",
   "a2d7d2a2f7126a7c": "Open",
   "fe5287ed3484803c": "None. Add entries in the JSON tab.",
   "c980237d2fd8bb0f": "{name} color",
@@ -12466,6 +12469,8 @@
   "37069a5ef57ee9fa": "Coste por hora y proveedor",
   "aa73a1b4208bc912": "Tokens procesados por día y proveedor",
   "5c3c0e3a9f3e4717": "Coste por día y proveedor",
+  "bbd37b94f3b896ed": "{provider}: {percent}% restante en el plan con más margen",
+  "6dd40fcfc5414225": "{provider}: aún no hay datos de límites de uso",
   "0bd41ff995d36a66": "Lectura de caché",
   "3f0dfe0cb15a3272": "Escritura de caché",
   "1c9d860be42b1c02": "Salida",
@@ -12605,8 +12610,5 @@
   "27d76249d09eb69f": "Guía de revisión lista",
   "faa3bb26abb39c93": "Falló la guía de revisión",
   "b7df38b7d8792d78": "Abrir guía",
-  "9e91e9a77b664e4e": "No se pudo iniciar una guía de revisión",
-  "40ad82139c29d07b": "Open the mesh {name}",
-  "daa15dd3d2d2654e": "Not a split mesh's name",
-  "89a8a6bcfac1ed4f": "A mesh of no triangles"
+  "9e91e9a77b664e4e": "No se pudo iniciar una guía de revisión"
 }
