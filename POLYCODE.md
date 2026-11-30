@@ -81,7 +81,7 @@ node scripts/local-install.mjs --launchd --app "release/<label>-<n>/mac-arm64/Po
 More options and the log locations are in [docs/local-fork.md](docs/local-fork.md#installing-while-t3-code-is-running).
 
 The phone app is built from the same `polyzonia` head as the desktop build, also only with Anton's
-yes, by `scripts/local-install-ios.sh` (its header lists the flags). It signs with Cloudberry Pine
-AB's paid team and installs on Anton's iPhone over Wi-Fi. A desktop install quits PolyCode, which
-kills a phone build started from a PolyCode thread, so build the phone app first or after the
-desktop install has run.
+yes, by `scripts/local-install-ios.sh` run in the main checkout like the desktop build (its header
+lists the flags). It signs with Cloudberry Pine AB's paid team and installs on Anton's iPhone over
+Wi-Fi. A desktop install quits PolyCode, which kills a phone build started from a PolyCode thread,
+so build the phone app first or after the desktop install has run.
