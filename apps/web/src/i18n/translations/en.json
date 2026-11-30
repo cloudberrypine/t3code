@@ -5662,7 +5662,10 @@
   "b75105bef8f564a4": "Showing the first 1,024 columns. Source and Save retain every column.",
   "2a6e1b1f209c3888": "This file is empty.",
   "7881df92a47b4c82": "Edit the mesh {name}",
+  "40ad82139c29d07b": "Open the mesh {name}",
+  "daa15dd3d2d2654e": "Not a split mesh's name",
   "cdc931a3e02a9fcc": "Not in this checkout",
+  "89a8a6bcfac1ed4f": "A mesh of no triangles",
   "a2d7d2a2f7126a7c": "Open",
   "fe5287ed3484803c": "None. Add entries in the JSON tab.",
   "c980237d2fd8bb0f": "{name} color",
@@ -12481,6 +12484,8 @@
   "37069a5ef57ee9fa": "Hourly cost by provider",
   "aa73a1b4208bc912": "Daily processed tokens by provider",
   "5c3c0e3a9f3e4717": "Daily cost by provider",
+  "bbd37b94f3b896ed": "{provider}: {percent}% left on the plan with the most left",
+  "6dd40fcfc5414225": "{provider}: no usage limit data yet",
   "0bd41ff995d36a66": "Cache read",
   "3f0dfe0cb15a3272": "Cache write",
   "1c9d860be42b1c02": "Output",
@@ -12619,8 +12624,5 @@
   "27d76249d09eb69f": "Review guide ready",
   "faa3bb26abb39c93": "Review guide failed",
   "b7df38b7d8792d78": "Open guide",
-  "9e91e9a77b664e4e": "Could not start a review guide",
-  "40ad82139c29d07b": "Open the mesh {name}",
-  "daa15dd3d2d2654e": "Not a split mesh's name",
-  "89a8a6bcfac1ed4f": "A mesh of no triangles"
+  "9e91e9a77b664e4e": "Could not start a review guide"
 }

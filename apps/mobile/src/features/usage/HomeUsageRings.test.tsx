@@ -21,6 +21,12 @@ vi.mock("react-native", () => ({
   ScrollView: "scroll",
   View: "view",
 }));
+vi.mock("gt-react-native", () => ({
+  useGT:
+    () =>
+    (text: string, values: Record<string, unknown> = {}) =>
+      text.replace(/\{(\w+)\}/g, (_, name: string) => String(values[name])),
+}));
 vi.mock("react-native-svg", () => ({ default: "svg", Circle: "circle" }));
 vi.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 50, bottom: 34 }),
@@ -58,6 +64,7 @@ type Props = {
   instanceLabel?: string;
   accentColor?: string;
   style?: { width?: number };
+  r?: number;
 };
 function nodes(value: unknown): ReactElement<Props>[] {
   if (Array.isArray(value)) return value.flatMap(nodes);
@@ -66,7 +73,7 @@ function nodes(value: unknown): ReactElement<Props>[] {
 }
 const instance = (
   instanceId: string,
-  driver: "codex" | "claudeAgent",
+  driver: "codex" | "claudeAgent" | "antigravity",
   email: string | undefined,
   windows: { id: string; kind: "session" | "weekly"; usedPercent: number }[],
   overrides: Partial<ServerProvider> = {},
@@ -158,7 +165,7 @@ it("uses the shared weekly selection and leaves a provider without data empty", 
   ).toBeDefined();
   expect(tree.filter((node) => node.type === "circle" && node.props.opacity === 0)).toHaveLength(1);
 });
-it("draws a narrower ring per Claude account and opens only the tapped ring's account", () => {
+it("draws Claude's accounts as one ring with the most left and lists them all on tap", () => {
   state.presentations = environment(
     instance("codex", "codex", "me@example.com", weekly(27)),
     instance("claudeAgent", "claudeAgent", "one@example.com", weekly(27)),
@@ -169,20 +176,24 @@ it("draws a narrower ring per Claude account and opens only the tapped ring's ac
   );
   let tree = nodes(HomeUsageRings());
   const buttons = tree.filter((node) => node.type === "button");
-  expect(buttons.slice(0, 3).map((node) => node.props.accessibilityLabel)).toEqual([
+  expect(buttons.slice(0, 2).map((node) => node.props.accessibilityLabel)).toEqual([
     "OpenAI usage, 73% left",
-    "Claude (one@example.com) usage, 73% left",
-    "Claude 2 (two@example.com) usage, 10% left",
+    "Claude usage, 73% left",
   ]);
-  expect(buttons.slice(0, 3).map((node) => node.props.style?.width)).toEqual([30, 30, 30]);
-  buttons[2]!.props.onPress!();
+  expect(tree.filter((node) => node.type === "circle").map((node) => node.props.r)).toEqual([
+    12, 12, 9, 9, 12, 12,
+  ]);
+  buttons[1]!.props.onPress!();
   tree = nodes(HomeUsageRings());
   expect(tree.find((node) => node.type === "modal")?.props.visible).toBe(true);
   expect(
     tree
       .filter((node) => node.type === "account")
       .map((node) => [node.props.instanceLabel, node.props.accentColor]),
-  ).toEqual([["two@example.com", "#22aa44"]]);
+  ).toEqual([
+    ["one@example.com", undefined],
+    ["two@example.com", "#22aa44"],
+  ]);
 });
 it("keeps the sheet on the tapped ring's account and closes it for good when that ring goes", () => {
   const alice = instance("codex", "codex", "alice@example.com", weekly(20));
@@ -213,10 +224,18 @@ it("keeps the sheet on the tapped ring's account and closes it for good when tha
 it("tells the header the ring row's width: 40 pt slots for two rings, 30 pt for more", () => {
   const claude = (index: number) =>
     instance(`claude${index}`, "claudeAgent", `claude${index}@example.com`, weekly(10));
-  const widths = [1, 2, 3].map((claudes) => {
+  const antigravity = instance("antigravity", "antigravity", "me@example.com", weekly(10));
+  const widths = (
+    [
+      [1, []],
+      [4, []],
+      [4, [antigravity]],
+    ] as const
+  ).map(([claudes, rest]) => {
     state.presentations = environment(
       instance("codex", "codex", "me@example.com", weekly(10)),
       ...Array.from({ length: claudes }, (_, index) => claude(index)),
+      ...rest,
     );
     const buttons = nodes(HomeUsageRings()).filter(
       (node) => node.type === "button" && node.props.style?.width,
@@ -224,9 +243,10 @@ it("tells the header the ring row's width: 40 pt slots for two rings, 30 pt for 
     const drawn = buttons.reduce((sum, node) => sum + node.props.style!.width!, 0);
     return [buttons.length, drawn, useHomeUsageRingsWidth()];
   });
+  // Four Claude plans make a 40 pt ring in a 42 pt slot.
   expect(widths).toEqual([
     [2, 80, 80],
-    [3, 90, 90],
-    [4, 120, 120],
+    [2, 82, 82],
+    [3, 102, 102],
   ]);
 });

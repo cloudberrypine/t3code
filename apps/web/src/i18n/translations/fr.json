@@ -5661,7 +5661,10 @@
   "b75105bef8f564a4": "Affichage des 1 024 premières colonnes. Source et Enregistrer conservent toutes les colonnes.",
   "2a6e1b1f209c3888": "Ce fichier est vide.",
   "7881df92a47b4c82": "Edit the mesh {name}",
+  "40ad82139c29d07b": "Open the mesh {name}",
+  "daa15dd3d2d2654e": "Not a split mesh's name",
   "cdc931a3e02a9fcc": "Not in this checkout",
+  "89a8a6bcfac1ed4f": "A mesh of no triangles",
   "a2d7d2a2f7126a7c": "Open",
   "fe5287ed3484803c": "None. Add entries in the JSON tab.",
   "c980237d2fd8bb0f": "{name} color",
@@ -12471,6 +12474,8 @@
   "37069a5ef57ee9fa": "Coût par heure et par fournisseur",
   "aa73a1b4208bc912": "Tokens traités par jour et par fournisseur",
   "5c3c0e3a9f3e4717": "Coût par jour et par fournisseur",
+  "bbd37b94f3b896ed": "{provider} : {percent} % restant sur le forfait le moins entamé",
+  "6dd40fcfc5414225": "{provider} : aucune donnée de limite d’utilisation pour l’instant",
   "0bd41ff995d36a66": "Lecture du cache",
   "3f0dfe0cb15a3272": "Écriture du cache",
   "1c9d860be42b1c02": "Sortie",
@@ -12610,8 +12615,5 @@
   "27d76249d09eb69f": "Guide de revue prêt",
   "faa3bb26abb39c93": "Échec du guide de revue",
   "b7df38b7d8792d78": "Ouvrir le guide",
-  "9e91e9a77b664e4e": "Impossible de démarrer un guide de revue",
-  "40ad82139c29d07b": "Open the mesh {name}",
-  "daa15dd3d2d2654e": "Not a split mesh's name",
-  "89a8a6bcfac1ed4f": "A mesh of no triangles"
+  "9e91e9a77b664e4e": "Impossible de démarrer un guide de revue"
 }

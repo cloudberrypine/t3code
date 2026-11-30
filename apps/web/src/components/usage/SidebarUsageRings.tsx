@@ -1,18 +1,29 @@
-import { useGT } from "gt-react";
-import { useState } from "react";
+import { useGT, useMessages } from "gt-react";
+import { useState, type CSSProperties } from "react";
 import { useAtomValue } from "@effect/atom-react";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
+import { concentricRings, type SidebarRing } from "@t3tools/shared/sidebarUsageLimits";
 import { remainingPercent } from "@t3tools/shared/usageLimits";
 
 import { usePrimarySettings } from "../../hooks/useSettings";
+import { cn } from "../../lib/utils";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { environmentPresentations } from "../../state/presentation";
 import { primaryEnvironmentIdAtom } from "../../state/primaryEnvironment";
 import { CompactLimitAccount } from "./UsageLimitsPooled";
-import { selectSidebarRings, sidebarLimitLabel } from "./sidebarUsageLimits";
+import { selectSidebarRings, sidebarRingLabel } from "./sidebarUsageLimits";
+
+const DRIVER_COLOR_CLASS = {
+  codex: "text-usage-codex",
+  claudeAgent: "text-usage-claude",
+  antigravity: "text-usage-antigravity",
+} as const;
+
+/** The folded (icon) sidebar leaves 2rem: a wider combined ring scales down to it. */
+const ICON_MODE_MAX_SIZE = 32;
 
 export function SidebarUsageRings() {
-  const gt = useGT();
+  const m = useMessages();
   const presentations = useAtomValue(environmentPresentations.presentationsWithProvidersAtom);
   const primaryEnvironmentId = useAtomValue(primaryEnvironmentIdAtom);
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
@@ -24,11 +35,12 @@ export function SidebarUsageRings() {
     Object.keys(providerInstances),
   );
   return (
-    <span className="flex shrink-0 gap-1 pb-0.5 group-data-[collapsible=icon]:flex-col">
+    <span className="flex shrink-0 items-center gap-1 pb-0.5 group-data-[collapsible=icon]:flex-col">
       {rings.map((ring) => {
-        const { driver, window, account } = ring;
-        const remaining = window ? remainingPercent(window) : null;
-        const accentColor = normalizeProviderAccentColor(ring.accentColor);
+        const { size } = concentricRings(ring.plans.length);
+        const label = ring.window ? String(remainingPercent(ring.window)) : "–";
+        // A combined ring's innermost circle leaves too little room for "100" at the usual size.
+        const small = ring.plans.length > 1 && label.length > 2;
         return (
           <Tooltip
             key={ring.key}
@@ -41,59 +53,102 @@ export function SidebarUsageRings() {
               render={
                 <span
                   role="img"
-                  aria-label={sidebarLimitLabel(ring, timestampFormat, now)}
+                  aria-label={sidebarRingLabel(ring, timestampFormat, now, m)}
                   tabIndex={0}
-                  className="relative inline-flex size-7 items-center justify-center text-3xs font-medium text-foreground tabular-nums"
+                  className={cn(
+                    "relative inline-flex size-(--ring-size) items-center justify-center font-medium text-foreground tabular-nums",
+                    small ? "text-4xs" : "text-3xs",
+                    size > ICON_MODE_MAX_SIZE && "group-data-[collapsible=icon]:size-8",
+                    size > ICON_MODE_MAX_SIZE &&
+                      (small
+                        ? "group-data-[collapsible=icon]:text-5xs"
+                        : "group-data-[collapsible=icon]:text-4xs"),
+                  )}
+                  style={{ "--ring-size": `${size}px` } as CSSProperties}
                 />
               }
             >
-              <svg
-                aria-hidden
-                className="absolute inset-0 size-full -rotate-90"
-                viewBox="0 0 28 28"
-                fill="none"
-              >
-                <circle
-                  cx="14"
-                  cy="14"
-                  r="12"
-                  stroke="currentColor"
-                  strokeWidth="2"
-                  className="text-muted-foreground/20"
-                />
-                <circle
-                  cx="14"
-                  cy="14"
-                  r="12"
-                  pathLength="100"
-                  stroke={accentColor ?? "currentColor"}
-                  strokeWidth="2"
-                  strokeLinecap="round"
-                  strokeDasharray={`${remaining ?? 0} 100`}
-                  opacity={remaining === null || remaining === 0 ? 0 : 1}
-                  className={driver === "codex" ? "text-usage-codex" : "text-usage-claude"}
-                />
-              </svg>
-              <span aria-hidden>{remaining ?? "–"}</span>
+              <RingSvg ring={ring} />
+              <span aria-hidden>{label}</span>
             </TooltipTrigger>
             <TooltipPopup side="top">
-              <div className="flex w-72 max-w-[calc(100vw-3rem)] min-w-0 flex-col gap-2 wrap-anywhere text-left">
-                {!window ? (
-                  <>
-                    <span className="font-medium">
-                      {gt("{provider} · no usage limit data yet", { provider: ring.title })}
-                    </span>
-                    <span>{ring.noDataReason}</span>
-                  </>
-                ) : (
-                  <span className="font-medium">{ring.title}</span>
-                )}
-                {account ? <CompactLimitAccount account={account} now={now} /> : null}
-              </div>
+              <RingDetails ring={ring} now={now} />
             </TooltipPopup>
           </Tooltip>
         );
       })}
     </span>
+  );
+}
+
+/** One circle per plan, each its plan's weekly percent left, around the ring's shared centre. */
+function RingSvg({ ring }: { readonly ring: SidebarRing }) {
+  const { size, radii } = concentricRings(ring.plans.length);
+  const center = size / 2;
+  return (
+    <svg
+      aria-hidden
+      className="absolute inset-0 size-full -rotate-90"
+      viewBox={`0 0 ${size} ${size}`}
+      fill="none"
+    >
+      {ring.plans.map((plan, index) => {
+        const remaining = plan.window ? remainingPercent(plan.window) : null;
+        return (
+          <g key={plan.key}>
+            <circle
+              cx={center}
+              cy={center}
+              r={radii[index]}
+              stroke="currentColor"
+              strokeWidth="2"
+              className="text-muted-foreground/20"
+            />
+            <circle
+              cx={center}
+              cy={center}
+              r={radii[index]}
+              pathLength="100"
+              stroke={normalizeProviderAccentColor(plan.accentColor) ?? "currentColor"}
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeDasharray={`${remaining ?? 0} 100`}
+              opacity={remaining === null || remaining === 0 ? 0 : 1}
+              className={DRIVER_COLOR_CLASS[ring.driver]}
+            />
+          </g>
+        );
+      })}
+    </svg>
+  );
+}
+
+function RingDetails({ ring, now }: { readonly ring: SidebarRing; readonly now: number }) {
+  const gt = useGT();
+  const combined = ring.plans.length > 1;
+  return (
+    <div className="flex w-72 max-w-[calc(100vw-3rem)] min-w-0 flex-col gap-2 wrap-anywhere text-left">
+      {combined ? <span className="font-medium">{ring.title}</span> : null}
+      {ring.plans.map((plan) => (
+        <div key={plan.key} className="flex min-w-0 flex-col gap-2">
+          <span className="flex min-w-0 items-center gap-1.5 font-medium">
+            {combined ? (
+              <span
+                aria-hidden
+                className={`size-2 shrink-0 rounded-full bg-current ${DRIVER_COLOR_CLASS[ring.driver]}`}
+                style={{ color: normalizeProviderAccentColor(plan.accentColor) }}
+              />
+            ) : null}
+            {plan.window
+              ? plan.title
+              : gt("{provider} · no usage limit data yet", { provider: plan.title })}
+          </span>
+          {plan.window ? null : <span>{plan.noDataReason}</span>}
+          {plan.account ? (
+            <CompactLimitAccount account={plan.account} accentColor={plan.accentColor} now={now} />
+          ) : null}
+        </div>
+      ))}
+    </div>
   );
 }
