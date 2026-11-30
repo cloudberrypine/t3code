@@ -5,30 +5,24 @@ still apply. Check actual Git state rather than trusting the snapshots below.
 
 ## Repository and branches
 
-- Main checkout: `/Users/antonholmberg/Projects/t3code`. On another machine, locate the equivalent
-  checkout first. Use that working directory (or `git -C`), never an unrelated project.
+How the fork is kept (the one `polyzonia` branch, task threads and worktrees, upstream merges,
+builds and installs) is in [POLYCODE.md](../POLYCODE.md).
+
+- Main checkout: `/Users/antonholmberg/Projects/t3code`, on `polyzonia`. On another machine,
+  locate the equivalent checkout first. Use that working directory (or `git -C`), never an
+  unrelated project.
 - Upstream: `https://github.com/pingdotgg/t3code.git`, remote `origin`.
 - Our fork: `https://github.com/cloudberrypine/t3code.git`, remote `cloudberrypine`.
-- Working and publication branch: `polyzonia`. It supersedes the old `polyzonia` branch and
-  `codex/local-nightly-v2`.
-- On 5 October 2026 we merged `v0.0.46-nightly.20261005.2667` (Orchestration V2). At that point
-  `polyzonia` was at `4e4c37317` (diff scope and terminal session shortcuts).
-- On 22 November 2026 we merged `v0.1.12-nightly.20261122.5071` (about 8,200 upstream commits) on
-  branch `local/nightly-20261122`, built and installed on M5 first. `polyzonia` stays at
-  `996ebf31ff` until Anton approves. Which local commits were kept, superseded or dropped is
-  recorded in that merge commit's message. Superseded by upstream then: diff search, diff scroll
-  memory and context expansion, terminal Cmd+1–9 and session traversal, diff tree collisions,
-  mobile Cite (upstream's own select and cite) and mobile desktop code themes (upstream's native
-  highlighter), relay paging for `mcp:` threads, auth filesystem scopes, indexed thread reads and
-  planner statistics, and the RpcClient ping patch (Effect 4.1.5 no longer holds the reader on a
-  slow consumer).
-
-## Where t3code work happens
-
-t3code work runs in git worktrees under `~/.t3/worktrees/t3code/`, one per task, bound to threads
-in the **polyzonia** T3 project. Those threads work on this repository, so they ignore
-Polyzonia's AGENTS.md and skills. An orchestrator thread merges finished branches into
-`polyzonia`; task threads do not merge or push.
+- On 5 October 2026 we merged `v0.0.46-nightly.20261005.2667` (Orchestration V2).
+- On 22 November 2026 we merged `v0.1.12-nightly.20261122.5071` (about 8,200 upstream commits).
+  Which local commits were kept, superseded or dropped is recorded in that merge commit's message
+  (`28e95f8238`). Superseded by upstream then: diff search, diff scroll memory and context
+  expansion, terminal Cmd+1–9 and session traversal, diff tree collisions, mobile Cite (upstream's
+  own select and cite) and mobile desktop code themes (upstream's native highlighter), relay paging
+  for `mcp:` threads, auth filesystem scopes, indexed thread reads and planner statistics, and the
+  RpcClient ping patch (Effect 4.1.5 no longer holds the reader on a slow consumer).
+- On 30 November 2026 the remaining `local/*` branches were merged or archived as
+  `archive/<name>` tags, and the routine in POLYCODE.md replaced them.
 
 ## How we develop
 
@@ -440,16 +434,13 @@ recurring Keychain access prompts. Older backups use names such as `20261005-bef
 
 Only install when the active conversation authorizes it; past installs are not blanket permission.
 
-## Several t3code threads at once
+## A newer head while an installer waits
 
-- Task threads do not build or install the app. They commit on their branch, run scoped checks
-  (and installer `--dry-run`s when they touch it), and report to the orchestrator.
-- The orchestrator lands branches onto `polyzonia` one at a time in the main checkout, then
-  builds once from the landed head and installs once with `--launchd`.
-- If another branch lands while an installer still waits for idle T3, the orchestrator finds the
-  waiting job with `launchctl list | grep com.t3code.local-install.`, checks that its latest log
-  line under `~/Library/Logs/t3-local-install/` is still a `Gate:` line, removes it with
-  `launchctl remove <label>`, then builds and submits a new installer for the newer head.
+If `polyzonia` moves on while an installer still waits for idle T3, the coordinating thread finds
+the waiting job with `launchctl list | grep com.t3code.local-install.`, checks that its latest log
+line under `~/Library/Logs/t3-local-install/` is still a `Gate:` line, removes it with
+`launchctl remove <label>`, then builds and, with Anton's yes, submits a new installer for the
+newer head.
 
 ## Settings and appearance
 

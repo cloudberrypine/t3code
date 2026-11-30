@@ -213,5 +213,5 @@ Architecture and its constraints: `docs/internals/overview.md`. Glossary: `docs/
 ## Additional tips
 
 - Security is important, but should not be over-indexed on, especially for dev mode/maintainer-only features.
-- This checkout is a local fork; read [docs/local-fork.md](docs/local-fork.md) for its branches, worktrees, builds, and gated installs.
+- This checkout is a local fork. Read [POLYCODE.md](POLYCODE.md) for its one branch, task threads, upstream merges, builds and gated installs, and [docs/local-fork.md](docs/local-fork.md) for its features.
 - Before a security audit or triaging a vulnerability report, read [SECURITY.md](SECURITY.md) for the trust model and what is intended.
