@@ -609,10 +609,11 @@ export function polyzoniaTextCandidates(path: string, reference: PolyzoniaTextRe
   const join = (base: string, relative: string) => joinPolyzoniaTextPath(base, relative);
   const { text, field } = reference;
   if (reference.kind === "path") {
+    // The engine reads a part only there, so a copy of that name elsewhere is no part.
     const species = /([^/]+)\.species$/.exec(path)?.[1];
+    if (species && field === "mesh") return [join(root, `assets/meshes/${species}/${text}`)];
     return [
       ...new Set([
-        ...(species && field === "mesh" ? [join(root, `assets/meshes/${species}/${text}`)] : []),
         join(dir, text),
         join(root, text),
         join(root, `data/${text}`),

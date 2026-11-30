@@ -6,7 +6,7 @@
  */
 import { useGT } from "gt-react";
 import type { PolyzoniaPlantPicture } from "@t3tools/contracts";
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import {
   isLsystemTextProblem,
   lsystemErrorField,
@@ -20,6 +20,7 @@ import {
 } from "@t3tools/client-runtime/polyzonia-lsystem";
 import { parsePolyzoniaMesh } from "@t3tools/client-runtime/polyzonia-mesh";
 import type { MeshSourcePath } from "@t3tools/client-runtime/polyzonia-mesh-source";
+import { isSplitMeshName, splitMeshNames } from "@t3tools/shared/polyzonia-mesh-home";
 
 import { Button } from "~/components/ui/button";
 import { Input } from "~/components/ui/input";
@@ -87,8 +88,21 @@ export interface LsystemEditorBinding {
   readonly onDirtyChange?: (dirty: boolean) => void;
   /** Opens a file of the workspace in the Files panel, by its path there. */
   readonly openFile?: (relativePath: string) => void;
-  /** A mesh file of the workspace drawn small, by its path there, kept up with the disk. */
-  readonly renderMeshThumbnail?: (relativePath: string, size: number) => React.ReactNode;
+  /**
+   * Follows a file of the workspace, by its path there, on disk: `onRead` gets its text each time
+   * it changes, null while it is not there. The view's split meshes are read through it.
+   */
+  readonly renderFileWatch?: (
+    relativePath: string,
+    onRead: (text: string | null) => void,
+  ) => React.ReactNode;
+}
+
+/** A text's short hash for a growth's key: FNV-1a, with its length. */
+function textHash(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i += 1) hash = Math.imul(hash ^ text.charCodeAt(i), 0x01000193);
+  return `${text.length}:${(hash >>> 0).toString(36)}`;
 }
 
 /** The slider's end when the file names no limit. */
@@ -291,14 +305,39 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
     // oxlint-disable-next-line react/exhaustive-effect-dependencies -- keyed by the text shown; the one grown follows it.
   }, [draft]);
 
+  // The split meshes the text names, each read live from its file (text-formats section 10, M3):
+  // the compiler reads them, so a growth is the text's and theirs, and waits for their reads.
+  const { renderFileWatch } = editor;
+  const [splitTexts, setSplitTexts] = useState<ReadonlyMap<string, string | null>>(() => new Map());
+  const splitRead = (name: string, text: string | null) =>
+    setSplitTexts((last) =>
+      last.has(name) && last.get(name) === text ? last : new Map(last).set(name, text),
+    );
+  const watched =
+    draft !== null && renderFileWatch ? splitMeshNames(draft).filter(isSplitMeshName) : [];
+  const grownSplits =
+    settled !== null && renderFileWatch ? splitMeshNames(settled).filter(isSplitMeshName) : [];
+  const splitsRead = grownSplits.every((name) => splitTexts.has(name));
+  const splitStamp = grownSplits.map((name) => {
+    const text = splitTexts.get(name);
+    return `${name}=${text == null ? "-" : textHash(text)}`;
+  });
+
   // What a growth asks but its generation, size and text.
   const settings =
-    plant !== undefined && seed !== null && generations !== null
+    plant !== undefined && seed !== null && generations !== null && splitsRead
       ? { species: plant, seed, ...(host !== NO_HOST ? { host } : {}) }
       : null;
   const keyOf = (text: string, generation: number) =>
     settings &&
-    JSON.stringify([text, settings.species, settings.host ?? "", settings.seed, generation]);
+    JSON.stringify([
+      text,
+      settings.species,
+      settings.host ?? "",
+      settings.seed,
+      generation,
+      ...splitStamp,
+    ]);
 
   // The pictures drawn, oldest first, the growths refused, and the CLI that drew them.
   const [kept, setKept] = useState<Kept>(() => ({
@@ -517,7 +556,7 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
   const plantMeshes = info && info.status !== "error" ? info.meshes : undefined;
   const meshFiles = plantMeshes?.files ?? null;
   const prefabMeshes = plantMeshes?.prefab ?? [];
-  const { openFile, renderMeshThumbnail } = editor;
+  const { openFile } = editor;
   // The checkout's folder in the workspace: the file's path before its data/lsystems.
   const lsystemsAt = editor.path.search(/(?:^|[\\/])data[\\/]lsystems[\\/]/);
   const checkoutPath = lsystemsAt <= 0 ? "" : editor.path.slice(0, lsystemsAt + 1);
@@ -541,9 +580,7 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
     openMesh: setMeshOpen,
     meshFiles: meshFiles ? new Set(meshFiles) : null,
     openMeshFile: openFile ? (filePath) => openFile(`${checkoutPath}assets/${filePath}`) : null,
-    renderMeshFile: renderMeshThumbnail
-      ? (filePath, size) => renderMeshThumbnail(`${checkoutPath}assets/${filePath}`, size)
-      : null,
+    splitMeshes: renderFileWatch ? splitTexts : null,
   };
   const fields: FieldsContext = { actions, error: fieldError };
   // The inline mesh in the mesh editor: its text in the draft, and its save written back there.
@@ -668,6 +705,13 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
   return (
     // The shortcuts reach it from its fields and buttons; it is no control itself.
     <div className="flex min-h-0 flex-1 flex-col" onKeyDown={keyDown}>
+      {watched.map((name) => (
+        <Fragment key={name}>
+          {renderFileWatch!(`${checkoutPath}assets/meshes/${name}`, (text) =>
+            splitRead(name, text),
+          )}
+        </Fragment>
+      ))}
       <div className="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-1.5 text-xs">
         {ready && ready.species.length > 1 ? (
           <Select value={plant ?? ""} onValueChange={(value) => setSpecies(String(value))}>

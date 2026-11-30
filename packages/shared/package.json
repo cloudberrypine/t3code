@@ -511,6 +511,10 @@
       "types": "./src/polyzoniaText.ts",
       "import": "./src/polyzoniaText.ts"
     },
+    "./polyzonia-mesh-home": {
+      "types": "./src/polyzoniaMeshHome.ts",
+      "import": "./src/polyzoniaMeshHome.ts"
+    },
     "./cliRelease": {
       "types": "./src/cliRelease.ts",
       "import": "./src/cliRelease.ts"

@@ -1,5 +1,5 @@
 import "~/index.css";
-import type { ReactNode } from "react";
+import { useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { expect, it, vi } from "vite-plus/test";
 
 import { act, render, type Screen } from "../../../test/render";
@@ -893,42 +893,90 @@ const meshFern = () =>
     4,
   )}\n`;
 
-it("draws each split mesh from its file in the mesh's place, and opens that file", async () => {
+/** Files on a fake disk, followed as the Files panel follows them: a change reads again. */
+function fakeDisk(files: Record<string, string>) {
+  const texts = new Map(Object.entries(files));
+  const listeners = new Set<() => void>();
+  const watched: string[] = [];
+  function Watch(props: { path: string; onRead: (text: string | null) => void }) {
+    const text = useSyncExternalStore(
+      (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+      () => texts.get(props.path) ?? null,
+    );
+    const { onRead } = props;
+    useEffect(() => onRead(text), [text, onRead]);
+    return null;
+  }
+  return {
+    watched,
+    renderFileWatch: (path: string, onRead: (text: string | null) => void) => {
+      watched.push(path);
+      return <Watch path={path} onRead={onRead} />;
+    },
+    write: (path: string, text: string | null) =>
+      act(() => {
+        if (text === null) texts.delete(path);
+        else texts.set(path, text);
+        for (const listener of listeners) listener();
+      }),
+  };
+}
+
+const splitMesh = (triangles: number) =>
+  JSON.stringify({
+    vertices: square,
+    layers: [
+      {
+        triangles: [
+          { indices: [0, 1, 2], color: { x: 0.2, y: 0.6, z: 0.2, w: 1 } },
+          { indices: [0, 2, 3], color: { x: 0.2, y: 0.5, z: 0.2, w: 1 } },
+        ].slice(0, triangles),
+      },
+    ],
+  });
+
+it("draws each split mesh from its file as it is on disk, grows with it, and opens that file", async () => {
   selects.clear();
   resetEditSessionsForTest();
   const openFile = vi.fn();
-  const meshThumbnail = vi.fn((relativePath: string, size: number) => (
-    <svg data-mesh-file={relativePath} width={size} height={size} />
-  ));
+  const disk = fakeDisk({
+    "assets/meshes/Fern/Frond.0.json": splitMesh(2),
+    "assets/meshes/Fern/Frond.tip.json": splitMesh(0),
+  });
   const split = (file: string) => ({ mirrorX: false, mesh: { inlineFile: file } });
+  const contents = `${JSON.stringify(
+    {
+      ruleContexts: [{ rule: "A = F[+A][-A]", evaluateRightAway: false }],
+      branchTypes: [
+        {
+          name: "Frond",
+          meshes: [split("Fern/Frond.0.json"), split("Fern/Frond.1.json"), split("../x.json")],
+          leaf: { tipMesh: { inlineFile: "Fern/Frond.tip.json" } },
+        },
+      ],
+      maxGeneration: 0,
+      previewSeed: 1000,
+      previewGeneration: 0,
+    },
+    null,
+    4,
+  )}\n`;
   const { editor, element } = editorFor({
-    contents: `${JSON.stringify(
-      {
-        ruleContexts: [{ rule: "A = F[+A][-A]", evaluateRightAway: false }],
-        branchTypes: [
-          {
-            name: "Frond",
-            meshes: [split("Fern/Frond.0.json"), split("Fern/Frond.1.json")],
-            leaf: { tipMesh: { inlineFile: "Fern/Frond.tip.json" } },
-          },
-        ],
-        maxGeneration: 0,
-        previewSeed: 1000,
-        previewGeneration: 0,
-      },
-      null,
-      4,
-    )}\n`,
+    contents,
     openFile,
-    renderMeshThumbnail: meshThumbnail,
+    renderFileWatch: disk.renderFileWatch,
+    // The list the view opened with says nothing of the split meshes: their reads do.
     info: vi.fn(async (): Promise<LsystemInfo> => ({
       ...ready,
-      // Frond.1.json is not in this checkout.
-      meshes: { prefab: [], files: ["meshes/Fern/Frond.0.json", "meshes/Fern/Frond.tip.json"] },
+      meshes: { prefab: [], files: [] },
     })),
   });
   await using screen = await render(element(), { router: false });
   await opened(editor.grow);
+  const grownTimes = () => vi.mocked(editor.grow).mock.calls.length;
   const tab = [...screen.container.querySelectorAll('[role="tab"]')].find(
     (node) => node.textContent === "Branch types",
   ) as HTMLButtonElement;
@@ -937,23 +985,32 @@ it("draws each split mesh from its file in the mesh's place, and opens that file
   await act(() => void (card.open = true));
   const byLabel = (label: string) =>
     [...card.querySelectorAll("button")].find((node) => node.getAttribute("aria-label") === label);
-  // The card's strip: each split mesh drawn from its file under assets/meshes, a click opens it.
+  // Each split mesh drawn from its file under assets/meshes, a click opens that file.
   const first = byLabel("Open the mesh meshes 1")!;
-  expect(first.querySelector("svg")!.getAttribute("data-mesh-file")).toBe(
-    "assets/meshes/Fern/Frond.0.json",
-  );
+  expect(first.querySelectorAll("polygon")).toHaveLength(2);
   await act(() => first.click());
   expect(openFile).toHaveBeenLastCalledWith("assets/meshes/Fern/Frond.0.json");
-  const tip = byLabel("Open the mesh leaf tipMesh")!;
-  await act(() => tip.click());
-  expect(openFile).toHaveBeenLastCalledWith("assets/meshes/Fern/Frond.tip.json");
-  // One the checkout lacks is named, never drawn.
-  expect(byLabel("Open the mesh meshes 2")).toBeUndefined();
-  expect(card.textContent).toContain("Fern/Frond.1.json");
+  // A file of no triangles says so and opens, one not there is named, a name out of its folder is never read.
+  expect(card.textContent).toContain("A mesh of no triangles");
   expect(card.textContent).toContain("Not in this checkout");
-  expect(meshThumbnail.mock.calls.map(([path]) => path)).not.toContain(
-    "assets/meshes/Fern/Frond.1.json",
+  expect(card.textContent).toContain("Not a split mesh's name");
+  expect(new Set(disk.watched)).toEqual(
+    new Set([
+      "assets/meshes/Fern/Frond.0.json",
+      "assets/meshes/Fern/Frond.1.json",
+      "assets/meshes/Fern/Frond.tip.json",
+    ]),
   );
+  // A mesh edited on disk: drawn anew, and the plant grows again from the same text.
+  const before = grownTimes();
+  await disk.write("assets/meshes/Fern/Frond.0.json", splitMesh(1));
+  await settle();
+  expect(byLabel("Open the mesh meshes 1")!.querySelectorAll("polygon")).toHaveLength(1);
+  await vi.waitFor(() => expect(grownTimes()).toBeGreaterThan(before));
+  expect(textsAsked(editor)).toEqual([contents]);
+  // One that comes back is drawn, with no reopening.
+  await disk.write("assets/meshes/Fern/Frond.1.json", splitMesh(2));
+  expect(byLabel("Open the mesh meshes 2")!.querySelectorAll("polygon")).toHaveLength(2);
 });
 
 it("draws a branch type's meshes in its card, edits one in the mesh editor into the draft, and links the mesh files", async () => {

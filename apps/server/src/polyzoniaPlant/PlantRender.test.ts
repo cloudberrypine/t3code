@@ -27,17 +27,37 @@ const prefab = (lsystem: string) =>
   JSON.stringify({ LSystem: { filePath: `lsystems/${lsystem}.json`, filePathSentinel: true } });
 
 /**
- * The checkout's compiler, run by the real python3: a table is "LTAB" and the text, and a text
- * with a Q in it is refused as the real one refuses, by its file's path.
+ * The checkout's compiler, run by the real python3: a table is "LTAB" and the text, then each
+ * split mesh it names (assets/meshes/<file>, of its own plant only, as the real one reads them),
+ * and a text with a Q in it is refused as the real one refuses, by its file's path.
  */
 const FAKE_GEN = [
-  "import pathlib",
+  "import json, pathlib",
   "import gen_errors",
+  "def names(value):",
+  "    if isinstance(value, dict):",
+  "        for key, item in value.items():",
+  '            if key == "inlineFile" and isinstance(item, str):',
+  "                yield item",
+  "            else:",
+  "                yield from names(item)",
+  "    elif isinstance(value, list):",
+  "        for item in value:",
+  "            yield from names(item)",
   "def one(root, source, out):",
   "    text = pathlib.Path(source).read_text()",
   '    if "Q" in text:',
   '        raise gen_errors.GenError("%s:1:5: error: unknown symbol Q" % source)',
-  '    pathlib.Path(out).write_bytes(b"LTAB" + text.encode())',
+  "    try:",
+  "        data = json.loads(text)",
+  "    except ValueError:",
+  "        data = None",
+  "    meshes = b''",
+  "    for name in sorted(set(names(data))):",
+  '        if not name.startswith(pathlib.Path(source).stem + "/"):',
+  '            raise gen_errors.GenError("%s:1:1: error: %s is not this plant\'s" % (source, name))',
+  '        meshes += pathlib.Path(root, "assets", "meshes", name).read_bytes()',
+  '    pathlib.Path(out).write_bytes(b"LTAB" + text.encode() + meshes)',
 ].join("\n");
 
 /** A rewrite checkout: ./dev, a Fern and a Moss L-system, their prefabs, and a fish. */
@@ -368,22 +388,47 @@ describe("growing a plant", () => {
     expect(frames[2]!.table).toBe(`LTAB${edited}`);
   });
 
-  it("compiles again when a split mesh the text names changes on disk, and only then", async () => {
+  it("grows a split mesh the text names as it is on disk, its name read as JSON reads it", async () => {
     const mesh = "assets/meshes/Fern/Leaf.0.json";
-    const { root, fern } = checkout({ [mesh]: '{"vertices": []}' });
+    const { root, fern } = checkout({ [mesh]: "MESH1" });
     committed(root);
-    const run = engine([]);
-    const draft = '{"branchTypes": [{"meshes": [{"mesh": {"inlineFile": "Fern/Leaf.0.json"}}]}]}';
-    const compiled = async () => {
-      const grown = await grow(fern, root, run, { draft });
-      if (grown.status !== "rendered") throw new Error(grown.status);
-      return grown.timings.compile > 0;
+    const frames: Frame[] = [];
+    const run = engine(frames);
+    // The name spelled with an escape is the same file to the compiler.
+    const draft =
+      '{"branchTypes": [{"meshes": [{"mesh": {"inlineFile": "Fern/\\u004ceaf.0.json"}}]}]}';
+    const table = async () => {
+      expect(await grow(fern, root, run, { draft })).toMatchObject({ status: "rendered" });
+      return frames.at(-1)!.table;
     };
-    expect(await compiled()).toBe(true);
-    expect(await compiled()).toBe(false);
-    NodeFS.writeFileSync(NodePath.join(root, mesh), '{"vertices": [[0, 0]]}');
-    expect(await compiled()).toBe(true);
-    expect(await compiled()).toBe(false);
+    expect(await table()).toBe(`LTAB${draft}MESH1`);
+    NodeFS.writeFileSync(NodePath.join(root, mesh), "MESH2");
+    expect(await table()).toBe(`LTAB${draft}MESH2`);
+    // Another L-system's text is compiled as its own, so another plant's mesh is refused there.
+    const moss = NodePath.join(root, "data", "lsystems", "Moss.json");
+    expect(await grow(moss, root, run, { draft, species: "Moss" })).toMatchObject({
+      status: "failed",
+    });
+  });
+
+  it("reads no split mesh through a link out of assets/meshes", async () => {
+    const outside = NodeFS.realpathSync(
+      NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "plant-render-outside-")),
+    );
+    roots.push(outside);
+    NodeFS.writeFileSync(NodePath.join(outside, "Leaf.0.json"), "OUT1");
+    const { root, fern } = checkout();
+    NodeFS.mkdirSync(NodePath.join(root, "assets", "meshes"), { recursive: true });
+    NodeFS.symlinkSync(outside, NodePath.join(root, "assets", "meshes", "Fern"));
+    committed(root);
+    const frames: Frame[] = [];
+    const run = engine(frames);
+    const draft = '{"branchTypes": [{"meshes": [{"mesh": {"inlineFile": "Fern/Leaf.0.json"}}]}]}';
+    expect(await grow(fern, root, run, { draft })).toMatchObject({ status: "rendered" });
+    // The file past the link changed, and the growth's key never read it: no compile again.
+    NodeFS.writeFileSync(NodePath.join(outside, "Leaf.0.json"), "OUT2");
+    expect(await grow(fern, root, run, { draft })).toMatchObject({ status: "rendered" });
+    expect(frames.map((frame) => frame.table)).toEqual([`LTAB${draft}OUT1`, `LTAB${draft}OUT1`]);
   });
 
   it("names a fault in the edited text by the file, and draws nothing for it", async () => {

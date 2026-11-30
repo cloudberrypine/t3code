@@ -9,6 +9,7 @@ import { useRef, useState } from "react";
 import type { LsystemField } from "@t3tools/client-runtime/polyzonia-lsystem";
 import { parsePolyzoniaMesh, type PolyzoniaMesh } from "@t3tools/client-runtime/polyzonia-mesh";
 import type { MeshSourcePath } from "@t3tools/client-runtime/polyzonia-mesh-source";
+import { isSplitMeshName } from "@t3tools/shared/polyzonia-mesh-home";
 
 import { Checkbox } from "~/components/ui/checkbox";
 
@@ -38,8 +39,11 @@ export interface FieldActions {
   readonly meshFiles: ReadonlySet<string> | null;
   /** Opens a mesh file a `filePath` names, null where nothing can open it. */
   readonly openMeshFile: ((filePath: string) => void) | null;
-  /** A mesh file a `filePath` names drawn small, null where nothing can read it. */
-  readonly renderMeshFile: ((filePath: string, size: number) => React.ReactNode) | null;
+  /**
+   * Each split mesh's text by its name (`Fern/Leaf.0.json`), as read live from the checkout: null
+   * for one not there, none while it reads. Null where nothing reads files.
+   */
+  readonly splitMeshes: ReadonlyMap<string, string | null> | null;
 }
 
 type ObjectField = Extract<LsystemField, { kind: "object" }>;
@@ -244,32 +248,78 @@ function MeshButton(props: {
   );
 }
 
-/** Whether a mesh file can be drawn and opened here: in the checkout, and a view to read it. */
-const hasMeshFileButton = (filePath: string, actions: FieldActions) =>
-  Boolean(
-    actions.openMeshFile &&
-    actions.renderMeshFile &&
-    (!actions.meshFiles || actions.meshFiles.has(filePath)),
-  );
+/** Each split mesh's text read once, the last few kept: a file that did not change is the same mesh. */
+const splitMeshesRead = new Map<string, PolyzoniaMesh | null>();
+function splitMeshOf(name: string, text: string): PolyzoniaMesh | null {
+  const key = `${name}\n${text}`;
+  if (!splitMeshesRead.has(key)) {
+    if (splitMeshesRead.size >= 64) splitMeshesRead.clear();
+    splitMeshesRead.set(key, parsePolyzoniaMesh(name, text));
+  }
+  return splitMeshesRead.get(key) ?? null;
+}
 
-/** A split mesh drawn as an inline one was: a click opens its file. */
-function MeshFileButton(props: { filePath: string; caption?: string; actions: FieldActions }) {
+/**
+ * A split mesh in the mesh's place, from its file as it is now: drawn as an inline mesh is, a
+ * click opening its file, else what keeps it from being drawn. `inline` beside its name's input.
+ */
+function SplitMesh(props: {
+  name: string;
+  caption?: string;
+  inline?: boolean;
+  actions: FieldActions;
+}) {
   const gt = useGT();
-  const { openMeshFile, renderMeshFile } = props.actions;
-  if (!openMeshFile || !renderMeshFile || !hasMeshFileButton(props.filePath, props.actions))
-    return null;
+  const { splitMeshes, openMeshFile } = props.actions;
+  const filePath = `meshes/${props.name}`;
+  const text = isSplitMeshName(props.name) ? splitMeshes?.get(props.name) : undefined;
+  const mesh = typeof text === "string" ? splitMeshOf(props.name, text) : null;
+  if (mesh)
+    return (
+      <button
+        type="button"
+        aria-label={gt("Open the mesh {name}", { name: props.caption ?? props.name })}
+        disabled={!openMeshFile}
+        className="flex w-fit shrink-0 flex-col items-center gap-0.5 rounded border border-border/60 bg-background p-1 text-muted-foreground hover:border-ring hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:outline-none"
+        onClick={() => openMeshFile?.(filePath)}
+      >
+        <MeshThumbnail mesh={mesh} size={props.inline ? 24 : 48} />
+        {props.caption && <span className="max-w-20 truncate">{props.caption}</span>}
+      </button>
+    );
+  const status = !isSplitMeshName(props.name) ? (
+    <span className="shrink-0 text-destructive">
+      {gt("Not a split mesh's name", { $context: "an L-system's inlineFile, Plant/File.json" })}
+    </span>
+  ) : !splitMeshes ? (
+    <MeshFileLink filePath={filePath} actions={props.actions} />
+  ) : text === null ? (
+    <span className="shrink-0 text-muted-foreground">
+      {gt("Not in this checkout", { $context: "a mesh file the L-system names" })}
+    </span>
+  ) : text === undefined ? null : (
+    <span className="flex shrink-0 items-center gap-2 text-muted-foreground">
+      {gt("A mesh of no triangles", { $context: "a mesh file with nothing to draw" })}
+      {openMeshFile && (
+        <button
+          type="button"
+          className="text-primary underline-offset-2 hover:underline"
+          onClick={() => openMeshFile(filePath)}
+        >
+          {gt("Open", { $context: "open a mesh file" })}
+        </button>
+      )}
+    </span>
+  );
+  if (props.inline) return status;
   return (
-    <button
-      type="button"
-      aria-label={gt("Open the mesh {name}", { name: props.caption ?? props.filePath })}
-      className="flex w-fit flex-col items-center gap-0.5 rounded border border-border/60 bg-background p-1 text-muted-foreground hover:border-ring hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:outline-none"
-      onClick={() => openMeshFile(props.filePath)}
-    >
-      <span className="flex size-12 items-center justify-center">
-        {renderMeshFile(props.filePath, 48)}
+    <span className="flex flex-col gap-0.5 rounded border border-border/60 bg-background px-1.5 py-1">
+      <span className="font-mono text-foreground">{props.name}</span>
+      <span className="flex items-center gap-2 text-muted-foreground">
+        {props.caption}
+        {status}
       </span>
-      {props.caption && <span className="max-w-20 truncate">{props.caption}</span>}
-    </button>
+    </span>
   );
 }
 
@@ -331,10 +381,10 @@ export function MeshStrip(props: { branch: LsystemField; context: FieldsContext 
             mesh={mesh}
             actions={props.context.actions}
           />
-        ) : file!.split && hasMeshFileButton(file!.filePath, props.context.actions) ? (
-          <MeshFileButton
+        ) : file!.split ? (
+          <SplitMesh
             key={field.path.join(".")}
-            filePath={file!.filePath}
+            name={file!.value}
             caption={caption(field)}
             actions={props.context.actions}
           />
@@ -499,9 +549,12 @@ function Field(props: { name: string; field: LsystemField; context: FieldsContex
       <>
         <span className="min-w-0 truncate text-muted-foreground">{name}</span>
         <span className="flex min-w-0 items-center gap-2">
-          {file.split && <MeshFileButton filePath={file.filePath} actions={context.actions} />}
           <TextInput label={name} path={file.path} value={file.value} set={context.actions.set} />
-          <MeshFileLink filePath={file.filePath} actions={context.actions} />
+          {file.split ? (
+            <SplitMesh inline name={file.value} actions={context.actions} />
+          ) : (
+            <MeshFileLink filePath={file.filePath} actions={context.actions} />
+          )}
         </span>
         {fileError ? <FieldError message={fileError.message} /> : here}
       </>

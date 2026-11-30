@@ -16,6 +16,7 @@ import type {
   PolyzoniaPlantMeshes,
   PolyzoniaPlantRenderResult,
 } from "@t3tools/contracts";
+import { isSplitMeshName, splitMeshNames } from "@t3tools/shared/polyzonia-mesh-home";
 
 import {
   devNeedsPython,
@@ -43,6 +44,8 @@ const MINUTES = BUILD_TIMEOUT_MS / 60_000;
 const TOO_LONG = "stopped: it ran too long";
 /** A prefab is a few kB; a larger file is no prefab the scan reads. */
 const MAX_PREFAB_BYTES = 1024 * 1024;
+/** A split mesh read for a growth's key: the rewrite lands no file past 1 MB. */
+const MAX_SPLIT_MESH_BYTES = 4 * 1024 * 1024;
 /** One picture, at most the tool's 8192 px square as a PNG. */
 const MAX_PICTURE_BYTES = 32 * 1024 * 1024;
 /** A compile of one L-system is a few ms once the compiler is up; its first, a few tenths. */
@@ -199,24 +202,26 @@ async function plantMeshes(
 }
 
 /**
- * The split meshes a draft names, `{"inlineFile": "<Plant>/<Branch>.<n>.json"}` for the checkout's
- * assets/meshes/<file> (text-formats section 10, M3): the compiler reads them, so a growth is the
- * draft's and theirs. Read loosely, as a draft may be no JSON yet. A name the compiler refuses
- * (one that leaves the folder) is the draft's text alone.
+ * The draft and each split mesh it names hashed, as the compiler reads them (text-formats section
+ * 10, M3): a mesh edited on disk grows again. Only a real folder of assets/meshes is read, never
+ * one a link names, as the compiler refuses what lies outside it.
  */
-const INLINE_FILE = /"inlineFile"\s*:\s*"([^"\\]+)"/g;
-const SPLIT_MESH = /^[^/\\]+\/[^/\\]+\.json$/;
-
-/** The draft and each split mesh it names, hashed: a mesh edited on disk grows again. */
 async function draftHash(root: string, draft: string): Promise<string> {
   const hash = NodeCrypto.createHash("sha256").update(draft);
-  const names = new Set([...draft.matchAll(INLINE_FILE)].map((found) => found[1]!));
-  for (const name of [...names].toSorted()) {
-    if (!SPLIT_MESH.test(name) || name.split("/").some((part) => part === "..")) continue;
-    const file = await readRegularFile(
-      NodePath.join(root, "assets", "meshes", name),
-      MAX_PREFAB_BYTES * 4,
+  const meshes = NodePath.join(root, "assets", "meshes");
+  const isFolder = (path: string) =>
+    NodeFSP.lstat(path).then(
+      (stat) => stat.isDirectory(),
+      () => false,
     );
+  const home = await isFolder(meshes);
+  for (const name of splitMeshNames(draft)) {
+    if (!isSplitMeshName(name)) continue;
+    const [plant] = name.split("/");
+    const file =
+      home && (await isFolder(NodePath.join(meshes, plant!)))
+        ? await readRegularFile(NodePath.join(meshes, name), MAX_SPLIT_MESH_BYTES)
+        : null;
     hash
       .update(`\0${name}\0`)
       .update(file ? NodeCrypto.createHash("sha256").update(file).digest("hex") : "-");
@@ -764,8 +769,9 @@ export async function renderPolyzoniaPlant(
       if (signal?.aborted) return stopped;
     }
 
-    // The text compiled into its table and look, once a text, its split meshes and a stamp.
-    const key = `${root}\n${stamp ?? ""}\n${await draftHash(root, draft)}`;
+    // The text compiled into its table and look, once an L-system, a text, its split meshes and
+    // a stamp: the compiler takes only the L-system's own plant's split meshes.
+    const key = `${root}\n${stamp ?? ""}\n${lsystem}\n${await draftHash(root, draft)}`;
     let folder = compiled.get(key);
     const source = (dir: string) => NodePath.join(dir, `${lsystem}.json`);
     const table = (dir: string) => NodePath.join(dir, "plant.ltab");
