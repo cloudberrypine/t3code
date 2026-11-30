@@ -12,7 +12,7 @@ const file = (contents: string) => ({
 });
 
 const SPECIES = `species Cecropia {
-  mesh = "Cecropia.mesh.json";
+  mesh = "Cecropia.json";
   script = ReproductivePlant;
   SpeciesMetadata {
     reproduction {
@@ -49,11 +49,11 @@ it("follows a name to the block of this file it names, with no read", async () =
   expect(read).not.toHaveBeenCalled();
 });
 
-it("follows a quoted mesh to the file beside the .species, with one read", async () => {
-  const { definitions, read } = await follow('"Cecropia.mesh.json"', {
-    "species/Cecropia/Cecropia.mesh.json": "{}",
+it("follows a quoted mesh to the species' part under assets/meshes, with one read", async () => {
+  const { definitions, read } = await follow('"Cecropia.json"', {
+    "assets/meshes/Cecropia/Cecropia.json": "{}",
   });
-  expect(definitions).toEqual([{ path: "species/Cecropia/Cecropia.mesh.json", line: 1 }]);
+  expect(definitions).toEqual([{ path: "assets/meshes/Cecropia/Cecropia.json", line: 1 }]);
   expect(read).toHaveBeenCalledOnce();
 });
 

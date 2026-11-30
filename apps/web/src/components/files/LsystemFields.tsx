@@ -1,7 +1,8 @@
 /**
  * Polyzonia: the L-system view's fields, every one a file holds, read from the file itself. Each
  * change writes only that value's token (withLsystemValue), so a save keeps the file's form.
- * An inline mesh opens in the mesh editor. Adding or removing entries is the JSON tab's.
+ * An inline mesh opens in the mesh editor, a mesh file (a `filePath`, or a split mesh's
+ * `inlineFile`) in its own preview. Adding or removing entries is the JSON tab's.
  */
 import { useGT } from "gt-react";
 import { useRef, useState } from "react";
@@ -37,6 +38,8 @@ export interface FieldActions {
   readonly meshFiles: ReadonlySet<string> | null;
   /** Opens a mesh file a `filePath` names, null where nothing can open it. */
   readonly openMeshFile: ((filePath: string) => void) | null;
+  /** A mesh file a `filePath` names drawn small, null where nothing can read it. */
+  readonly renderMeshFile: ((filePath: string, size: number) => React.ReactNode) | null;
 }
 
 type ObjectField = Extract<LsystemField, { kind: "object" }>;
@@ -191,15 +194,33 @@ const meshCount = (field: ObjectField) => {
   return vertices?.kind === "array" ? vertices.items.length : 0;
 };
 
-/** A mesh file a field names: `{"filePath": "meshes/Fern.json"}`, its marker beside it. */
+/**
+ * A mesh file a field names: `{"filePath": "meshes/Fern.json"}`, its marker beside it, or a split
+ * mesh, `{"inlineFile": "Fern/Leaf.0.json"}` for assets/meshes/Fern/Leaf.0.json (text-formats
+ * section 10, M3). `filePath` is the file as a `filePath` names it.
+ */
 function meshFile(field: LsystemField) {
   if (field.kind !== "object") return null;
   const filePath = entry(field, "filePath");
-  return filePath?.kind === "value" &&
+  if (
+    filePath?.kind === "value" &&
     typeof filePath.value === "string" &&
     field.entries.every(([key]) => key.startsWith("filePath"))
-    ? { path: filePath.path, value: filePath.value }
-    : null;
+  )
+    return { path: filePath.path, value: filePath.value, filePath: filePath.value, split: false };
+  const inlineFile = entry(field, "inlineFile");
+  if (
+    inlineFile?.kind === "value" &&
+    typeof inlineFile.value === "string" &&
+    field.entries.length === 1
+  )
+    return {
+      path: inlineFile.path,
+      value: inlineFile.value,
+      filePath: `meshes/${inlineFile.value}`,
+      split: true,
+    };
+  return null;
 }
 
 function MeshButton(props: {
@@ -218,6 +239,35 @@ function MeshButton(props: {
       onClick={() => props.actions.openMesh(props.path)}
     >
       <MeshThumbnail mesh={props.mesh} size={48} />
+      {props.caption && <span className="max-w-20 truncate">{props.caption}</span>}
+    </button>
+  );
+}
+
+/** Whether a mesh file can be drawn and opened here: in the checkout, and a view to read it. */
+const hasMeshFileButton = (filePath: string, actions: FieldActions) =>
+  Boolean(
+    actions.openMeshFile &&
+    actions.renderMeshFile &&
+    (!actions.meshFiles || actions.meshFiles.has(filePath)),
+  );
+
+/** A split mesh drawn as an inline one was: a click opens its file. */
+function MeshFileButton(props: { filePath: string; caption?: string; actions: FieldActions }) {
+  const gt = useGT();
+  const { openMeshFile, renderMeshFile } = props.actions;
+  if (!openMeshFile || !renderMeshFile || !hasMeshFileButton(props.filePath, props.actions))
+    return null;
+  return (
+    <button
+      type="button"
+      aria-label={gt("Open the mesh {name}", { name: props.caption ?? props.filePath })}
+      className="flex w-fit flex-col items-center gap-0.5 rounded border border-border/60 bg-background p-1 text-muted-foreground hover:border-ring hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:outline-none"
+      onClick={() => openMeshFile(props.filePath)}
+    >
+      <span className="flex size-12 items-center justify-center">
+        {renderMeshFile(props.filePath, 48)}
+      </span>
       {props.caption && <span className="max-w-20 truncate">{props.caption}</span>}
     </button>
   );
@@ -246,12 +296,16 @@ function MeshFileLink(props: { filePath: string; actions: FieldActions }) {
 
 /** A branch type's meshes at the top of its card: each inline one drawn, each file named. */
 export function MeshStrip(props: { branch: LsystemField; context: FieldsContext }) {
-  const found: { field: LsystemField; mesh: PolyzoniaMesh | null; file: string | null }[] = [];
+  const found: {
+    field: LsystemField;
+    mesh: PolyzoniaMesh | null;
+    file: ReturnType<typeof meshFile>;
+  }[] = [];
   const walk = (field: LsystemField) => {
     const mesh = inlineMesh(field);
     const file = meshFile(field);
     if (mesh !== undefined || file) {
-      if (mesh || file) found.push({ field, mesh: mesh ?? null, file: file?.value ?? null });
+      if (mesh || file) found.push({ field, mesh: mesh ?? null, file });
       return;
     }
     if (field.kind === "array") field.items.forEach(walk);
@@ -277,15 +331,22 @@ export function MeshStrip(props: { branch: LsystemField; context: FieldsContext 
             mesh={mesh}
             actions={props.context.actions}
           />
+        ) : file!.split && hasMeshFileButton(file!.filePath, props.context.actions) ? (
+          <MeshFileButton
+            key={field.path.join(".")}
+            filePath={file!.filePath}
+            caption={caption(field)}
+            actions={props.context.actions}
+          />
         ) : (
           <span
             key={field.path.join(".")}
             className="flex flex-col gap-0.5 rounded border border-border/60 bg-background px-1.5 py-1"
           >
-            <span className="font-mono text-foreground">{file}</span>
+            <span className="font-mono text-foreground">{file!.value}</span>
             <span className="flex items-center gap-2 text-muted-foreground">
               {caption(field)}
-              <MeshFileLink filePath={file!} actions={props.context.actions} />
+              <MeshFileLink filePath={file!.filePath} actions={props.context.actions} />
             </span>
           </span>
         ),
@@ -308,7 +369,8 @@ function Field(props: { name: string; field: LsystemField; context: FieldsContex
   const grouped =
     field.kind === "object" && (keysAre(field, ["x", "y", "z", "w"]) || keysAre(field, ["x", "y"]));
   const error =
-    context.error && (grouped ? within(path, context.error.path) : samePath(path, context.error.path))
+    context.error &&
+    (grouped ? within(path, context.error.path) : samePath(path, context.error.path))
       ? context.error
       : null;
   const here = error ? <FieldError message={error.message} /> : null;
@@ -437,8 +499,9 @@ function Field(props: { name: string; field: LsystemField; context: FieldsContex
       <>
         <span className="min-w-0 truncate text-muted-foreground">{name}</span>
         <span className="flex min-w-0 items-center gap-2">
+          {file.split && <MeshFileButton filePath={file.filePath} actions={context.actions} />}
           <TextInput label={name} path={file.path} value={file.value} set={context.actions.set} />
-          <MeshFileLink filePath={file.value} actions={context.actions} />
+          <MeshFileLink filePath={file.filePath} actions={context.actions} />
         </span>
         {fileError ? <FieldError message={fileError.message} /> : here}
       </>

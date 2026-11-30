@@ -166,8 +166,9 @@ describe("an L-system file's plants", () => {
 
   it("say where each species' own mesh is, and which mesh files the checkout has", async () => {
     const { root, fern } = checkout({
-      "species/Fern/Fern.species": 'species Fern {\n  mesh = "Fern.mesh.json";\n}\n',
-      "species/Fern/Fern.mesh.json": "{}",
+      // A part is the species' own file under assets/meshes/<Name>/ (text-formats section 10).
+      "species/Fern/Fern.species": 'species Fern {\n  mesh = "Fern.json";\n}\n',
+      "assets/meshes/Fern/Fern.json": "{}",
       // A name is a mesh file under assets/meshes, here missing. A child's line is not the species'.
       "species/TreeFern/TreeFern.species":
         "species TreeFern {\n  mesh = TreeFernIcon;\n  child Spore {\n    mesh = Seed;\n  }\n}\n",
@@ -179,10 +180,10 @@ describe("an L-system file's plants", () => {
       status: "ready",
       meshes: {
         prefab: [
-          { species: "Fern", path: "species/Fern/Fern.mesh.json", exists: true },
+          { species: "Fern", path: "assets/meshes/Fern/Fern.json", exists: true },
           { species: "TreeFern", path: "assets/meshes/TreeFernIcon.json", exists: false },
         ],
-        files: ["meshes/FernLeaf.json", "meshes/sub/Frond.json"],
+        files: ["meshes/Fern/Fern.json", "meshes/FernLeaf.json", "meshes/sub/Frond.json"],
       },
     });
   });
@@ -365,6 +366,24 @@ describe("growing a plant", () => {
     const edited = '{"ruleContexts": [{"rule": "A = FF"}]}';
     expect(await grow(fern, root, run, { draft: edited })).toMatchObject({ status: "rendered" });
     expect(frames[2]!.table).toBe(`LTAB${edited}`);
+  });
+
+  it("compiles again when a split mesh the text names changes on disk, and only then", async () => {
+    const mesh = "assets/meshes/Fern/Leaf.0.json";
+    const { root, fern } = checkout({ [mesh]: '{"vertices": []}' });
+    committed(root);
+    const run = engine([]);
+    const draft = '{"branchTypes": [{"meshes": [{"mesh": {"inlineFile": "Fern/Leaf.0.json"}}]}]}';
+    const compiled = async () => {
+      const grown = await grow(fern, root, run, { draft });
+      if (grown.status !== "rendered") throw new Error(grown.status);
+      return grown.timings.compile > 0;
+    };
+    expect(await compiled()).toBe(true);
+    expect(await compiled()).toBe(false);
+    NodeFS.writeFileSync(NodePath.join(root, mesh), '{"vertices": [[0, 0]]}');
+    expect(await compiled()).toBe(true);
+    expect(await compiled()).toBe(false);
   });
 
   it("names a fault in the edited text by the file, and draws nothing for it", async () => {

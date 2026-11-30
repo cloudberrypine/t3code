@@ -314,6 +314,26 @@ describe("review cases", () => {
     expect(at('englishName = "Cecropia";', "Cecropia")).toBeNull();
   });
 
+  it("opens a .species' quoted part under assets/meshes/<Name>/", () => {
+    const source = 'species Cacao {\n  mesh = "CacaoSeed.json";\n}\n';
+    const reference = polyzoniaTextReferenceAt(source, source.indexOf("CacaoSeed") + 1)!;
+    expect(polyzoniaTextCandidates("x/species/Cacao/Cacao.species", reference)).toEqual([
+      "x/assets/meshes/Cacao/CacaoSeed.json",
+      "x/species/Cacao/CacaoSeed.json",
+      "x/CacaoSeed.json",
+      "x/data/CacaoSeed.json",
+      "x/assets/CacaoSeed.json",
+    ]);
+    // Another field's path is the file's, the data's or the assets'.
+    const icon = 'iconPath = "icons/B1.svg";';
+    expect(
+      polyzoniaTextCandidates(
+        "species/Cacao/Cacao.species",
+        polyzoniaTextReferenceAt(icon, icon.indexOf("icons") + 1)!,
+      )[0],
+    ).toBe("species/Cacao/icons/B1.svg");
+  });
+
   it("finds the engine's root at whole folder names", () => {
     const reference = {
       kind: "name",

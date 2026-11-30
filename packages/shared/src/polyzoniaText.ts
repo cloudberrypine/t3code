@@ -598,25 +598,28 @@ function joinPolyzoniaTextPath(dir: string, relative: string): string {
 }
 
 /**
- * The files a reference may name, most likely first. A mesh beside its .species
- * (`mesh = "Part.mesh.json";`), Polyzonia's mesh and script names (`mesh = Name;` is
- * meshes/Name.json, `script = Name;` data/scripts/Name.as), a path relative to the engine's data
- * or assets, and a prefab, level or campaign of that name.
+ * The files a reference may name, most likely first. A .species' part (`mesh = "Part.json";` is
+ * assets/meshes/<Name>/Part.json), mesh and script names (`mesh = Name;` is meshes/Name.json,
+ * `script = Name;` data/scripts/Name.as), a path from the file, data or assets, and a prefab,
+ * level or campaign of that name.
  */
 export function polyzoniaTextCandidates(path: string, reference: PolyzoniaTextReference): string[] {
   const root = polyzoniaTextRoot(path);
   const dir = path.slice(0, path.lastIndexOf("/") + 1);
   const join = (base: string, relative: string) => joinPolyzoniaTextPath(base, relative);
   const { text, field } = reference;
-  if (reference.kind === "path")
+  if (reference.kind === "path") {
+    const species = /([^/]+)\.species$/.exec(path)?.[1];
     return [
       ...new Set([
+        ...(species && field === "mesh" ? [join(root, `assets/meshes/${species}/${text}`)] : []),
         join(dir, text),
         join(root, text),
         join(root, `data/${text}`),
         join(root, `assets/${text}`),
       ]),
     ];
+  }
   if (field === "script") return [join(root, `data/scripts/${text}.as`)];
   if (PATH_FIELDS.has(field ?? ""))
     return [join(root, `assets/meshes/${text}.json`), join(root, `meshes/${text}.json`)];

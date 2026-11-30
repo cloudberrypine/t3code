@@ -153,8 +153,8 @@ async function readPrefabPlants(root: string): Promise<Map<string, string>> {
 
 /**
  * A .species file's own mesh, its first `mesh =` line (the species format, 2.3): a string names a
- * file beside it, `mesh = "Part.mesh.json";`, and a name a mesh file, `mesh = Name;` for
- * assets/meshes/Name.json.
+ * part of the species, `mesh = "Part.json";` for assets/meshes/<Name>/Part.json (text-formats
+ * section 10), and a name a mesh file, `mesh = Name;` for assets/meshes/Name.json.
  */
 const SPECIES_MESH = /^\s*mesh\s*=\s*(?:"([^"\\/]+)"|([A-Za-z_]\w*))\s*;/m;
 
@@ -177,7 +177,7 @@ async function plantMeshes(
     );
     const line = text === null ? null : SPECIES_MESH.exec(text);
     if (!line) continue;
-    const path = line[1] ? `species/${name}/${line[1]}` : `assets/meshes/${line[2]}.json`;
+    const path = `assets/meshes/${line[1] ? `${name}/${line[1]}` : `${line[2]}.json`}`;
     prefab.push({ species: name, path, exists: await isRegularFile(NodePath.join(root, path)) });
   }
   const folder = NodePath.join(root, "assets", "meshes");
@@ -196,6 +196,32 @@ async function plantMeshes(
     )
     .toSorted();
   return { prefab, files };
+}
+
+/**
+ * The split meshes a draft names, `{"inlineFile": "<Plant>/<Branch>.<n>.json"}` for the checkout's
+ * assets/meshes/<file> (text-formats section 10, M3): the compiler reads them, so a growth is the
+ * draft's and theirs. Read loosely, as a draft may be no JSON yet. A name the compiler refuses
+ * (one that leaves the folder) is the draft's text alone.
+ */
+const INLINE_FILE = /"inlineFile"\s*:\s*"([^"\\]+)"/g;
+const SPLIT_MESH = /^[^/\\]+\/[^/\\]+\.json$/;
+
+/** The draft and each split mesh it names, hashed: a mesh edited on disk grows again. */
+async function draftHash(root: string, draft: string): Promise<string> {
+  const hash = NodeCrypto.createHash("sha256").update(draft);
+  const names = new Set([...draft.matchAll(INLINE_FILE)].map((found) => found[1]!));
+  for (const name of [...names].toSorted()) {
+    if (!SPLIT_MESH.test(name) || name.split("/").some((part) => part === "..")) continue;
+    const file = await readRegularFile(
+      NodePath.join(root, "assets", "meshes", name),
+      MAX_PREFAB_BYTES * 4,
+    );
+    hash
+      .update(`\0${name}\0`)
+      .update(file ? NodeCrypto.createHash("sha256").update(file).digest("hex") : "-");
+  }
+  return hash.digest("hex");
 }
 
 /** A regular file's text when it is at most `max` bytes, read without following a link. */
@@ -738,8 +764,8 @@ export async function renderPolyzoniaPlant(
       if (signal?.aborted) return stopped;
     }
 
-    // The text compiled into its table and look, once a text and stamp.
-    const key = `${root}\n${stamp ?? ""}\n${NodeCrypto.createHash("sha256").update(draft).digest("hex")}`;
+    // The text compiled into its table and look, once a text, its split meshes and a stamp.
+    const key = `${root}\n${stamp ?? ""}\n${await draftHash(root, draft)}`;
     let folder = compiled.get(key);
     const source = (dir: string) => NodePath.join(dir, `${lsystem}.json`);
     const table = (dir: string) => NodePath.join(dir, "plant.ltab");

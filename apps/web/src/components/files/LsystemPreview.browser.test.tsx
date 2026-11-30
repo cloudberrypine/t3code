@@ -893,6 +893,69 @@ const meshFern = () =>
     4,
   )}\n`;
 
+it("draws each split mesh from its file in the mesh's place, and opens that file", async () => {
+  selects.clear();
+  resetEditSessionsForTest();
+  const openFile = vi.fn();
+  const meshThumbnail = vi.fn((relativePath: string, size: number) => (
+    <svg data-mesh-file={relativePath} width={size} height={size} />
+  ));
+  const split = (file: string) => ({ mirrorX: false, mesh: { inlineFile: file } });
+  const { editor, element } = editorFor({
+    contents: `${JSON.stringify(
+      {
+        ruleContexts: [{ rule: "A = F[+A][-A]", evaluateRightAway: false }],
+        branchTypes: [
+          {
+            name: "Frond",
+            meshes: [split("Fern/Frond.0.json"), split("Fern/Frond.1.json")],
+            leaf: { tipMesh: { inlineFile: "Fern/Frond.tip.json" } },
+          },
+        ],
+        maxGeneration: 0,
+        previewSeed: 1000,
+        previewGeneration: 0,
+      },
+      null,
+      4,
+    )}\n`,
+    openFile,
+    renderMeshThumbnail: meshThumbnail,
+    info: vi.fn(async (): Promise<LsystemInfo> => ({
+      ...ready,
+      // Frond.1.json is not in this checkout.
+      meshes: { prefab: [], files: ["meshes/Fern/Frond.0.json", "meshes/Fern/Frond.tip.json"] },
+    })),
+  });
+  await using screen = await render(element(), { router: false });
+  await opened(editor.grow);
+  const tab = [...screen.container.querySelectorAll('[role="tab"]')].find(
+    (node) => node.textContent === "Branch types",
+  ) as HTMLButtonElement;
+  await act(() => tab.click());
+  const card = screen.container.querySelector("details")!;
+  await act(() => void (card.open = true));
+  const byLabel = (label: string) =>
+    [...card.querySelectorAll("button")].find((node) => node.getAttribute("aria-label") === label);
+  // The card's strip: each split mesh drawn from its file under assets/meshes, a click opens it.
+  const first = byLabel("Open the mesh meshes 1")!;
+  expect(first.querySelector("svg")!.getAttribute("data-mesh-file")).toBe(
+    "assets/meshes/Fern/Frond.0.json",
+  );
+  await act(() => first.click());
+  expect(openFile).toHaveBeenLastCalledWith("assets/meshes/Fern/Frond.0.json");
+  const tip = byLabel("Open the mesh leaf tipMesh")!;
+  await act(() => tip.click());
+  expect(openFile).toHaveBeenLastCalledWith("assets/meshes/Fern/Frond.tip.json");
+  // One the checkout lacks is named, never drawn.
+  expect(byLabel("Open the mesh meshes 2")).toBeUndefined();
+  expect(card.textContent).toContain("Fern/Frond.1.json");
+  expect(card.textContent).toContain("Not in this checkout");
+  expect(meshThumbnail.mock.calls.map(([path]) => path)).not.toContain(
+    "assets/meshes/Fern/Frond.1.json",
+  );
+});
+
 it("draws a branch type's meshes in its card, edits one in the mesh editor into the draft, and links the mesh files", async () => {
   selects.clear();
   resetEditSessionsForTest();
@@ -903,7 +966,7 @@ it("draws a branch type's meshes in its card, edits one in the mesh editor into 
     info: vi.fn(async (): Promise<LsystemInfo> => ({
       ...ready,
       meshes: {
-        prefab: [{ species: "Fern", path: "species/Fern/Fern.mesh.json", exists: true }],
+        prefab: [{ species: "Fern", path: "assets/meshes/Fern/Fern.json", exists: true }],
         files: ["meshes/FernLeaf.json"],
       },
     })),
@@ -920,12 +983,12 @@ it("draws a branch type's meshes in its card, edits one in the mesh editor into 
   ) as HTMLButtonElement;
   await act(() => tab.click());
   // The plant's own mesh, linked.
-  expect(ui.text()).toContain("Fern's own mesh:species/Fern/Fern.mesh.json");
+  expect(ui.text()).toContain("Fern's own mesh:assets/meshes/Fern/Fern.json");
   const own = [...screen.container.querySelectorAll("button")].find(
     (node) => node.textContent === "Open" && node.parentElement?.textContent?.includes("own mesh"),
   )!;
   await act(() => own.click());
-  expect(openFile).toHaveBeenLastCalledWith("species/Fern/Fern.mesh.json");
+  expect(openFile).toHaveBeenLastCalledWith("assets/meshes/Fern/Fern.json");
   const card = screen.container.querySelector("details")!;
   await act(() => void (card.open = true));
   // The card's meshes: the inline one drawn, the leaf's file named and linked, the empty one left out.

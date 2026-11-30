@@ -87,6 +87,8 @@ export interface LsystemEditorBinding {
   readonly onDirtyChange?: (dirty: boolean) => void;
   /** Opens a file of the workspace in the Files panel, by its path there. */
   readonly openFile?: (relativePath: string) => void;
+  /** A mesh file of the workspace drawn small, by its path there, kept up with the disk. */
+  readonly renderMeshThumbnail?: (relativePath: string, size: number) => React.ReactNode;
 }
 
 /** The slider's end when the file names no limit. */
@@ -515,7 +517,7 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
   const plantMeshes = info && info.status !== "error" ? info.meshes : undefined;
   const meshFiles = plantMeshes?.files ?? null;
   const prefabMeshes = plantMeshes?.prefab ?? [];
-  const { openFile } = editor;
+  const { openFile, renderMeshThumbnail } = editor;
   // The checkout's folder in the workspace: the file's path before its data/lsystems.
   const lsystemsAt = editor.path.search(/(?:^|[\\/])data[\\/]lsystems[\\/]/);
   const checkoutPath = lsystemsAt <= 0 ? "" : editor.path.slice(0, lsystemsAt + 1);
@@ -539,6 +541,9 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
     openMesh: setMeshOpen,
     meshFiles: meshFiles ? new Set(meshFiles) : null,
     openMeshFile: openFile ? (filePath) => openFile(`${checkoutPath}assets/${filePath}`) : null,
+    renderMeshFile: renderMeshThumbnail
+      ? (filePath, size) => renderMeshThumbnail(`${checkoutPath}assets/${filePath}`, size)
+      : null,
   };
   const fields: FieldsContext = { actions, error: fieldError };
   // The inline mesh in the mesh editor: its text in the draft, and its save written back there.
