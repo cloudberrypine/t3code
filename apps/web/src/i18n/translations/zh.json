@@ -5667,7 +5667,10 @@
   "b75105bef8f564a4": "仅显示前 1,024 列。查看源码或保存文件时会保留所有列。",
   "2a6e1b1f209c3888": "此文件为空。",
   "7881df92a47b4c82": "Edit the mesh {name}",
+  "40ad82139c29d07b": "Open the mesh {name}",
+  "daa15dd3d2d2654e": "Not a split mesh's name",
   "cdc931a3e02a9fcc": "Not in this checkout",
+  "89a8a6bcfac1ed4f": "A mesh of no triangles",
   "a2d7d2a2f7126a7c": "Open",
   "fe5287ed3484803c": "None. Add entries in the JSON tab.",
   "c980237d2fd8bb0f": "{name} color",
@@ -12497,6 +12500,8 @@
   "37069a5ef57ee9fa": "按提供方统计的每小时费用",
   "aa73a1b4208bc912": "按提供方统计的每日处理 token",
   "5c3c0e3a9f3e4717": "按提供方统计的每日费用",
+  "bbd37b94f3b896ed": "{provider}：剩余最多的方案还剩 {percent}%",
+  "6dd40fcfc5414225": "{provider}：暂无用量限制数据",
   "0bd41ff995d36a66": "缓存读取",
   "3f0dfe0cb15a3272": "缓存写入",
   "1c9d860be42b1c02": "输出",
@@ -12636,8 +12641,5 @@
   "27d76249d09eb69f": "审查导览已就绪",
   "faa3bb26abb39c93": "审查导览生成失败",
   "b7df38b7d8792d78": "打开导览",
-  "9e91e9a77b664e4e": "无法开始生成审查导览",
-  "40ad82139c29d07b": "Open the mesh {name}",
-  "daa15dd3d2d2654e": "Not a split mesh's name",
-  "89a8a6bcfac1ed4f": "A mesh of no triangles"
+  "9e91e9a77b664e4e": "无法开始生成审查导览"
 }

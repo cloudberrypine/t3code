@@ -761,9 +761,12 @@ export function UsageLimitsPooled({
 /** Local: the sidebar ring hover, one account's windows without the pooled bars. */
 export function CompactLimitAccount({
   account,
+  accentColor,
   now,
 }: {
   readonly account: LimitAccount;
+  /** The ring's colour for this account, so its bars match. */
+  readonly accentColor?: string | undefined;
   readonly now: number;
 }) {
   const gt = useGT();
@@ -771,7 +774,13 @@ export function CompactLimitAccount({
   return (
     <section className="flex min-w-0 flex-col gap-2 border-t border-border/60 pt-2">
       {account.plan ? <span className="text-xs text-muted-foreground">{account.plan}</span> : null}
-      <LimitWindows driver={account.driver} windows={account.limits.windows} now={now} compact />
+      <LimitWindows
+        driver={account.driver}
+        accentColor={accentColor}
+        windows={account.limits.windows}
+        now={now}
+        compact
+      />
       <span className="text-xs text-muted-foreground">
         {gt("Updated {date}", {
           date: formatDayAwareTimestamp(account.limits.checkedAt, timestampFormat, now),

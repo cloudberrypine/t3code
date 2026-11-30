@@ -4999,6 +4999,13 @@
     },
     ". Öffne ChatGPT mit dem verbundenen Konto."
   ],
+  "ffde2d9ab76495df": "{provider}-Nutzung, nicht verfügbar",
+  "afe6fcee02a761bd": "{provider}-Nutzung, {remaining} % übrig",
+  "dd5c80473c382c77": "Zeigt Nutzungslimits und Rücksetzzeiten",
+  "fb5220863ce6b6e6": "Nutzungsdetails schließen",
+  "4000a4be8b2d9c4a": "{provider}-Nutzungslimits",
+  "1298fad37a77da43": "{provider}: noch keine Daten zu Nutzungslimits: {reason}",
+  "b512156253a7eab8": "Noch keine Daten zu Nutzungslimits: {reason}",
   "a3d040c4ef4fc6e9": "Über dem Tempo",
   "b16fdf56b16d99c9": "Im Tempo",
   "90f977e97ae8b6c6": "Unter dem Tempo",
