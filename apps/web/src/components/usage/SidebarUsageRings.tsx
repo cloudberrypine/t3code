@@ -128,7 +128,9 @@ function RingDetails({ ring, now }: { readonly ring: SidebarRing; readonly now: 
               : gt("{provider} · no usage limit data yet", { provider: plan.title })}
           </span>
           {plan.window ? null : <span>{plan.noDataReason}</span>}
-          {plan.account ? <CompactLimitAccount account={plan.account} now={now} /> : null}
+          {plan.account ? (
+            <CompactLimitAccount account={plan.account} accentColor={plan.accentColor} now={now} />
+          ) : null}
         </div>
       ))}
     </div>
