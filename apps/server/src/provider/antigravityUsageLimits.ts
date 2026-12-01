@@ -340,6 +340,11 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
     | undefined;
   let generation = 0;
 
+  const modifiedAt = (file: string) =>
+    fs.stat(file).pipe(
+      Effect.map((info) => Option.match(info.mtime, { onNone: () => 0, onSome: Number })),
+      Effect.orElseSucceed(() => undefined),
+    );
   const request = (request: HttpClientRequest.HttpClientRequest) =>
     client.execute(request).pipe(
       Effect.provideService(FetchHttpClient.RequestInit, MANUAL_REDIRECT),
@@ -357,14 +362,18 @@ export const makeAntigravityUsageProbe = Effect.fn("makeAntigravityUsageProbe")(
     let accessToken: string;
     let account: string;
     let projectId: string | undefined;
-    if (!(yield* fs.exists(tokenPath))) {
+    const acpModified = yield* modifiedAt(tokenPath);
+    const cliModified = yield* modifiedAt(cliTokenPath);
+    // 1.5.x never updates acp_token.json, so an older runtime's leftover can name another account.
+    if (acpModified === undefined || (cliModified !== undefined && cliModified > acpModified)) {
       cached = undefined;
       // Google account instances bypass the keyring, whose one entry every profile shares.
-      const stored = (yield* fs.exists(cliTokenPath))
-        ? yield* fs.readFileString(cliTokenPath)
-        : input.authMethod === "oauth-business"
-          ? yield* readKeyringSecret
-          : undefined;
+      const stored =
+        cliModified !== undefined
+          ? yield* fs.readFileString(cliTokenPath)
+          : input.authMethod === "oauth-business"
+            ? yield* readKeyringSecret
+            : undefined;
       if (stored === undefined) {
         return makeUnavailableUsageLimits({
           checkedAt,

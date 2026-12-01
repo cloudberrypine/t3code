@@ -119,7 +119,10 @@ const fixture = Effect.fn("AntigravityUsageTest.fixture")(function* (
             : Response.json({}, { status: 403 }),
         );
       }
-      expect(JSON.parse(body)).toEqual(options.missingToken ? {} : { project: "project-id" });
+      // Only acp_token.json names a project, and reading it always refreshes OAuth first.
+      expect(JSON.parse(body)).toEqual(
+        requests.some((sent) => sent.url.endsWith("/token")) ? { project: "project-id" } : {},
+      );
       expect(request.headers["user-agent"]).toMatch(/^antigravity\/hub\/2\.24\.0 /);
       return HttpClientResponse.fromWeb(
         request,
@@ -688,6 +691,27 @@ describe("Antigravity subscription limits", () => {
         "Sign in with Google to see Antigravity limits.",
       );
       expect(limits.unavailable?.reason).not.toBe("unsupported");
+    }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
+  );
+
+  it.effect("reads whichever of acp_token.json and the native CLI's sign-in is newer", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const { probe, requests, tokenPath } = yield* fixture();
+      const cliTokenPath = path.join(path.dirname(tokenPath), "antigravity-oauth-token");
+      yield* fs.writeFileString(
+        cliTokenPath,
+        JSON.stringify({ token: { access_token: "access-token", expiry: "2099-01-01T00:00:00Z" } }),
+      );
+      // An older runtime's leftover acp_token.json can name another account; 1.5.x never updates it.
+      yield* fs.utimes(tokenPath, 1_000, 1_000);
+      expect((yield* probe).windows).toHaveLength(4);
+      expect(requests.some((request) => request.url.endsWith("/token"))).toBe(false);
+      yield* fs.utimes(cliTokenPath, 1_000, 1_000);
+      yield* fs.utimes(tokenPath, 2_000, 2_000);
+      expect((yield* probe).windows).toHaveLength(4);
+      expect(requests.some((request) => request.url.endsWith("/token"))).toBe(true);
     }).pipe(Effect.scoped, Effect.provide(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))),
   );
 
