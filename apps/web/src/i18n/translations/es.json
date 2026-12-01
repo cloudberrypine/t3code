@@ -12469,7 +12469,7 @@
   "37069a5ef57ee9fa": "Coste por hora y proveedor",
   "aa73a1b4208bc912": "Tokens procesados por día y proveedor",
   "5c3c0e3a9f3e4717": "Coste por día y proveedor",
-  "bbd37b94f3b896ed": "{provider}: {percent}% restante en el plan con más margen",
+  "5d8bbf48caf36b71": "{provider}: {percent}% restante en total entre todos los planes",
   "6dd40fcfc5414225": "{provider}: aún no hay datos de límites de uso",
   "0bd41ff995d36a66": "Lectura de caché",
   "3f0dfe0cb15a3272": "Escritura de caché",

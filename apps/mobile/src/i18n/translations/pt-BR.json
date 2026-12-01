@@ -4994,6 +4994,7 @@
     ". Abra o ChatGPT com a conta que você conectou."
   ],
   "ffde2d9ab76495df": "Uso do {provider}, indisponível",
+  "54afb8ac7ebdeee1": "Uso do {provider}, {remaining}% restante no total de todos os planos",
   "afe6fcee02a761bd": "Uso do {provider}, {remaining}% restante",
   "dd5c80473c382c77": "Mostra os limites de uso e quando são redefinidos",
   "fb5220863ce6b6e6": "Fechar detalhes de uso",

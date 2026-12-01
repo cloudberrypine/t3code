@@ -12474,7 +12474,7 @@
   "37069a5ef57ee9fa": "Custo por hora, por provedor",
   "aa73a1b4208bc912": "Tokens processados por dia, por provedor",
   "5c3c0e3a9f3e4717": "Custo por dia, por provedor",
-  "bbd37b94f3b896ed": "{provider}: {percent}% restante no plano com mais saldo",
+  "5d8bbf48caf36b71": "{provider}: {percent}% restante no total de todos os planos",
   "6dd40fcfc5414225": "{provider}: ainda não há dados de limite de uso",
   "0bd41ff995d36a66": "Leitura de cache",
   "3f0dfe0cb15a3272": "Gravação de cache",

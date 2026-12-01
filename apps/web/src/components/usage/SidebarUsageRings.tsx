@@ -38,8 +38,9 @@ export function SidebarUsageRings() {
     <span className="flex shrink-0 items-center gap-1 pb-0.5 group-data-[collapsible=icon]:flex-col">
       {rings.map((ring) => {
         const { size } = concentricRings(ring.plans.length);
-        const label = ring.window ? String(remainingPercent(ring.window)) : "–";
-        // A combined ring's innermost circle leaves too little room for "100" at the usual size.
+        const label = ring.remaining === null ? "–" : String(ring.remaining);
+        // A combined ring's innermost circle leaves too little room for three digits at the usual
+        // size.
         const small = ring.plans.length > 1 && label.length > 2;
         return (
           <Tooltip
