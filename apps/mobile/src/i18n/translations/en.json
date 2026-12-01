@@ -5002,6 +5002,7 @@
     ". Open ChatGPT with the account you connected."
   ],
   "ffde2d9ab76495df": "{provider} usage, unavailable",
+  "54afb8ac7ebdeee1": "{provider} usage, {remaining}% left in total across all plans",
   "afe6fcee02a761bd": "{provider} usage, {remaining}% left",
   "dd5c80473c382c77": "Shows usage limits and reset times",
   "fb5220863ce6b6e6": "Dismiss usage details",

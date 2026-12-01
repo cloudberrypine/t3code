@@ -4974,6 +4974,7 @@
     "。接続したアカウントで ChatGPT を開いてください。"
   ],
   "ffde2d9ab76495df": "{provider} の使用量、取得できません",
+  "54afb8ac7ebdeee1": "{provider} の使用量、すべてのプランの合計で残り {remaining}%",
   "afe6fcee02a761bd": "{provider} の使用量、残り {remaining}%",
   "dd5c80473c382c77": "使用制限とリセット時刻を表示します",
   "fb5220863ce6b6e6": "使用量の詳細を閉じる",

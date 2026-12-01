@@ -4979,6 +4979,7 @@
     ". 연결한 계정으로 ChatGPT를 여세요."
   ],
   "ffde2d9ab76495df": "{provider} 사용량, 사용할 수 없음",
+  "54afb8ac7ebdeee1": "{provider} 사용량, 모든 플랜 합계 {remaining}% 남음",
   "afe6fcee02a761bd": "{provider} 사용량, {remaining}% 남음",
   "dd5c80473c382c77": "사용 한도와 초기화 시간을 표시합니다",
   "fb5220863ce6b6e6": "사용량 세부 정보 닫기",

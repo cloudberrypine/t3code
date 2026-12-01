@@ -47,7 +47,7 @@ export function sidebarLimitLabel(
   return `${title}: ${details.join("; ")}`;
 }
 
-/** A combined ring leads with the most left of its plans, then each plan's own sentence. */
+/** A combined ring leads with its plans' total left, then each plan's own sentence. */
 export function sidebarRingLabel(
   ring: SidebarRing,
   timestampFormat: TimestampFormat,
@@ -57,13 +57,14 @@ export function sidebarRingLabel(
   const plans = ring.plans.map((plan) => sidebarLimitLabel(plan, timestampFormat, now));
   if (ring.plans.length === 1) return plans[0]!;
   const provider = ring.title;
-  const lead = ring.window
-    ? resolve(
-        msg("{provider}: {percent}% left on the plan with the most left", {
-          provider,
-          percent: remainingPercent(ring.window),
-        }),
-      )
-    : resolve(msg("{provider}: no usage limit data yet", { provider }));
+  const lead =
+    ring.remaining !== null
+      ? resolve(
+          msg("{provider}: {percent}% left in total across all plans", {
+            provider,
+            percent: ring.remaining,
+          }),
+        )
+      : resolve(msg("{provider}: no usage limit data yet", { provider }));
   return [lead, ...plans].join(". ");
 }

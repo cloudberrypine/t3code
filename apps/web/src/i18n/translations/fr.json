@@ -12474,7 +12474,7 @@
   "37069a5ef57ee9fa": "Coût par heure et par fournisseur",
   "aa73a1b4208bc912": "Tokens traités par jour et par fournisseur",
   "5c3c0e3a9f3e4717": "Coût par jour et par fournisseur",
-  "bbd37b94f3b896ed": "{provider} : {percent} % restant sur le forfait le moins entamé",
+  "5d8bbf48caf36b71": "{provider} : {percent} % restant au total sur tous les forfaits",
   "6dd40fcfc5414225": "{provider} : aucune donnée de limite d’utilisation pour l’instant",
   "0bd41ff995d36a66": "Lecture du cache",
   "3f0dfe0cb15a3272": "Écriture du cache",
