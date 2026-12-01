@@ -54,20 +54,15 @@ export function HomeUsageRings() {
     claudeAgent: themeAppearance === "dark" ? "#d97757" : "#b85e40",
     antigravity: colors.antigravity,
   };
-  // With one ring per driver the phone keeps its driver names; several are told apart by instance.
-  const ringLabel = (ring: SidebarRing) =>
-    rings.filter((other) => other.driver === ring.driver).length > 1
-      ? ring.title
-      : DRIVER_NAMES[ring.driver];
   const selected = rings.find((ring) => ring.key === selection?.key);
-  // The sheet follows its ring's account. Once that ring is gone the sheet closes for good, so a
-  // ring that later takes the same key never reopens it without a tap.
+  // The sheet follows its provider's ring. Once that ring is gone the sheet closes for good, so the
+  // provider's return never reopens it without a tap.
   if (selection && !selected) setSelection(null);
   return (
     <View style={{ flexDirection: "row" }}>
       {rings.map((ring) => {
-        const remaining = ring.window ? remainingPercent(ring.window) : null;
-        const label = ringLabel(ring);
+        const remaining = ring.remaining;
+        const label = DRIVER_NAMES[ring.driver];
         const { size, radii } = concentricRings(ring.plans.length);
         return (
           <Pressable
@@ -76,7 +71,12 @@ export function HomeUsageRings() {
             accessibilityLabel={
               remaining === null
                 ? gt("{provider} usage, unavailable", { provider: label })
-                : gt("{provider} usage, {remaining}% left", { provider: label, remaining })
+                : ring.plans.length > 1
+                  ? gt("{provider} usage, {remaining}% left in total across all plans", {
+                      provider: label,
+                      remaining,
+                    })
+                  : gt("{provider} usage, {remaining}% left", { provider: label, remaining })
             }
             accessibilityHint={gt("Shows usage limits and reset times")}
             onPress={() => setSelection({ key: ring.key, now: Date.now() })}
@@ -133,8 +133,11 @@ export function HomeUsageRings() {
               <Text
                 allowFontScaling={false}
                 className="text-foreground"
-                // "100" inside a combined ring's innermost circle needs the smaller size.
-                style={{ fontSize: ring.plans.length > 1 && remaining === 100 ? 7.5 : 9 }}
+                // Three digits inside a combined ring's innermost circle need the smaller size.
+                style={{
+                  fontSize:
+                    ring.plans.length > 1 && remaining !== null && remaining >= 100 ? 6.5 : 9,
+                }}
               >
                 {remaining ?? "–"}
               </Text>
@@ -173,7 +176,7 @@ export function HomeUsageRings() {
                     className="px-4 pt-4 text-lg font-t3-bold"
                     style={{ color: theme["--color-foreground"] }}
                   >
-                    {gt("{provider} usage limits", { provider: ringLabel(selected) })}
+                    {gt("{provider} usage limits", { provider: DRIVER_NAMES[selected.driver] })}
                   </Text>
                   {selected.plans.map((plan, index) => (
                     <View key={plan.key}>

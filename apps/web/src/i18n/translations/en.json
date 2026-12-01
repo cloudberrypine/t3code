@@ -12484,7 +12484,7 @@
   "37069a5ef57ee9fa": "Hourly cost by provider",
   "aa73a1b4208bc912": "Daily processed tokens by provider",
   "5c3c0e3a9f3e4717": "Daily cost by provider",
-  "bbd37b94f3b896ed": "{provider}: {percent}% left on the plan with the most left",
+  "5d8bbf48caf36b71": "{provider}: {percent}% left in total across all plans",
   "6dd40fcfc5414225": "{provider}: no usage limit data yet",
   "0bd41ff995d36a66": "Cache read",
   "3f0dfe0cb15a3272": "Cache write",

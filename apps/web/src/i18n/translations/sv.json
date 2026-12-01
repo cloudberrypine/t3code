@@ -12482,7 +12482,7 @@
   "37069a5ef57ee9fa": "Kostnad per timme per leverantör",
   "aa73a1b4208bc912": "Bearbetade token per dag per leverantör",
   "5c3c0e3a9f3e4717": "Kostnad per dag per leverantör",
-  "bbd37b94f3b896ed": "{provider}: {percent} % kvar på planen med mest kvar",
+  "5d8bbf48caf36b71": "{provider}: {percent} % kvar totalt över alla planer",
   "6dd40fcfc5414225": "{provider}: inga data om användningsgränser ännu",
   "0bd41ff995d36a66": "Cacheläsning",
   "3f0dfe0cb15a3272": "Cacheskrivning",

@@ -122,7 +122,7 @@ const ringSummary = (rings: ReturnType<typeof selectSidebarRings>) =>
     ]),
   );
 const ringShape = (rings: ReturnType<typeof selectSidebarRings>) =>
-  rings.map((ring) => [ring.key, ring.plans.length, ring.window?.usedPercent]);
+  rings.map((ring) => [ring.key, ring.plans.length, ring.remaining]);
 const signedOutCodex = instance("codex", "codex", {
   auth: { status: "unauthenticated" },
   usageLimits: undefined,
@@ -166,8 +166,8 @@ describe("sidebar rings per provider instance", () => {
       ["Claude (one@example.com)", 27, undefined, null],
       ["Claude 2 (two@example.com)", 90, "#22aa44", null],
     ]);
-    // Claude's plans share one ring showing the most left; Antigravity shows its weekly model
-    // family with the most left, never a session window.
+    // Claude's plans share one ring showing the sum of their percent left; Antigravity is one
+    // account showing its weekly model family with the most left, never a session window.
     const antigravity = instance("antigravity", "antigravity", {
       usageLimits: {
         checkedAt: "2026-10-29T10:00:00Z",
@@ -186,9 +186,9 @@ describe("sidebar rings per provider instance", () => {
         ]),
       ),
     ).toEqual([
-      ["codex", 1, 27],
-      ["claudeAgent", 2, 27],
-      ["antigravity", 1, 30],
+      ["codex", 1, 73],
+      ["claudeAgent", 2, 83],
+      ["antigravity", 1, 70],
     ]);
     // Without a weekly family it shows no number rather than a shorter window's.
     const sessionOnly = instance("antigravity", "antigravity", {
@@ -201,7 +201,7 @@ describe("sidebar rings per provider instance", () => {
     expect(ringShape(selectSidebarRings(primaryWith(codex, sessionOnly), primary)).at(-1)).toEqual([
       "antigravity",
       1,
-      undefined,
+      null,
     ]);
     // The first plan sits inside today's 12-radius ring, the rest outside it.
     expect(concentricRings(4)).toEqual({ size: 40, radii: [9, 12, 15, 18] });
@@ -219,8 +219,8 @@ describe("sidebar rings per provider instance", () => {
     ]);
     const disabled = { ...second, enabled: false };
     expect(ringShape(selectSidebarRings(primaryWith(codex, claude, disabled), primary))).toEqual([
-      ["codex", 1, 27],
-      ["claudeAgent", 1, 27],
+      ["codex", 1, 73],
+      ["claudeAgent", 1, 73],
     ]);
     const signedOut = instance("claude2", "claudeAgent", {
       displayName: "Claude 2",
@@ -234,6 +234,31 @@ describe("sidebar rings per provider instance", () => {
         ["Claude 2", undefined, undefined, "not signed in"],
       ],
     );
+    // Codex's accounts share a ring too. A plan without data adds nothing; with none the ring
+    // has no number.
+    const codex2 = instance("codex2", "codex", { email: "two@example.com" });
+    const signedOutCodex2 = { ...signedOutCodex, instanceId: ProviderInstanceId.make("codex3") };
+    expect(
+      ringShape(selectSidebarRings(primaryWith(codex, codex2, signedOutCodex2, claude), primary)),
+    ).toEqual([
+      ["codex", 3, 83],
+      ["claudeAgent", 1, 73],
+    ]);
+    expect(
+      ringShape(selectSidebarRings(primaryWith(signedOutCodex, signedOutCodex2), primary)),
+    ).toEqual([["codex", 2, null]]);
+    // Four fresh plans show 400.
+    const fresh = (index: number) =>
+      instance(`claude${index}`, "claudeAgent", {
+        email: `fresh${index}@example.com`,
+        usageLimits: {
+          checkedAt: "2026-10-29T10:00:00Z",
+          windows: [{ ...window("seven_day", "weekly"), usedPercent: 0 }],
+        },
+      });
+    expect(
+      ringShape(selectSidebarRings(primaryWith(fresh(0), fresh(1), fresh(2), fresh(3)), primary)),
+    ).toEqual([["claudeAgent", 4, 400]]);
   });
   it("keeps one ring per driver when each has one instance or the primary is not loaded", () => {
     const presentations = primaryWith(codex, claude);
@@ -242,7 +267,7 @@ describe("sidebar rings per provider instance", () => {
       ["codex", "Codex"],
       ["claudeAgent", "Claude"],
     ]);
-    expect(rings[1]?.window).toBe(
+    expect(rings[1]?.plans[0]?.window).toBe(
       selectSidebarLimit(collectLimitAccounts(presentations), "claudeAgent", primary),
     );
     // An accent set on the same account in another environment leaves the driver colour.
@@ -341,8 +366,8 @@ describe("pooled rings without a primary environment (the phone)", () => {
     expect(
       ringShape(pooled(environment("Mac", [codex, claude, { ...second, enabled: false }]))),
     ).toEqual([
-      ["codex:me@example.com", 1, 27],
-      ["claudeAgent", 1, 27],
+      ["codex", 1, 73],
+      ["claudeAgent", 1, 73],
     ]);
     const signedOut = instance("claude2", "claudeAgent", {
       displayName: "Claude 2",
@@ -474,10 +499,15 @@ describe("sidebar limit accessible tooltip summary", () => {
         },
       ],
     ]);
-    expect(ringSummary(selectSidebarRings(presentations, primary))).toEqual([
+    const rings = selectSidebarRings(presentations, primary);
+    expect(ringSummary(rings)).toEqual([
       ["Codex", 27, undefined, null],
       ["Claude (one@example.com)", 27, undefined, null],
       ["Claude (two@example.com)", 64, undefined, null],
     ]);
+    // A combined ring leads with the total, then each plan's own sentence.
+    expect(rings[1] && sidebarRingLabel(rings[1], "24-hour", now)).toMatch(
+      /^Claude: 109% left in total across all plans\. Claude \(one@example\.com\): weekly limit: 73% left/,
+    );
   });
 });

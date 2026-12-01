@@ -4983,6 +4983,7 @@
     "。请使用你连接的账户打开 ChatGPT。"
   ],
   "ffde2d9ab76495df": "{provider} 用量，不可用",
+  "54afb8ac7ebdeee1": "{provider} 用量，所有方案合计剩余 {remaining}%",
   "afe6fcee02a761bd": "{provider} 用量，剩余 {remaining}%",
   "dd5c80473c382c77": "显示用量限制和重置时间",
   "fb5220863ce6b6e6": "关闭用量详情",

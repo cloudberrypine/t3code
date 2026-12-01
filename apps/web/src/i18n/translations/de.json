@@ -12476,7 +12476,7 @@
   "37069a5ef57ee9fa": "Kosten pro Stunde nach Anbieter",
   "aa73a1b4208bc912": "Verarbeitete Tokens pro Tag nach Anbieter",
   "5c3c0e3a9f3e4717": "Kosten pro Tag nach Anbieter",
-  "bbd37b94f3b896ed": "{provider}: {percent}% übrig beim Plan mit dem meisten Rest",
+  "5d8bbf48caf36b71": "{provider}: insgesamt {percent} % übrig über alle Pläne",
   "6dd40fcfc5414225": "{provider}: noch keine Nutzungslimit-Daten",
   "0bd41ff995d36a66": "Cache-Lesen",
   "3f0dfe0cb15a3272": "Cache-Schreiben",

@@ -8,6 +8,7 @@ import {
 import {
   collectLimitAccounts,
   instanceLimitAccounts,
+  remainingPercent,
   selectUsageLimitWindows,
   type LimitAccount,
   type LimitPresentations,
@@ -20,8 +21,6 @@ const SIDEBAR_DRIVER_NAMES = {
 } as const;
 const SIDEBAR_DRIVERS = ["codex", "claudeAgent", "antigravity"] as const;
 type SidebarDriver = (typeof SIDEBAR_DRIVERS)[number];
-/** Drivers whose accounts share one ring, drawn as one concentric ring per account. */
-const COMBINED_DRIVERS: ReadonlySet<SidebarDriver> = new Set(["claudeAgent"]);
 
 /** Limits pools all accounts. The footer instead prefers the primary environment's
  * first account, then the first connected account, preserving collectLimitAccounts order.
@@ -108,40 +107,32 @@ export interface SidebarPlan {
   readonly noDataReason: string | null;
 }
 
-/** One circle in the ring row. Codex and Antigravity give each account its own; Claude's accounts
- * share one, each plan drawn as a concentric ring (see `concentricRings`). */
+/** One circle in the ring row per driver, each of its plans drawn as a concentric ring (see
+ * `concentricRings`). */
 export interface SidebarRing {
-  /** The plan's key, or the driver for a combined ring. */
+  /** The driver. */
   readonly key: string;
   readonly driver: SidebarDriver;
   readonly title: string;
   /** In the provider settings' order. */
   readonly plans: readonly SidebarPlan[];
-  /** The plan window with the most left, whose percentage the ring shows. */
-  readonly window: ServerProviderUsageWindow | undefined;
+  /** The weekly percent left the ring shows: the sum over its plans with data, so several plans
+   * can pass 100. Null when none has data. */
+  readonly remaining: number | null;
 }
 
-/** A combined driver's plans share one ring; every other plan is a ring of its own. */
 function ringsOf(plans: readonly SidebarPlan[]): readonly SidebarRing[] {
   return SIDEBAR_DRIVERS.flatMap((driver): SidebarRing[] => {
     const own = plans.filter((plan) => plan.driver === driver);
-    if (!COMBINED_DRIVERS.has(driver)) {
-      return own.map((plan) => ({
-        key: plan.key,
-        driver,
-        title: plan.title,
-        plans: [plan],
-        window: plan.window,
-      }));
-    }
     if (own.length === 0) return [];
+    const left = own.flatMap((plan) => (plan.window ? [remainingPercent(plan.window)] : []));
     return [
       {
         key: driver,
         driver,
         title: SIDEBAR_DRIVER_NAMES[driver],
         plans: own,
-        window: mostLeft(own.map((plan) => plan.window)),
+        remaining: left.length > 0 ? left.reduce((sum, percent) => sum + percent, 0) : null,
       },
     ];
   });

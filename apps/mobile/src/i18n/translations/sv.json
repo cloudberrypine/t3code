@@ -5000,6 +5000,7 @@
     ". Öppna ChatGPT med kontot du anslöt."
   ],
   "ffde2d9ab76495df": "{provider}-användning, inte tillgänglig",
+  "54afb8ac7ebdeee1": "{provider}-användning, {remaining} % kvar totalt över alla planer",
   "afe6fcee02a761bd": "{provider}-användning, {remaining} % kvar",
   "dd5c80473c382c77": "Visar användningsgränser och när de återställs",
   "fb5220863ce6b6e6": "Stäng användningsdetaljer",

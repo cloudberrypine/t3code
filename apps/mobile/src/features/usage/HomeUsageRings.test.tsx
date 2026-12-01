@@ -63,7 +63,7 @@ type Props = {
   limits?: unknown;
   instanceLabel?: string;
   accentColor?: string;
-  style?: { width?: number };
+  style?: { width?: number; fontSize?: number };
   r?: number;
 };
 function nodes(value: unknown): ReactElement<Props>[] {
@@ -165,7 +165,7 @@ it("uses the shared weekly selection and leaves a provider without data empty", 
   ).toBeDefined();
   expect(tree.filter((node) => node.type === "circle" && node.props.opacity === 0)).toHaveLength(1);
 });
-it("draws Claude's accounts as one ring with the most left and lists them all on tap", () => {
+it("draws Claude's accounts as one ring with their sum left and lists them all on tap", () => {
   state.presentations = environment(
     instance("codex", "codex", "me@example.com", weekly(27)),
     instance("claudeAgent", "claudeAgent", "one@example.com", weekly(27)),
@@ -178,7 +178,7 @@ it("draws Claude's accounts as one ring with the most left and lists them all on
   const buttons = tree.filter((node) => node.type === "button");
   expect(buttons.slice(0, 2).map((node) => node.props.accessibilityLabel)).toEqual([
     "OpenAI usage, 73% left",
-    "Claude usage, 73% left",
+    "Claude usage, 83% left in total across all plans",
   ]);
   expect(tree.filter((node) => node.type === "circle").map((node) => node.props.r)).toEqual([
     12, 12, 9, 9, 12, 12,
@@ -194,31 +194,38 @@ it("draws Claude's accounts as one ring with the most left and lists them all on
     ["one@example.com", undefined],
     ["two@example.com", "#22aa44"],
   ]);
+  // A three-digit sum takes the smaller size inside the innermost ring.
+  state.presentations = environment(
+    instance("codex", "codex", "me@example.com", weekly(0)),
+    instance("claudeAgent", "claudeAgent", "one@example.com", weekly(0)),
+    instance("claude2", "claudeAgent", "two@example.com", weekly(0)),
+  );
+  expect(
+    nodes(HomeUsageRings())
+      .filter((node) => node.type === "text")
+      .slice(0, 2)
+      .map((node) => [node.props.children, node.props.style?.fontSize]),
+  ).toEqual([
+    [100, 9],
+    [200, 6.5],
+  ]);
 });
-it("keeps the sheet on the tapped ring's account and closes it for good when that ring goes", () => {
+it("keeps the sheet on the tapped provider's ring and closes it for good when that ring goes", () => {
   const alice = instance("codex", "codex", "alice@example.com", weekly(20));
   const bob = instance("codex", "codex", "bob@example.com", weekly(90));
   state.presentations = environments(["Mac", [alice]], ["Linux", [bob]]);
-  nodes(HomeUsageRings()).find((node) =>
-    node.props.accessibilityLabel?.startsWith("Codex (alice@example.com)"),
+  // Two Codex accounts on different machines share one ring with their sum.
+  nodes(HomeUsageRings()).find(
+    (node) => node.props.accessibilityLabel === "OpenAI usage, 90% left in total across all plans",
   )!.props.onPress!();
-  expect(sheet()).toEqual({ visible: true, accounts: ["alice@example.com"] });
-  // Linux reports Alice too; the Mac leaving hands her ring to Linux, and the sheet stays.
-  const aliceOnLinux = instance("codex2", "codex", "ALICE@example.com", weekly(30));
-  state.presentations = environments(["Mac", [alice]], ["Linux", [bob, aliceOnLinux]]);
-  expect(sheet()).toEqual({ visible: true, accounts: ["alice@example.com"] });
-  state.presentations = environments(["Linux", [bob, aliceOnLinux]]);
-  expect(sheet()).toEqual({ visible: true, accounts: ["ALICE@example.com"] });
-  // Alice's ring goes: the sheet closes, and neither Carol on her instance nor Alice's return
-  // reopens it.
+  expect(sheet()).toEqual({ visible: true, accounts: ["alice@example.com", "bob@example.com"] });
+  // The Mac leaving keeps the sheet on Codex's ring with the accounts that remain.
   state.presentations = environments(["Linux", [bob]]);
+  expect(sheet()).toEqual({ visible: true, accounts: ["bob@example.com"] });
+  // Codex's ring goes: the sheet closes, and Codex's return does not reopen it.
+  state.presentations = environments(["Linux", []]);
   expect(sheet().visible).toBe(false);
-  state.presentations = environments(
-    ["Linux", [bob]],
-    ["Mac", [instance("codex", "codex", "carol@example.com", weekly(50))]],
-  );
-  expect(sheet()).toEqual({ visible: false, accounts: [] });
-  state.presentations = environments(["Linux", [bob, aliceOnLinux]]);
+  state.presentations = environments(["Linux", [bob]], ["Mac", [alice]]);
   expect(sheet()).toEqual({ visible: false, accounts: [] });
 });
 it("tells the header the ring row's width: 40 pt slots for two rings, 30 pt for more", () => {
@@ -230,6 +237,7 @@ it("tells the header the ring row's width: 40 pt slots for two rings, 30 pt for 
       [1, []],
       [4, []],
       [4, [antigravity]],
+      [4, [antigravity, instance("codex2", "codex", "two@example.com", weekly(10))]],
     ] as const
   ).map(([claudes, rest]) => {
     state.presentations = environment(
@@ -243,10 +251,11 @@ it("tells the header the ring row's width: 40 pt slots for two rings, 30 pt for 
     const drawn = buttons.reduce((sum, node) => sum + node.props.style!.width!, 0);
     return [buttons.length, drawn, useHomeUsageRingsWidth()];
   });
-  // Four Claude plans make a 40 pt ring in a 42 pt slot.
+  // Four Claude plans make a 40 pt ring in a 42 pt slot; two Codex plans a 28 pt one in 30 pt.
   expect(widths).toEqual([
     [2, 80, 80],
     [2, 82, 82],
+    [3, 102, 102],
     [3, 102, 102],
   ]);
 });
