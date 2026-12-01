@@ -51,9 +51,10 @@ rendering; and Cmd+1–9 / session traversal while a terminal has focus, without
 chords to the shell. The diff reset we fixed originated upstream in #15005. The Polyzonia `/play`
 proxy is described below.
 
-Desktop does not turn a horizontal trackpad swipe or tilt-wheel scroll into back/forward (it
+Desktop does not turn a horizontal two-finger scroll or tilt-wheel scroll into back/forward (it
 fired by accident): `AppSidebarLayout.tsx` does not mount upstream's `HistorySwipeNavigation`.
-Keyboard shortcuts, mouse buttons and the history buttons still navigate.
+Keyboard shortcuts, the history buttons, mouse buttons and macOS's three-finger page swipe (both
+arrive as the window's `swipe` event) still navigate.
 
 Chat shows a mesh inline when an agent embeds its JSON as an image on its own line,
 `![Caption](/abs/path/Name.json)`: any `.json` the environment can read (4 MB cap), decoded by
