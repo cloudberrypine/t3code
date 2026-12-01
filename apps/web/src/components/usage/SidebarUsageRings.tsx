@@ -39,8 +39,8 @@ export function SidebarUsageRings() {
       {rings.map((ring) => {
         const { size } = concentricRings(ring.plans.length);
         const label = ring.remaining === null ? "–" : String(ring.remaining);
-        // A combined ring's innermost circle leaves too little room for three digits at the usual
-        // size.
+        // Three digits need about 2em; a combined ring's innermost circle leaves 16px, 12.8px
+        // once the folded sidebar scales a four-plan ring down.
         const small = ring.plans.length > 1 && label.length > 2;
         return (
           <Tooltip
@@ -58,11 +58,11 @@ export function SidebarUsageRings() {
                   tabIndex={0}
                   className={cn(
                     "relative inline-flex size-(--ring-size) items-center justify-center font-medium text-foreground tabular-nums",
-                    small ? "text-4xs" : "text-3xs",
+                    small ? "text-6xs" : "text-3xs",
                     size > ICON_MODE_MAX_SIZE && "group-data-[collapsible=icon]:size-8",
                     size > ICON_MODE_MAX_SIZE &&
                       (small
-                        ? "group-data-[collapsible=icon]:text-5xs"
+                        ? "group-data-[collapsible=icon]:text-7xs"
                         : "group-data-[collapsible=icon]:text-4xs"),
                   )}
                   style={{ "--ring-size": `${size}px` } as CSSProperties}

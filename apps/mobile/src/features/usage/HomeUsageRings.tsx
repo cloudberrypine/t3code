@@ -136,7 +136,7 @@ export function HomeUsageRings() {
                 // Three digits inside a combined ring's innermost circle need the smaller size.
                 style={{
                   fontSize:
-                    ring.plans.length > 1 && remaining !== null && remaining >= 100 ? 7.5 : 9,
+                    ring.plans.length > 1 && remaining !== null && remaining >= 100 ? 6.5 : 9,
                 }}
               >
                 {remaining ?? "–"}

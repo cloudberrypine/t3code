@@ -207,7 +207,7 @@ it("draws Claude's accounts as one ring with their sum left and lists them all o
       .map((node) => [node.props.children, node.props.style?.fontSize]),
   ).toEqual([
     [100, 9],
-    [200, 7.5],
+    [200, 6.5],
   ]);
 });
 it("keeps the sheet on the tapped provider's ring and closes it for good when that ring goes", () => {
