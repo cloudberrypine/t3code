@@ -6,6 +6,7 @@ import {
   type UsageLimitSourceSnapshots,
 } from "@t3tools/contracts";
 import {
+  antigravityQuotaFamily,
   collectLimitAccounts,
   instanceLimitAccounts,
   remainingPercent,
@@ -47,11 +48,23 @@ const mostLeft = (windows: readonly (ServerProviderUsageWindow | undefined)[]) =
   );
 
 /** The window a plan draws. Antigravity meters its model families apart, so it shows the weekly
- * family with the most left: what can still run this week. Never a shorter window. */
+ * family with the most left: what can still run this week. A family whose 5-hour limit is spent
+ * cannot run, so it draws that spent window instead. Otherwise never a shorter window. */
 function weeklyWindow(driver: SidebarDriver, account: LimitAccount | undefined) {
   const windows = account ? selectUsageLimitWindows(driver, account.limits).windows : [];
   const weekly = windows.filter((window) => window.kind === "weekly");
-  return driver === "antigravity" ? mostLeft(weekly) : weekly[0];
+  if (driver !== "antigravity") return weekly[0];
+  return mostLeft(
+    weekly.map(
+      (window) =>
+        windows.find(
+          (session) =>
+            session.kind === "session" &&
+            session.usedPercent >= 100 &&
+            antigravityQuotaFamily(session.id) === antigravityQuotaFamily(window.id),
+        ) ?? window,
+    ),
+  );
 }
 
 export function selectSidebarLimit(

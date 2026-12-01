@@ -190,6 +190,29 @@ describe("sidebar rings per provider instance", () => {
       ["claudeAgent", 2, 83],
       ["antigravity", 1, 70],
     ]);
+    // A family whose 5-hour limit is spent cannot run, so it counts as nothing left.
+    const sessionSpent = (spent: readonly string[]) =>
+      instance("antigravity", "antigravity", {
+        usageLimits: {
+          checkedAt: "2026-10-29T10:00:00Z",
+          windows: [
+            { ...window("3p-5h", "session"), usedPercent: spent.includes("3p-5h") ? 100 : 0 },
+            { ...window("3p-weekly", "weekly"), usedPercent: 80 },
+            { ...window("gemini-5h", "session"), usedPercent: 100 },
+            { ...window("gemini-weekly", "weekly"), usedPercent: 48 },
+            // Carbon's weekly bucket id carries a suffix its 5-hour bucket lacks.
+            { ...window("gemini-carbon-5h", "session"), usedPercent: 100 },
+            { ...window("gemini-carbon-wtu-weekly", "weekly"), usedPercent: 10 },
+          ],
+          credentialFingerprint: "google",
+        },
+      });
+    expect(
+      ringShape(selectSidebarRings(primaryWith(codex, sessionSpent([])), primary)).at(-1),
+    ).toEqual(["antigravity", 1, 20]);
+    expect(
+      ringShape(selectSidebarRings(primaryWith(codex, sessionSpent(["3p-5h"])), primary)).at(-1),
+    ).toEqual(["antigravity", 1, 0]);
     // Without a weekly family it shows no number rather than a shorter window's.
     const sessionOnly = instance("antigravity", "antigravity", {
       usageLimits: {
