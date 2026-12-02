@@ -41,29 +41,19 @@ function selectSidebarAccount(
   );
 }
 
-const mostLeft = (windows: readonly (ServerProviderUsageWindow | undefined)[]) =>
-  windows.reduce<ServerProviderUsageWindow | undefined>(
-    (best, window) => (window && (!best || window.usedPercent < best.usedPercent) ? window : best),
-    undefined,
-  );
-
-/** The window a plan draws. Antigravity meters its model families apart, so it shows the weekly
- * family with the most left: what can still run this week. A family whose 5-hour limit is spent
- * cannot run, so it draws that spent window instead. Otherwise never a shorter window. */
+/** The window a plan draws: its weekly window, never a shorter one. Antigravity instead draws
+ * its default Gemini family's 5-hour or weekly window with less left, since either one stops it;
+ * Argon and Carbon are metered apart and stand in only when it reports neither. */
 function weeklyWindow(driver: SidebarDriver, account: LimitAccount | undefined) {
   const windows = account ? selectUsageLimitWindows(driver, account.limits).windows : [];
-  const weekly = windows.filter((window) => window.kind === "weekly");
-  if (driver !== "antigravity") return weekly[0];
-  return mostLeft(
-    weekly.map(
-      (window) =>
-        windows.find(
-          (session) =>
-            session.kind === "session" &&
-            session.usedPercent >= 100 &&
-            antigravityQuotaFamily(session.id) === antigravityQuotaFamily(window.id),
-        ) ?? window,
-    ),
+  if (driver !== "antigravity") return windows.find((window) => window.kind === "weekly");
+  const limiting = windows.filter(
+    (window) => window.kind === "weekly" || window.kind === "session",
+  );
+  const gemini = limiting.filter((window) => antigravityQuotaFamily(window.id) === "gemini");
+  return (gemini.length > 0 ? gemini : limiting).reduce<ServerProviderUsageWindow | undefined>(
+    (least, window) => (!least || window.usedPercent > least.usedPercent ? window : least),
+    undefined,
   );
 }
 

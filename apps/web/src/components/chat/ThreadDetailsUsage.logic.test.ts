@@ -144,4 +144,27 @@ describe("resolveThreadDetailsLimits", () => {
       rows: [{ label: "Session", left: 70, accounts: 1, from: { hubs: ["Hub"], signedIn: false } }],
     });
   });
+
+  it("falls back to the instance when the hub's accounts show no windows for the model", () => {
+    const antigravity = ProviderDriverKind.make("antigravity");
+    const own = { ...claudeInstance(unsupported), driver: antigravity };
+    // Antigravity's Claude & GPT quota is hidden, so a Claude model has no window to pool.
+    const sources = [
+      hub("Hub", [
+        {
+          id: "g.json",
+          driver: antigravity,
+          models: ["claude-opus-5-5"],
+          limits: {
+            checkedAt,
+            windows: [{ id: "3p-weekly", kind: "weekly", label: "Shared", usedPercent: 10 }],
+          },
+        },
+      ]),
+    ];
+    expect(resolveThreadDetailsLimits(instanceId, "claude-opus-5-5", [own], sources, now)).toEqual({
+      kind: "instance",
+      limits: unsupported,
+    });
+  });
 });

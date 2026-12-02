@@ -159,14 +159,22 @@ function cursorUsageWindowRank(id: string): number {
   return rank < 0 ? CURSOR_USAGE_WINDOWS.length : rank;
 }
 
-/** Claude displays only its regular weekly allowance on every client surface. */
+/** Every client surface shows only Claude's regular weekly allowance, and only Antigravity's
+ * Gemini quotas: here Claude and GPT run through their own providers. */
 export function selectUsageLimitWindows(
   driver: string,
   limits: ServerProviderUsageLimits,
 ): ServerProviderUsageLimits {
-  return driver === "claudeAgent"
-    ? { ...limits, windows: limits.windows.filter((window) => window.id === "seven_day") }
-    : limits;
+  if (driver === "claudeAgent") {
+    return { ...limits, windows: limits.windows.filter((window) => window.id === "seven_day") };
+  }
+  if (driver === "antigravity") {
+    return {
+      ...limits,
+      windows: limits.windows.filter((window) => antigravityQuotaFamily(window.id) !== "shared"),
+    };
+  }
+  return limits;
 }
 
 export function providersWithLimits(

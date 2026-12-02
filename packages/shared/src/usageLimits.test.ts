@@ -2069,5 +2069,17 @@ describe("Claude display windows", () => {
       [],
     );
     expect(selectUsageLimitWindows(ProviderDriverKind.make("codex"), limits)).toBe(limits);
+    // Antigravity shows only its Gemini quotas; Claude and GPT have providers of their own.
+    const antigravity = {
+      checkedAt: "2026-09-03T12:00:00.000Z",
+      windows: ["3p-5h", "3p-weekly", "claude-quota", "gemini-5h", "gemini-carbon-wtu-weekly"].map(
+        (id) => ({ ...window, id }),
+      ),
+    };
+    expect(
+      selectUsageLimitWindows(ProviderDriverKind.make("antigravity"), antigravity).windows.map(
+        (entry) => entry.id,
+      ),
+    ).toEqual(["gemini-5h", "gemini-carbon-wtu-weekly"]);
   });
 });
