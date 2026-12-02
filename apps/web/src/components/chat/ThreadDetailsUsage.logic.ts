@@ -13,6 +13,7 @@ import {
   displayLimitWindows,
   hubRoutes,
   instanceHubs,
+  selectUsageLimitWindows,
   type LimitPoolWindow,
 } from "@t3tools/shared/usageLimits";
 import { limitsNotice } from "@t3tools/shared/usageLimitsCopy";
@@ -38,7 +39,7 @@ export function resolveThreadDetailsLimits(
   // a different login or workspace, so fall back to the instance's own snapshot.
   const own =
     report?.accounts.find((entry) => entry.instanceId === provider.instanceId)?.limits ??
-    provider.usageLimits;
+    (provider.usageLimits && selectUsageLimitWindows(provider.driver, provider.usageLimits));
   if (!own) return null;
   const hubs = instanceHubs(provider, sources);
   if (limitsNotice(own) === null || hubs.length === 0) return { kind: "instance", limits: own };
@@ -101,7 +102,8 @@ function hubPool(
     ],
   ]);
   const pools = collectLimitPools(collectLimitAccounts(presentations), now);
-  return pools.length > 0 ? { kind: "pool", windows: pools.flatMap(displayLimitWindows) } : null;
+  const windows = pools.flatMap(displayLimitWindows);
+  return windows.length > 0 ? { kind: "pool", windows } : null;
 }
 
 export function poolSources(window: LimitPoolWindow) {

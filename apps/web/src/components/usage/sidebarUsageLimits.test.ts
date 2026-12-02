@@ -167,7 +167,7 @@ describe("sidebar rings per provider instance", () => {
       ["Claude 2 (two@example.com)", 90, "#22aa44", null],
     ]);
     // Claude's plans share one ring showing the sum of their percent left; Antigravity is one
-    // account showing its weekly model family with the most left, never a session window.
+    // account showing its Gemini 5-hour or weekly limit, whichever has less left.
     const antigravity = instance("antigravity", "antigravity", {
       usageLimits: {
         checkedAt: "2026-10-29T10:00:00Z",
@@ -190,41 +190,31 @@ describe("sidebar rings per provider instance", () => {
       ["claudeAgent", 2, 83],
       ["antigravity", 1, 70],
     ]);
-    // A family whose 5-hour limit is spent cannot run, so it counts as nothing left.
-    const sessionSpent = (spent: readonly string[]) =>
+    // Untouched Claude & GPT quotas never stand in for Gemini's.
+    const gemini = (fiveHourUsed: number) =>
       instance("antigravity", "antigravity", {
         usageLimits: {
           checkedAt: "2026-10-29T10:00:00Z",
           windows: [
-            { ...window("3p-5h", "session"), usedPercent: spent.includes("3p-5h") ? 100 : 0 },
-            { ...window("3p-weekly", "weekly"), usedPercent: 80 },
-            { ...window("gemini-5h", "session"), usedPercent: 100 },
+            { ...window("3p-5h", "session"), usedPercent: 0 },
+            { ...window("3p-weekly", "weekly"), usedPercent: 0 },
+            { ...window("gemini-5h", "session"), usedPercent: fiveHourUsed },
             { ...window("gemini-weekly", "weekly"), usedPercent: 48 },
-            // Carbon's weekly bucket id carries a suffix its 5-hour bucket lacks.
+            // Carbon is metered apart; its spent quota does not stop the default Gemini models.
             { ...window("gemini-carbon-5h", "session"), usedPercent: 100 },
-            { ...window("gemini-carbon-wtu-weekly", "weekly"), usedPercent: 10 },
           ],
           credentialFingerprint: "google",
         },
       });
-    expect(
-      ringShape(selectSidebarRings(primaryWith(codex, sessionSpent([])), primary)).at(-1),
-    ).toEqual(["antigravity", 1, 20]);
-    expect(
-      ringShape(selectSidebarRings(primaryWith(codex, sessionSpent(["3p-5h"])), primary)).at(-1),
-    ).toEqual(["antigravity", 1, 0]);
-    // Without a weekly family it shows no number rather than a shorter window's.
-    const sessionOnly = instance("antigravity", "antigravity", {
-      usageLimits: {
-        checkedAt: "2026-10-29T10:00:00Z",
-        windows: [{ ...window("gemini-5h", "session"), usedPercent: 5 }],
-        credentialFingerprint: "google",
-      },
-    });
-    expect(ringShape(selectSidebarRings(primaryWith(codex, sessionOnly), primary)).at(-1)).toEqual([
+    expect(ringShape(selectSidebarRings(primaryWith(codex, gemini(21)), primary)).at(-1)).toEqual([
       "antigravity",
       1,
-      null,
+      52,
+    ]);
+    expect(ringShape(selectSidebarRings(primaryWith(codex, gemini(100)), primary)).at(-1)).toEqual([
+      "antigravity",
+      1,
+      0,
     ]);
     // The first plan sits inside today's 12-radius ring, the rest outside it.
     expect(concentricRings(4)).toEqual({ size: 40, radii: [9, 12, 15, 18] });
