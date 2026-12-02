@@ -27,7 +27,7 @@ vi.mock("gt-react-native", () => ({
     (text: string, values: Record<string, unknown> = {}) =>
       text.replace(/\{(\w+)\}/g, (_, name: string) => String(values[name])),
 }));
-vi.mock("react-native-svg", () => ({ default: "svg", Circle: "circle" }));
+vi.mock("react-native-svg", () => ({ default: "svg", Circle: "circle", Rect: "rect" }));
 vi.mock("react-native-safe-area-context", () => ({
   useSafeAreaInsets: () => ({ top: 50, bottom: 34 }),
 }));
@@ -64,7 +64,8 @@ type Props = {
   instanceLabel?: string;
   accentColor?: string;
   style?: { width?: number; fontSize?: number };
-  r?: number;
+  height?: number;
+  fill?: string;
 };
 function nodes(value: unknown): ReactElement<Props>[] {
   if (Array.isArray(value)) return value.flatMap(nodes);
@@ -165,7 +166,7 @@ it("uses the shared weekly selection and leaves a provider without data empty", 
   ).toBeDefined();
   expect(tree.filter((node) => node.type === "circle" && node.props.opacity === 0)).toHaveLength(1);
 });
-it("draws Claude's accounts as one ring with their sum left and lists them all on tap", () => {
+it("draws Claude's accounts as one equalizer tile with their sum left and lists them all on tap", () => {
   state.presentations = environment(
     instance("codex", "codex", "me@example.com", weekly(27)),
     instance("claudeAgent", "claudeAgent", "one@example.com", weekly(27)),
@@ -180,8 +181,11 @@ it("draws Claude's accounts as one ring with their sum left and lists them all o
     "OpenAI usage, 73% left",
     "Claude usage, 83% left in total across all plans",
   ]);
-  expect(tree.filter((node) => node.type === "circle").map((node) => node.props.r)).toEqual([
-    12, 12, 9, 9, 12, 12,
+  // Each account's column fills its share of the tile's 20 pt: 73% and 10% left.
+  const columns = tree.filter((node) => node.type === "rect" && node.props.fill !== "#aaaaaa");
+  expect(columns.slice(1).map((node) => [node.props.height, node.props.fill])).toEqual([
+    [14.6, "#d97757"],
+    [2, "#22aa44"],
   ]);
   buttons[1]!.props.onPress!();
   tree = nodes(HomeUsageRings());
@@ -194,7 +198,7 @@ it("draws Claude's accounts as one ring with their sum left and lists them all o
     ["one@example.com", undefined],
     ["two@example.com", "#22aa44"],
   ]);
-  // A three-digit sum takes the smaller size inside the innermost ring.
+  // The sum runs sideways beside the tile, so three digits keep the full size.
   state.presentations = environment(
     instance("codex", "codex", "me@example.com", weekly(0)),
     instance("claudeAgent", "claudeAgent", "one@example.com", weekly(0)),
@@ -207,7 +211,7 @@ it("draws Claude's accounts as one ring with their sum left and lists them all o
       .map((node) => [node.props.children, node.props.style?.fontSize]),
   ).toEqual([
     [100, 9],
-    [200, 6.5],
+    [200, 9],
   ]);
 });
 it("keeps the sheet on the tapped provider's ring and closes it for good when that ring goes", () => {
@@ -228,7 +232,7 @@ it("keeps the sheet on the tapped provider's ring and closes it for good when th
   state.presentations = environments(["Linux", [bob]], ["Mac", [alice]]);
   expect(sheet()).toEqual({ visible: false, accounts: [] });
 });
-it("tells the header the ring row's width: 40 pt slots for two rings, 30 pt for more", () => {
+it("tells the header the ring row's width: 40 pt slots for two rings, 30 pt for more, tiles their own", () => {
   const claude = (index: number) =>
     instance(`claude${index}`, "claudeAgent", `claude${index}@example.com`, weekly(10));
   const antigravity = instance("antigravity", "antigravity", "me@example.com", weekly(10));
@@ -251,11 +255,11 @@ it("tells the header the ring row's width: 40 pt slots for two rings, 30 pt for 
     const drawn = buttons.reduce((sum, node) => sum + node.props.style!.width!, 0);
     return [buttons.length, drawn, useHomeUsageRingsWidth()];
   });
-  // Four Claude plans make a 40 pt ring in a 42 pt slot; two Codex plans a 28 pt one in 30 pt.
+  // A tile takes 28 pt, 11 pt for its sideways sum and 2 pt: 41 pt whatever the ring count.
   expect(widths).toEqual([
     [2, 80, 80],
-    [2, 82, 82],
-    [3, 102, 102],
-    [3, 102, 102],
+    [2, 81, 81],
+    [3, 101, 101],
+    [3, 112, 112],
   ]);
 });

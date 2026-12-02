@@ -13,7 +13,7 @@ import {
   type LimitPresentations,
 } from "@t3tools/shared/usageLimits";
 import {
-  concentricRings,
+  equalizerTile,
   selectPooledSidebarRings,
   selectSidebarLimit,
 } from "@t3tools/shared/sidebarUsageLimits";
@@ -216,9 +216,11 @@ describe("sidebar rings per provider instance", () => {
       1,
       0,
     ]);
-    // The first plan sits inside today's 12-radius ring, the rest outside it.
-    expect(concentricRings(4)).toEqual({ size: 40, radii: [9, 12, 15, 18] });
-    expect(concentricRings(1)).toEqual({ size: 28, radii: [12] });
+    // Five plans share the ring's 28 box; eight widen it to keep 2-wide columns.
+    expect(equalizerTile(5).width).toBe(28);
+    expect(equalizerTile(5).columns.at(-1)!.x).toBeCloseTo(21.6);
+    expect(equalizerTile(8).width).toBe(38);
+    expect(equalizerTile(8).columns.at(-1)).toEqual({ x: 32, width: 2 });
     // The shared ring belongs to the first instance and takes its colour, not the other's.
     const sameAccount = instance("claude2", "claudeAgent", {
       email: "One@example.com",

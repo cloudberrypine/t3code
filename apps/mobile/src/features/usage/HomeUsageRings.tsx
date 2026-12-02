@@ -2,7 +2,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { normalizeProviderAccentColor } from "@t3tools/client-runtime/state/provider-instance-display";
 import { remainingPercent } from "@t3tools/shared/usageLimits";
 import {
-  concentricRings,
+  equalizerTile,
   selectPooledSidebarRings,
   type SidebarRing,
 } from "@t3tools/shared/sidebarUsageLimits";
@@ -10,7 +10,7 @@ import { formatLimitResetCountdown } from "@t3tools/shared/usageLimitFormatting"
 import { useGT } from "gt-react-native";
 import { useState } from "react";
 import { Modal, Pressable, ScrollView, View } from "react-native";
-import Svg, { Circle } from "react-native-svg";
+import Svg, { Circle, Rect } from "react-native-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { AppText as Text } from "../../components/ui/AppText";
@@ -21,10 +21,15 @@ import { useAppearancePreferences } from "../settings/appearance/AppearancePrefe
 import { providerColors } from "./providerColors";
 
 // Two rings keep their 40 pt slots. More get 30 pt (the 28 pt ring, strokes 4 pt apart), so four
-// take 120 pt and still fit beside the title on a 375 pt phone. A combined ring is wider than its
-// slot and takes its own size plus 2 pt.
+// take 120 pt and still fit beside the title on a 375 pt phone. An equalizer tile takes its own
+// width plus its sideways total and 2 pt.
+const TOTAL_WIDTH = 11;
 const ringSlotWidth = (ring: SidebarRing, count: number) =>
-  Math.max(count > 2 ? 30 : 40, concentricRings(ring.plans.length).size + 2);
+  ring.plans.length > 1
+    ? equalizerTile(ring.plans.length).width + TOTAL_WIDTH + 2
+    : count > 2
+      ? 30
+      : 40;
 const ringRowWidth = (presentations: Parameters<typeof selectPooledSidebarRings>[0]) => {
   const rings = selectPooledSidebarRings(presentations);
   return rings.reduce((width, ring) => width + ringSlotWidth(ring, rings.length), 0);
@@ -63,7 +68,6 @@ export function HomeUsageRings() {
       {rings.map((ring) => {
         const remaining = ring.remaining;
         const label = DRIVER_NAMES[ring.driver];
-        const { size, radii } = concentricRings(ring.plans.length);
         return (
           <Pressable
             key={ring.key}
@@ -87,61 +91,9 @@ export function HomeUsageRings() {
               justifyContent: "center",
             }}
           >
-            <View
-              style={{ width: size, height: size, alignItems: "center", justifyContent: "center" }}
-            >
-              <Svg
-                width={size}
-                height={size}
-                style={{ position: "absolute" }}
-                viewBox={`0 0 ${size} ${size}`}
-              >
-                {ring.plans.flatMap((plan, index) => {
-                  const planLeft = plan.window ? remainingPercent(plan.window) : null;
-                  const color =
-                    normalizeProviderAccentColor(plan.accentColor) ?? driverColor[ring.driver];
-                  const radius = radii[index]!;
-                  const circumference = 2 * radius * Math.PI;
-                  return [
-                    <Circle
-                      key={`${plan.key}:track`}
-                      cx={size / 2}
-                      cy={size / 2}
-                      r={radius}
-                      fill="none"
-                      stroke={color}
-                      strokeOpacity={0.2}
-                      strokeWidth={2}
-                    />,
-                    <Circle
-                      key={plan.key}
-                      cx={size / 2}
-                      cy={size / 2}
-                      r={radius}
-                      fill="none"
-                      stroke={color}
-                      strokeWidth={2}
-                      strokeLinecap="round"
-                      strokeDasharray={`${((planLeft ?? 0) * circumference) / 100} ${circumference}`}
-                      opacity={planLeft === null || planLeft === 0 ? 0 : 1}
-                      rotation={-90}
-                      origin={`${size / 2}, ${size / 2}`}
-                    />,
-                  ];
-                })}
-              </Svg>
-              <Text
-                allowFontScaling={false}
-                className="text-foreground"
-                // Three digits inside a combined ring's innermost circle need the smaller size.
-                style={{
-                  fontSize:
-                    ring.plans.length > 1 && remaining !== null && remaining >= 100 ? 6.5 : 9,
-                }}
-              >
-                {remaining ?? "–"}
-              </Text>
-            </View>
+            {ring.plans.length > 1
+              ? equalizerTileView(ring, driverColor[ring.driver], theme)
+              : singleRingView(ring, driverColor[ring.driver])}
           </Pressable>
         );
       })}
@@ -235,6 +187,128 @@ export function HomeUsageRings() {
           </View>
         </View>
       </Modal>
+    </View>
+  );
+}
+
+const planLeft = (plan: SidebarRing["plans"][number]) =>
+  plan.window ? remainingPercent(plan.window) : null;
+
+function singleRingView(ring: SidebarRing, driverColor: string) {
+  const plan = ring.plans[0]!;
+  const left = planLeft(plan);
+  const color = normalizeProviderAccentColor(plan.accentColor) ?? driverColor;
+  const circumference = 2 * 12 * Math.PI;
+  return (
+    <View style={{ width: 28, height: 28, alignItems: "center", justifyContent: "center" }}>
+      <Svg width={28} height={28} style={{ position: "absolute" }} viewBox="0 0 28 28">
+        <Circle
+          cx={14}
+          cy={14}
+          r={12}
+          fill="none"
+          stroke={color}
+          strokeOpacity={0.2}
+          strokeWidth={2}
+        />
+        <Circle
+          cx={14}
+          cy={14}
+          r={12}
+          fill="none"
+          stroke={color}
+          strokeWidth={2}
+          strokeLinecap="round"
+          strokeDasharray={`${((left ?? 0) * circumference) / 100} ${circumference}`}
+          opacity={left === null || left === 0 ? 0 : 1}
+          rotation={-90}
+          origin="14, 14"
+        />
+      </Svg>
+      <Text allowFontScaling={false} className="text-foreground" style={{ fontSize: 9 }}>
+        {ring.remaining ?? "–"}
+      </Text>
+    </View>
+  );
+}
+
+/** One column per plan, as tall as its percent left, with the plans' total reading bottom to top
+ * on its left, like the desktop sidebar's. */
+function equalizerTileView(
+  ring: SidebarRing,
+  driverColor: string,
+  theme: ReturnType<typeof useUniwindTheme>,
+) {
+  const { width, height, columnTop, columnHeight, columns } = equalizerTile(ring.plans.length);
+  const bottom = columnTop + columnHeight;
+  const muted = theme["--color-foreground-muted"];
+  return (
+    <View style={{ flexDirection: "row", alignItems: "center", gap: 1 }}>
+      <View style={{ width: TOTAL_WIDTH, height, alignItems: "center", justifyContent: "center" }}>
+        <Text
+          allowFontScaling={false}
+          numberOfLines={1}
+          className="text-foreground"
+          style={{
+            width: height,
+            textAlign: "center",
+            fontSize: 9,
+            transform: [{ rotate: "-90deg" }],
+          }}
+        >
+          {ring.remaining ?? "–"}
+        </Text>
+      </View>
+      <Svg width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
+        <Rect
+          x={0.5}
+          y={0.5}
+          width={width - 1}
+          height={height - 1}
+          rx={7}
+          fill="none"
+          stroke={muted}
+          strokeOpacity={0.35}
+        />
+        {ring.plans.flatMap((plan, index) => {
+          const { x, width: columnWidth } = columns[index]!;
+          const left = planLeft(plan);
+          const fill = left ? Math.max((left / 100) * columnHeight, 1.5) : 0;
+          const color = normalizeProviderAccentColor(plan.accentColor) ?? driverColor;
+          return [
+            <Rect
+              key={`${plan.key}:track`}
+              x={x}
+              y={columnTop}
+              width={columnWidth}
+              height={columnHeight}
+              rx={1}
+              fill={muted}
+              fillOpacity={0.2}
+            />,
+            left === 0 ? (
+              <Rect
+                key={plan.key}
+                x={x}
+                y={bottom - 1.5}
+                width={columnWidth}
+                height={1.5}
+                fill={theme["--color-danger-foreground"]}
+              />
+            ) : fill > 0 ? (
+              <Rect
+                key={plan.key}
+                x={x}
+                y={bottom - fill}
+                width={columnWidth}
+                height={fill}
+                rx={1}
+                fill={color}
+              />
+            ) : null,
+          ];
+        })}
+      </Svg>
     </View>
   );
 }

@@ -110,8 +110,8 @@ export interface SidebarPlan {
   readonly noDataReason: string | null;
 }
 
-/** One circle in the ring row per driver, each of its plans drawn as a concentric ring (see
- * `concentricRings`). */
+/** One indicator in the ring row per driver: a ring for one plan, an equalizer tile (see
+ * `equalizerTile`) for several. */
 export interface SidebarRing {
   /** The driver. */
   readonly key: string;
@@ -141,20 +141,28 @@ function ringsOf(plans: readonly SidebarPlan[]): readonly SidebarRing[] {
   });
 }
 
-// Today's single ring has radius 12 and stroke 2 in a 28 box. A combined ring steps 3 per plan
-// with its second plan on that radius: with four plans, one ring inside it and two outside.
-const RING_RADIUS = 12;
-const RING_STEP = 3;
-// Plans go in the provider settings' order from the inside out; false puts the first outermost.
-const FIRST_PLAN_INNERMOST = true;
+const TILE_SIZE = 28;
+const TILE_PAD = 4;
+const COLUMN_GAP = 2;
+const MIN_COLUMN_WIDTH = 2;
 
-/** A ring's box size and each plan's radius, by plan index. Strokes are 2 wide. */
-export function concentricRings(count: number) {
-  const inner = count > 1 ? RING_RADIUS - RING_STEP : RING_RADIUS;
-  const radii = Array.from({ length: Math.max(count, 1) }, (_, index) => inner + RING_STEP * index);
+/** A combined ring's equalizer tile: one column per plan, in the provider settings' order, each
+ * as tall as its plan's percent left. Past five plans the tile widens to keep columns 2 wide. */
+export function equalizerTile(count: number) {
+  const width = Math.max(
+    TILE_SIZE,
+    TILE_PAD * 2 + count * MIN_COLUMN_WIDTH + (count - 1) * COLUMN_GAP,
+  );
+  const columnWidth = (width - TILE_PAD * 2 - (count - 1) * COLUMN_GAP) / count;
   return {
-    size: 2 * (radii.at(-1)! + 2),
-    radii: FIRST_PLAN_INNERMOST ? radii : [...radii].reverse(),
+    width,
+    height: TILE_SIZE,
+    columnTop: TILE_PAD,
+    columnHeight: TILE_SIZE - TILE_PAD * 2,
+    columns: Array.from({ length: count }, (_, index) => ({
+      x: TILE_PAD + index * (columnWidth + COLUMN_GAP),
+      width: columnWidth,
+    })),
   };
 }
 
