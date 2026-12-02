@@ -74,7 +74,7 @@ function nodes(value: unknown): ReactElement<Props>[] {
 }
 const instance = (
   instanceId: string,
-  driver: "codex" | "claudeAgent",
+  driver: "codex" | "claudeAgent" | "antigravity",
   email: string | undefined,
   windows: { id: string; kind: "session" | "weekly"; usedPercent: number }[],
   overrides: Partial<ServerProvider> = {},
@@ -232,14 +232,16 @@ it("keeps the sheet on the tapped provider's ring and closes it for good when th
   state.presentations = environments(["Linux", [bob]], ["Mac", [alice]]);
   expect(sheet()).toEqual({ visible: false, accounts: [] });
 });
-it("tells the header the ring row's width: 40 pt for a ring, a tile its own", () => {
+it("tells the header the ring row's width: 40 pt slots for two rings, 30 pt for more, tiles their own", () => {
   const claude = (index: number) =>
     instance(`claude${index}`, "claudeAgent", `claude${index}@example.com`, weekly(10));
+  const antigravity = instance("antigravity", "antigravity", "me@example.com", weekly(10));
   const widths = (
     [
       [1, []],
       [4, []],
-      [4, [instance("codex2", "codex", "two@example.com", weekly(10))]],
+      [4, [antigravity]],
+      [4, [antigravity, instance("codex2", "codex", "two@example.com", weekly(10))]],
     ] as const
   ).map(([claudes, rest]) => {
     state.presentations = environment(
@@ -253,10 +255,11 @@ it("tells the header the ring row's width: 40 pt for a ring, a tile its own", ()
     const drawn = buttons.reduce((sum, node) => sum + node.props.style!.width!, 0);
     return [buttons.length, drawn, useHomeUsageRingsWidth()];
   });
-  // A tile takes 28 pt, 11 pt for its sideways sum and 2 pt.
+  // A tile takes 28 pt, 11 pt for its sideways sum and 2 pt: 41 pt whatever the ring count.
   expect(widths).toEqual([
     [2, 80, 80],
     [2, 81, 81],
-    [2, 82, 82],
+    [3, 101, 101],
+    [3, 112, 112],
   ]);
 });

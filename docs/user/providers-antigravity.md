@@ -62,7 +62,7 @@ is available. T3 checks Google's CLI release channel while provider update check
 are enabled. Installing or reinstalling also checks that channel. Updates keep
 your profile and existing runtime available if the new release fails validation.
 
-T3 needs Antigravity 1.5 or newer and recommends 1.5.12 or newer. Sessions do not
+T3 needs Antigravity 1.5 or newer and recommends 1.5.22 or newer. Sessions do not
 start on an older runtime: update the managed runtime here, or update the executable
 a custom binary path or `PATH` points at. You may need to sign in again after
 updating from a runtime older than 1.5. Threads already running finish with their
@@ -154,8 +154,9 @@ T3 does not support Antigravity goal status, pause, resume, or clear commands.
 
 ## Check access and troubleshoot
 
-T3 Code does not show Antigravity's usage limits: Google allows outside clients only
-through ACP, which does not report them yet. Check them in the Antigravity CLI.
+With a Google sign-in and Antigravity 1.5.22 or newer, **Usage > Limits** shows your
+Gemini allowances, read with `agy usage`: separate five-hour and weekly limits and their
+reset times, including usage outside T3 Code.
 
 A server restart keeps your Google sign-in. The provider shows the saved account
 until a session, a refresh, or a sign-out reports something new.
