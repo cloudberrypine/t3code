@@ -21,7 +21,6 @@ import { selectSidebarRings, sidebarRingLabel } from "./sidebarUsageLimits";
 const DRIVER_COLOR_CLASS = {
   codex: "text-usage-codex",
   claudeAgent: "text-usage-claude",
-  antigravity: "text-usage-antigravity",
 } as const;
 
 const planLeft = (plan: SidebarPlan) => (plan.window ? remainingPercent(plan.window) : null);

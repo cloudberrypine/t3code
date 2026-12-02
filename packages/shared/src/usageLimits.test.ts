@@ -131,9 +131,6 @@ describe("new thread model fallback", () => {
     ["cursor", ["autoPercentUsed"], "claude-opus-5-5", false, undefined, undefined],
     ["cursor", ["autoPercentUsed"], "composer-2.5", false, undefined, undefined],
     ["cursor", ["autoPercentUsed", "apiPercentUsed"], "composer-2.5", true, undefined, undefined],
-    ["antigravity", ["gemini-weekly"], "claude-opus-5-5", false, undefined, undefined],
-    ["antigravity", ["3p-weekly"], "claude-opus-5-5", true, undefined, undefined],
-    ["antigravity", ["gemini-weekly"], "antigravity-default", true, undefined, undefined],
     ["codex", ["individual"], "gpt-5.5", true, undefined, undefined],
     ["opencode", ["go_weekly"], "opencode/big-pickle", false, undefined, undefined],
     ["opencode", ["go_weekly"], "opencode-go/big-pickle", true, undefined, undefined],
@@ -2069,17 +2066,5 @@ describe("Claude display windows", () => {
       [],
     );
     expect(selectUsageLimitWindows(ProviderDriverKind.make("codex"), limits)).toBe(limits);
-    // Antigravity shows only its Gemini quotas; Claude and GPT have providers of their own.
-    const antigravity = {
-      checkedAt: "2026-09-03T12:00:00.000Z",
-      windows: ["3p-5h", "3p-weekly", "claude-quota", "gemini-5h", "gemini-carbon-wtu-weekly"].map(
-        (id) => ({ ...window, id }),
-      ),
-    };
-    expect(
-      selectUsageLimitWindows(ProviderDriverKind.make("antigravity"), antigravity).windows.map(
-        (entry) => entry.id,
-      ),
-    ).toEqual(["gemini-5h", "gemini-carbon-wtu-weekly"]);
   });
 });
