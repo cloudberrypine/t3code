@@ -48,6 +48,18 @@ export function exhaustedUsageWindow(
       const auto = exhausted.find((window) => window.id === "autoPercentUsed");
       return /^(auto|default|grok|composer)/.test(model) ? auto && api : api;
     }
+    case "antigravity": {
+      // `agy usage` meters Gemini and Claude/GPT ("3p-") models in separate buckets.
+      const family = model.match(/^(gemini|claude|gpt)-/)?.[1];
+      return exhausted.find((window) => {
+        const pool = window.id.match(/^(gemini|3p)-/)?.[1];
+        return (
+          pool === undefined ||
+          family === undefined ||
+          (pool === "gemini") === (family === "gemini")
+        );
+      });
+    }
     case "codex": {
       // Seat-based plans spend credits only past their plan windows, so the credit cap blocks only plans without them.
       const hasPlanWindows = windows.some(
@@ -147,14 +159,28 @@ function cursorUsageWindowRank(id: string): number {
   return rank < 0 ? CURSOR_USAGE_WINDOWS.length : rank;
 }
 
-/** Claude displays only its regular weekly allowance on every client surface. */
+// Antigravity meters Gemini Argon, Gemini Carbon, other Gemini, and Claude/GPT models apart.
+export function antigravityQuotaFamily(id: string) {
+  if (!id.startsWith("gemini")) return "shared";
+  return id.includes("argon") ? "argon" : id.includes("carbon") ? "carbon" : "gemini";
+}
+
+/** Every client surface shows only Claude's regular weekly allowance, and only Antigravity's
+ * Gemini quotas: here Claude and GPT run through their own providers. */
 export function selectUsageLimitWindows(
   driver: string,
   limits: ServerProviderUsageLimits,
 ): ServerProviderUsageLimits {
-  return driver === "claudeAgent"
-    ? { ...limits, windows: limits.windows.filter((window) => window.id === "seven_day") }
-    : limits;
+  if (driver === "claudeAgent") {
+    return { ...limits, windows: limits.windows.filter((window) => window.id === "seven_day") };
+  }
+  if (driver === "antigravity") {
+    return {
+      ...limits,
+      windows: limits.windows.filter((window) => antigravityQuotaFamily(window.id) !== "shared"),
+    };
+  }
+  return limits;
 }
 
 export function providersWithLimits(
