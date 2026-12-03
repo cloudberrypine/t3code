@@ -157,6 +157,9 @@ T3 does not support Antigravity goal status, pause, resume, or clear commands.
 With a Google sign-in and Antigravity 1.5.22 or newer, **Usage > Limits** shows your
 Gemini allowances, read with `agy usage`: separate five-hour and weekly limits and their
 reset times, including usage outside T3 Code.
+If Antigravity asks you to sign in again after a T3 Code update, sign in once more:
+sign-ins made with Antigravity 1.5.16 or newer on an older T3 Code went to the system
+keychain instead of the Antigravity profile.
 
 A server restart keeps your Google sign-in. The provider shows the saved account
 until a session, a refresh, or a sign-out reports something new.
