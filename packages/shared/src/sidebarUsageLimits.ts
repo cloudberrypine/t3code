@@ -41,20 +41,14 @@ function selectSidebarAccount(
   );
 }
 
-/** The window a plan draws: its weekly window, never a shorter one. Antigravity instead draws
- * its default Gemini family's 5-hour or weekly window with less left, since either one stops it;
- * Argon and Carbon are metered apart and stand in only when it reports neither. */
+/** The window a plan draws: its weekly window, never a shorter one. Antigravity draws its default
+ * Gemini family's; Argon and Carbon are metered apart and stand in only when it reports none. */
 function weeklyWindow(driver: SidebarDriver, account: LimitAccount | undefined) {
-  const windows = account ? selectUsageLimitWindows(driver, account.limits).windows : [];
-  if (driver !== "antigravity") return windows.find((window) => window.kind === "weekly");
-  const limiting = windows.filter(
-    (window) => window.kind === "weekly" || window.kind === "session",
+  const weekly = (account ? selectUsageLimitWindows(driver, account.limits).windows : []).filter(
+    (window) => window.kind === "weekly",
   );
-  const gemini = limiting.filter((window) => antigravityQuotaFamily(window.id) === "gemini");
-  return (gemini.length > 0 ? gemini : limiting).reduce<ServerProviderUsageWindow | undefined>(
-    (least, window) => (!least || window.usedPercent > least.usedPercent ? window : least),
-    undefined,
-  );
+  if (driver !== "antigravity") return weekly[0];
+  return weekly.find((window) => antigravityQuotaFamily(window.id) === "gemini") ?? weekly[0];
 }
 
 export function selectSidebarLimit(

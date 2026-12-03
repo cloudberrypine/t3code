@@ -167,13 +167,13 @@ describe("sidebar rings per provider instance", () => {
       ["Claude 2 (two@example.com)", 90, "#22aa44", null],
     ]);
     // Claude's plans share one ring showing the sum of their percent left; Antigravity is one
-    // account showing its Gemini 5-hour or weekly limit, whichever has less left.
+    // account showing its Gemini weekly limit, even when the 5-hour one has less left.
     const antigravity = instance("antigravity", "antigravity", {
       usageLimits: {
         checkedAt: "2026-10-29T10:00:00Z",
         windows: [
           { ...window("3p-weekly", "weekly"), usedPercent: 80 },
-          { ...window("gemini-5h", "session"), usedPercent: 5 },
+          { ...window("gemini-5h", "session"), usedPercent: 60 },
           { ...window("gemini-weekly", "weekly"), usedPercent: 30 },
         ],
         credentialFingerprint: "google",
@@ -201,7 +201,7 @@ describe("sidebar rings per provider instance", () => {
             { ...window("gemini-5h", "session"), usedPercent: fiveHourUsed },
             { ...window("gemini-weekly", "weekly"), usedPercent: 48 },
             // Carbon is metered apart; its spent quota does not stop the default Gemini models.
-            { ...window("gemini-carbon-5h", "session"), usedPercent: 100 },
+            { ...window("gemini-carbon-weekly", "weekly"), usedPercent: 100 },
           ],
           credentialFingerprint: "google",
         },
@@ -214,7 +214,7 @@ describe("sidebar rings per provider instance", () => {
     expect(ringShape(selectSidebarRings(primaryWith(codex, gemini(100)), primary)).at(-1)).toEqual([
       "antigravity",
       1,
-      0,
+      52,
     ]);
     // Five plans share the ring's 28 box; eight widen it to keep 2-wide columns.
     expect(equalizerTile(5).width).toBe(28);
