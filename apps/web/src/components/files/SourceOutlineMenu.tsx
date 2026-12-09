@@ -47,7 +47,7 @@ export function SourceOutlineMenu({
                 <Button
                   type="button"
                   className="shrink-0"
-                  aria-label={gt("Outline")}
+                  aria-label={gt`Outline`}
                   variant="ghost"
                   size="icon-sm"
                 />
@@ -66,8 +66,8 @@ export function SourceOutlineMenu({
           autoFocus
           value={filter}
           onChange={(event) => setFilter(event.currentTarget.value)}
-          placeholder={gt("Filter symbols")}
-          aria-label={gt("Filter symbols")}
+          placeholder={gt`Filter symbols`}
+          aria-label={gt`Filter symbols`}
         />
         {visible.length === 0 ? (
           <MenuItem disabled>

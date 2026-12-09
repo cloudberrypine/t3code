@@ -61,7 +61,7 @@ export function followsSidebarParent(
 }
 
 /** Maximum number of parent links, including the height of a moved subtree. */
-export const MAX_SIDEBAR_THREAD_DEPTH = 8;
+const MAX_SIDEBAR_THREAD_DEPTH = 8;
 
 interface SidebarTreeThread {
   readonly id: string;

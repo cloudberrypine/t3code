@@ -17,13 +17,11 @@ export function AgentNotificationsSetting() {
   return (
     <SettingsRow
       {...setting("completion-notifications")}
-      description={gt(
-        "Show a native notification when an agent finishes a turn or asks a question, including while it keeps working. Click it to open the thread.",
-      )}
+      description={gt`Show a native notification when an agent finishes a turn or asks a question, including while it keeps working. Click it to open the thread.`}
       resetAction={
         enabled !== defaultEnabled ? (
           <SettingResetButton
-            ariaLabel={gt("Reset agent notifications to default")}
+            ariaLabel={gt`Reset agent notifications to default`}
             onClick={() =>
               updateSettings({ desktopCompletionNotificationsEnabled: defaultEnabled })
             }
@@ -36,7 +34,7 @@ export function AgentNotificationsSetting() {
           onCheckedChange={(checked) =>
             updateSettings({ desktopCompletionNotificationsEnabled: Boolean(checked) })
           }
-          aria-label={gt("Agent notifications")}
+          aria-label={gt`Agent notifications`}
         />
       }
     />

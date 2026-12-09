@@ -1,14 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off - hashing needs node:crypto.
-/**
- * Bulky tool output is stored once in `tool_outputs`, as JSON keyed by its
- * SHA-256. Turn item rows and turn-item events keep a preview in `output` and
- * an `outputRef`, so the event log and the projection share one copy and
- * thread reads skip the full text. Reads that show or forward the output
- * (detail reads, handoff history, agent thread reads) restore it.
- *
- * Content is never dropped: rows are only rewritten to a preview after their
- * full text is stored, and only when restoring reproduces the row exactly.
- */
+// Bulky tool output is stored once in `tool_outputs`, keyed by its SHA-256; turn items and events
+// keep a preview plus an `outputRef`, and reads that show or forward the output restore it.
+// Rows become previews only after the full text is stored and restoring reproduces them exactly.
 import * as NodeCrypto from "node:crypto";
 
 import type { OrchestrationV2ToolOutputRef, OrchestrationV2TurnItem } from "@t3tools/contracts";
@@ -19,13 +12,14 @@ import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
 import * as SqlClient from "effect/sql/SqlClient";
 import type { SqlError } from "effect/sql/SqlError";
+import { stripUnservedToolOutputImageBytes } from "../orchestration-v2/toolOutputImageBytes.ts";
 
 /** Output up to this many UTF-16 code units stays inline in the item. */
 export const TOOL_OUTPUT_INLINE_CHARS = 4_096;
 export const TOOL_OUTPUT_PREVIEW_HEAD_CHARS = 1_024;
 export const TOOL_OUTPUT_PREVIEW_TAIL_CHARS = 512;
 /** Clients judge inline command output by this prefix (see WireProjection). */
-export const TOOL_OUTPUT_FAILURE_SCAN_CHARS = 32_768;
+const TOOL_OUTPUT_FAILURE_SCAN_CHARS = 32_768;
 const RESTORE_CHUNK = 500;
 
 export const ensureToolOutputSchema = Effect.fn("ensureToolOutputSchema")(function* (
@@ -101,7 +95,10 @@ function planCommandOutput(text: string): ToolOutputPlan<string> | undefined {
   };
 }
 
-function planDynamicOutput(value: unknown): ToolOutputPlan<unknown> | undefined {
+function planDynamicOutput(
+  value: unknown,
+  toolName: string | null,
+): ToolOutputPlan<unknown> | undefined {
   if (value === undefined || (typeof value === "string" && value.trim() === "")) return undefined;
   let json: string | undefined;
   try {
@@ -112,7 +109,7 @@ function planDynamicOutput(value: unknown): ToolOutputPlan<unknown> | undefined 
   if (json === undefined || json.length <= TOOL_OUTPUT_INLINE_CHARS) return undefined;
   const stored = storedOutput(json);
   // The compact form is all the timeline derives from a dynamic tool's output.
-  const preview = compactDynamicToolOutput(value) ?? {};
+  const preview = compactDynamicToolOutput(value, toolName) ?? {};
   return {
     ...stored,
     preview,
@@ -130,7 +127,7 @@ function planDynamicOutput(value: unknown): ToolOutputPlan<unknown> | undefined 
  * reference's preview keeps the reference. One whose output was replaced since
  * (a re-emitted copy of a read item) drops it and is planned from the new output.
  */
-export function externalizeToolOutput(item: OrchestrationV2TurnItem): {
+function externalizeToolOutput(item: OrchestrationV2TurnItem): {
   readonly item: OrchestrationV2TurnItem;
   readonly stored?: StoredToolOutput;
 } {
@@ -150,7 +147,7 @@ export function externalizeToolOutput(item: OrchestrationV2TurnItem): {
       if (outputRef !== undefined && previewId(rest.output) === outputRef.previewId) {
         return { item };
       }
-      const plan = planDynamicOutput(rest.output);
+      const plan = planDynamicOutput(rest.output, rest.toolName);
       return plan === undefined
         ? { item: rest }
         : { item: { ...rest, output: plan.preview, outputRef: plan.ref }, stored: plan };
@@ -226,12 +223,12 @@ export const restoreToolOutputs = Effect.fn("restoreToolOutputs")(function* <
     const id = outputRefOf(item)?.id;
     const json = id === undefined ? undefined : outputs.get(id);
     // withOutput keeps the item's variant, so the element type is unchanged.
-    return json === undefined ? item : (withOutput(item, json) as T);
+    // Stored before ingest stripped unserved image bytes (migration 133), so strip them here.
+    return json === undefined
+      ? item
+      : (stripUnservedToolOutputImageBytes(withOutput(item, json)) as T);
   });
 });
-
-// ---------------------------------------------------------------------------
-// Backfill of rows written before the store existed.
 
 /**
  * The stored form of one turn item JSON payload, or undefined to leave the row
@@ -254,7 +251,10 @@ export function externalizePayloadJson(
     record.type === "command_execution" && typeof record.output === "string"
       ? planCommandOutput(record.output)
       : record.type === "dynamic_tool"
-        ? planDynamicOutput(record.output)
+        ? planDynamicOutput(
+            record.output,
+            typeof record.toolName === "string" ? record.toolName : null,
+          )
         : undefined;
   if (plan === undefined || JSON.stringify(record) !== json) return undefined;
   const payload = JSON.stringify({ ...record, output: plan.preview, outputRef: plan.ref });

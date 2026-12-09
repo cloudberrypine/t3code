@@ -32,17 +32,10 @@ vi.mock("~/rightPanelStore", () => ({
   useRightPanelStore: { getState: () => ({ openFile }) },
 }));
 
-import {
-  CHAT_MARKDOWN_REHYPE_PLUGINS,
-  CHAT_MARKDOWN_REMARK_PLUGINS,
-  CHAT_MARKDOWN_REMARK_PLUGINS_WITH_BREAKS,
-} from "@t3tools/shared/markdownPipeline";
 import { toHtml } from "hast-util-to-html";
-import remarkParse from "remark-parse";
-import remarkRehype from "remark-rehype";
-import { unified } from "unified";
 
-import { ChatMarkdownMesh, rehypeMarkMeshEmbeds } from "./ChatMarkdownMesh";
+import { wordsHast } from "../../markdown/wordsHast";
+import { ChatMarkdownMesh, markMeshEmbeds } from "./ChatMarkdownMesh";
 
 const threadRef = {
   environmentId: EnvironmentId.make("environment-1"),
@@ -105,18 +98,20 @@ describe("ChatMarkdownMesh", () => {
   });
 });
 
-describe("rehypeMarkMeshEmbeds", () => {
+describe("markMeshEmbeds", () => {
   const embeds = async (text: string, lineBreaks = false) => {
-    const processor = unified()
-      .use(remarkParse)
-      .use(lineBreaks ? CHAT_MARKDOWN_REMARK_PLUGINS_WITH_BREAKS : CHAT_MARKDOWN_REMARK_PLUGINS)
-      .use(remarkRehype, { allowDangerousHtml: true })
-      .use(CHAT_MARKDOWN_REHYPE_PLUGINS)
-      .use(rehypeMarkMeshEmbeds);
-    const html = toHtml((await processor.run(processor.parse(text))) as never);
+    const tree = wordsHast(text, {
+      math: false,
+      breaks: lineBreaks,
+      escapeHtml: false,
+      insights: false,
+      extensions: {},
+    });
+    markMeshEmbeds(tree);
+    const html = toHtml(tree);
     return {
       meshes: [...html.matchAll(/<img src="([^"]+)"[^>]*data-mesh-embed/g)].map((m) => m[1]),
-      paragraphs: html.match(/<p>/g)?.length ?? 0,
+      paragraphs: html.match(/<p[\s>]/g)?.length ?? 0,
     };
   };
 

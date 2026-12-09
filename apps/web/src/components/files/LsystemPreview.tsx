@@ -4,7 +4,7 @@
  * pixels, again on each edit and slider step. Pictures are kept by text, plant, seed and
  * generation, and the slider's neighbours are drawn behind the one shown. The rules edit in place.
  */
-import { useGT } from "gt-react";
+import { part, plural, useGT } from "gt-react";
 import type { PolyzoniaPlantPicture } from "@t3tools/contracts";
 import { Fragment, useEffect, useRef, useState } from "react";
 import {
@@ -569,10 +569,10 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
   if (!state) return null;
 
   const tabs = [
-    ["rules", gt("Rules")],
-    ["growth", gt("Growth", { $context: "the L-system's own fields, how it grows" })],
-    ["branches", gt("Branch types")],
-    ["json", gt("JSON", { $context: "the file's text" })],
+    ["rules", gt`Rules`],
+    ["growth", gt({ context: "the L-system's own fields, how it grows" })`Growth`],
+    ["branches", gt`Branch types`],
+    ["json", gt({ context: "the file's text" })`JSON`],
   ] as const;
   const actions: FieldActions = {
     set: (edits) =>
@@ -596,7 +596,7 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
           save: async (contents, expected) => {
             let outcome: MeshSaveOutcome = {
               status: "error",
-              message: gt("The mesh would make the file no L-system."),
+              message: gt`The mesh would make the file no L-system.`,
             };
             update((latest) => {
               const now = lsystemMeshText(latest.current, meshOpen);
@@ -626,12 +626,12 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
       : rawRead.problem === "json"
         ? rawRead.detail
         : rawRead.problem === "object"
-          ? gt("An L-system is a JSON object.")
+          ? gt`An L-system is a JSON object.`
           : rawRead.problem === "contexts"
-            ? gt("An L-system has a list of ruleContexts.")
+            ? gt`An L-system has a list of ruleContexts.`
             : rawRead.problem === "rule"
-              ? gt("Each of its ruleContexts needs a rule text.")
-              : gt("It holds a key twice.");
+              ? gt`Each of its ruleContexts needs a rule text.`
+              : gt`It holds a key twice.`;
 
   const save = async () => {
     if (saving || state.conflict !== null || !editor.canSave || rawText !== null) return;
@@ -645,17 +645,17 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
       .catch((cause: unknown): MeshSaveOutcome => ({ status: "error", message: String(cause) }));
     setSaving(false);
     if (outcome.status === "error") {
-      setStatus({ text: gt("Could not save: {error}", { error: outcome.message }), error: true });
+      setStatus({ text: gt`Could not save: ${{ error: outcome.message }}`, error: true });
       return;
     }
     if (outcome.status === "changed") {
       update((latest) => saveRefused(latest, outcome.contents));
-      setStatus({ text: gt("Not saved: the file changed on disk"), error: true });
+      setStatus({ text: gt`Not saved: the file changed on disk`, error: true });
       return;
     }
     // The saved text differs from the one grown, so the view grows it again.
     update((latest) => savedEdit(latest, text, snapshot));
-    setStatus({ text: gt("Saved", { $context: "the L-system file was written" }), error: false });
+    setStatus({ text: gt({ context: "the L-system file was written" })`Saved`, error: false });
   };
 
   const keyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
@@ -675,26 +675,23 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
   const canSave = editor.canSave && state.conflict === null && dirty && !saving && rawText === null;
   const growthNote =
     info === null
-      ? gt("Finding the plants that grow this L-system…")
+      ? gt`Finding the plants that grow this L-system…`
       : info.status !== "ready"
-        ? gt("Not grown: {reason}", { reason: info.reason })
+        ? gt`Not grown: ${{ reason: info.reason }}`
         : shownRefused?.status === "unavailable" || shownRefused?.status === "error"
-          ? gt("Not grown: {reason}", { reason: shownRefused.reason })
+          ? gt`Not grown: ${{ reason: shownRefused.reason }}`
           : shownRefused?.status === "failed"
-            ? gt("The growth failed ({command}): {reason}", {
-                command: shownRefused.command,
-                reason: shownRefused.reason,
-              })
+            ? gt`The growth failed (${{ command: shownRefused.command }}): ${{ reason: shownRefused.reason }}`
             : null;
   // The picture shows the rules as they are now, edits included.
   const editsNote =
     onScreen && !growthNote && onScreen.draft === draft && dirty
-      ? gt("Grown from your unsaved edits.")
+      ? gt`Grown from your unsaved edits.`
       : null;
   const shownStatus = status?.error
     ? status
     : dirty && !saving
-      ? { text: gt("Unsaved edits"), error: false }
+      ? { text: gt`Unsaved edits`, error: false }
       : status;
   const picture = onScreen?.picture;
   const extent = picture ? extentOf(picture) : null;
@@ -715,7 +712,7 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
       <div className="flex flex-wrap items-center gap-2 border-b border-border/60 px-3 py-1.5 text-xs">
         {ready && ready.species.length > 1 ? (
           <Select value={plant ?? ""} onValueChange={(value) => setSpecies(String(value))}>
-            <SelectTrigger aria-label={gt("Plant")} size="compact" className="w-auto">
+            <SelectTrigger aria-label={gt`Plant`} size="compact" className="w-auto">
               <SelectValue>{plant}</SelectValue>
             </SelectTrigger>
             <SelectPopup alignItemWithTrigger={false}>
@@ -731,14 +728,14 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
         )}
         {ready && (
           <Select value={host} onValueChange={(value) => setHost(String(value))}>
-            <SelectTrigger aria-label={gt("Host plant")} size="compact" className="w-auto">
+            <SelectTrigger aria-label={gt`Host plant`} size="compact" className="w-auto">
               <SelectValue>
-                {host === NO_HOST ? gt("No host", { $context: "a vine grown alone" }) : host}
+                {host === NO_HOST ? gt({ context: "a vine grown alone" })`No host` : host}
               </SelectValue>
             </SelectTrigger>
             <SelectPopup alignItemWithTrigger={false}>
               <SelectItem value={NO_HOST}>
-                {gt("No host", { $context: "a vine grown alone" })}
+                {gt({ context: "a vine grown alone" })`No host`}
               </SelectItem>
               {ready.plants.map((name) => (
                 <SelectItem key={name} value={name}>
@@ -749,7 +746,7 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
           </Select>
         )}
         <label className="flex items-center gap-1">
-          {gt("Seed", { $context: "the world's seed the plant grows from" })}
+          {gt({ context: "the world's seed the plant grows from" })`Seed`}
           <Input
             size="sm"
             className="w-24"
@@ -760,7 +757,7 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
           />
         </label>
         <label className="flex items-center gap-1">
-          {gt("Generations", { $context: "how many generations to grow" })}
+          {gt({ context: "how many generations to grow" })`Generations`}
           <Input
             size="sm"
             className="w-16"
@@ -772,12 +769,12 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
         </label>
         {shownRefused && (
           <Button size="sm" variant="outline" onClick={growAgain}>
-            {gt("Grow again", { $context: "verb, asks the engine to grow the plant once more" })}
+            {gt({ context: "verb, asks the engine to grow the plant once more" })`Grow again`}
           </Button>
         )}
         {onScreen && (
           <span className="ml-auto text-2xs text-muted-foreground tabular-nums">
-            {gt("Drawn in {ms} ms", { ms: Math.round(onScreen.ms) })}
+            {gt`Drawn in ${{ ms: Math.round(onScreen.ms) }} ms`}
           </span>
         )}
       </div>
@@ -802,10 +799,7 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
           <div className="pointer-events-none absolute inset-2 overflow-hidden">
             <img
               src={picture.image}
-              alt={gt("{plant} at generation {generation}", {
-                plant: plant ?? "",
-                generation: picture.generation,
-              })}
+              alt={gt`${{ plant: plant ?? "" }} at generation ${{ generation: picture.generation }}`}
               draggable={false}
               data-generation={picture.asked}
               data-size={onScreen?.size}
@@ -826,7 +820,7 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
           </div>
         ) : (
           <span className="px-6 text-center text-xs text-muted-foreground">
-            {growthNote ?? (settings ? gt("Growing with the engine…") : null)}
+            {growthNote ?? (settings ? gt`Growing with the engine…` : null)}
           </span>
         )}
         {picture && (editsNote || onScreen?.warning || growthNote) && (
@@ -860,7 +854,7 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
             <input
               type="range"
               className="min-w-0 flex-1"
-              aria-label={gt("Generation")}
+              aria-label={gt`Generation`}
               min={0}
               max={last}
               value={generation}
@@ -868,36 +862,18 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
             />
             <span className="shrink-0 tabular-nums text-foreground">
               {!picture.alive
-                ? gt("Generation {generation} (the plant died)", { generation: picture.generation })
+                ? gt`Generation ${{ generation: picture.generation }} (the plant died)`
                 : picture.generation >= picture.asked
-                  ? gt("Generation {generation}", { generation: picture.generation })
+                  ? gt`Generation ${{ generation: picture.generation }}`
                   : picture.done
-                    ? gt("Generation {generation} (grows no more)", {
-                        generation: picture.generation,
-                      })
-                    : gt("Generation {generation} (the render's time ran out before {asked})", {
-                        generation: picture.generation,
-                        asked: picture.asked,
-                      })}
+                    ? gt`Generation ${{ generation: picture.generation }} (grows no more)`
+                    : gt`Generation ${{ generation: picture.generation }} (the render's time ran out before ${{ asked: picture.asked }})`}
             </span>
           </div>
           <span className="truncate tabular-nums">
-            {gt(
-              "{segments, plural, one {{segments} segment} other {{segments} segments}}, {branches, plural, one {{branches} branch} other {{branches} branches}}, {leaves, plural, one {{leaves} leaf} other {{leaves} leaves}}, {flowers, plural, one {{flowers} flower} other {{flowers} flowers}}, {fruit} fruit",
-              {
-                segments: picture.segments,
-                branches: picture.branches,
-                leaves: picture.leaves,
-                flowers: picture.flowers,
-                fruit: picture.fruit,
-              },
-            )}
+            {gt`${plural({ segments: picture.segments }, { one: part`${{ segments: picture.segments }} segment`, other: part`${{ segments: picture.segments }} segments` })}, ${plural({ branches: picture.branches }, { one: part`${{ branches: picture.branches }} branch`, other: part`${{ branches: picture.branches }} branches` })}, ${plural({ leaves: picture.leaves }, { one: part`${{ leaves: picture.leaves }} leaf`, other: part`${{ leaves: picture.leaves }} leaves` })}, ${plural({ flowers: picture.flowers }, { one: part`${{ flowers: picture.flowers }} flower`, other: part`${{ flowers: picture.flowers }} flowers` })}, ${{ fruit: picture.fruit }} fruit`}
             {" · "}
-            {gt("{width} cm wide, {height} cm tall, roots {depth} cm deep", {
-              width: picture.bounds.right - picture.bounds.left,
-              height: picture.bounds.height,
-              depth: picture.bounds.depth,
-            })}
+            {gt`${{ width: picture.bounds.right - picture.bounds.left }} cm wide, ${{ height: picture.bounds.height }} cm tall, roots ${{ depth: picture.bounds.depth }} cm deep`}
           </span>
         </div>
       )}
@@ -908,19 +884,17 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
           <>
             <div className="flex items-center gap-2 px-3 py-1.5 text-xs">
               <Button size="sm" variant="outline" onClick={() => setMeshOpen(null)}>
-                {gt("Back to the branch types")}
+                {gt`Back to the branch types`}
               </Button>
               <span className="min-w-0 truncate text-muted-foreground">
                 {meshTitle(branchTypes, meshOpen)}
               </span>
               <Button size="sm" disabled={!canSave} onClick={() => void save()}>
-                {saving
-                  ? gt("Saving…")
-                  : gt("Save", { $context: "verb, writes the L-system file" })}
+                {saving ? gt`Saving…` : gt({ context: "verb, writes the L-system file" })`Save`}
               </Button>
               {meshDirty && (
                 <span className="ml-auto text-2xs text-muted-foreground">
-                  {gt("The mesh's edits reach the plant when the mesh is saved.")}
+                  {gt`The mesh's edits reach the plant when the mesh is saved.`}
                 </span>
               )}
             </div>
@@ -932,7 +906,7 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
         <div
           className={`flex items-center gap-2 px-3 py-1.5 text-xs ${meshEditor && meshShown ? "hidden" : ""}`}
         >
-          <div role="tablist" aria-label={gt("The L-system's parts")} className="flex gap-1">
+          <div role="tablist" aria-label={gt`The L-system's parts`} className="flex gap-1">
             {tabs.map(([id, label]) => (
               <button
                 key={id}
@@ -950,7 +924,7 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
             ))}
           </div>
           <Button size="sm" disabled={!canSave} onClick={() => void save()}>
-            {saving ? gt("Saving…") : gt("Save", { $context: "verb, writes the L-system file" })}
+            {saving ? gt`Saving…` : gt({ context: "verb, writes the L-system file" })`Save`}
           </Button>
           {shownStatus && (
             <span
@@ -970,7 +944,7 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
               // oxlint-disable-next-line react/no-array-index-key -- a rule context's place in the file is its identity; their number never changes here.
               <div key={i} className="flex flex-col gap-1 rounded border border-border/60 p-2">
                 <label className="flex flex-col gap-0.5 text-muted-foreground">
-                  {gt("Rule context {number}", { number: i + 1 })}
+                  {gt`Rule context ${{ number: i + 1 }}`}
                   <textarea
                     className="field-sizing-content max-h-64 min-h-10 w-full rounded-md border border-input bg-background px-2 py-1 font-mono text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                     spellCheck={false}
@@ -1009,17 +983,17 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
           {tab === "branches" &&
             prefabMeshes.map((own) => (
               <div key={own.species} className="flex items-center gap-2 text-muted-foreground">
-                {gt("{species}'s own mesh:", { species: own.species })}
+                {gt`${{ species: own.species }}'s own mesh:`}
                 <span className="font-mono text-foreground">{own.path}</span>
                 {!own.exists ? (
-                  gt("Not in this checkout", { $context: "a mesh file the L-system names" })
+                  gt({ context: "a mesh file the L-system names" })`Not in this checkout`
                 ) : openFile ? (
                   <button
                     type="button"
                     className="text-primary underline-offset-2 hover:underline"
                     onClick={() => openFile(`${checkoutPath}${own.path}`)}
                   >
-                    {gt("Open", { $context: "open a mesh file" })}
+                    {gt({ context: "open a mesh file" })`Open`}
                   </button>
                 ) : null}
               </div>
@@ -1031,7 +1005,7 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
                 key={i}
                 name={
                   <span>
-                    {branchName(branch) || gt("Branch type {number}", { number: i + 1 })}{" "}
+                    {branchName(branch) || gt`Branch type ${{ number: i + 1 }}`}{" "}
                     <span className="text-muted-foreground">{i}</span>
                   </span>
                 }
@@ -1046,7 +1020,7 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
           {tab === "json" && (
             <>
               <textarea
-                aria-label={gt("The L-system's JSON")}
+                aria-label={gt`The L-system's JSON`}
                 className="min-h-64 w-full flex-1 rounded-md border border-input bg-background px-2 py-1 font-mono text-xs text-foreground outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring aria-invalid:border-destructive"
                 spellCheck={false}
                 aria-invalid={rawError !== null}
@@ -1070,7 +1044,7 @@ export function LsystemPreview({ editor }: { editor: LsystemEditorBinding }) {
               />
               {rawError !== null && (
                 <span role="alert" className="text-destructive">
-                  {gt("Not grown, it is no L-system yet: {error}", { error: rawError })}
+                  {gt`Not grown, it is no L-system yet: ${{ error: rawError }}`}
                 </span>
               )}
             </>

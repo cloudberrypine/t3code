@@ -34,6 +34,11 @@ type FilePostRender = <LAnnotation>(
   instance: FileInstance<LAnnotation, undefined>,
   phase: PostRenderPhase,
 ) => void;
+/** The preview's line reveal, for the scroller that shows the file. */
+type FilePostRenderFor = (
+  scroller: "virtualizer" | "codeView",
+  complete?: boolean,
+) => FilePostRender;
 
 /** Add language navigation and reference coloring without coupling them to file-preview chrome. */
 export function useFileSourceNavigation({
@@ -59,7 +64,7 @@ export function useFileSourceNavigation({
   keybindings: ResolvedKeybindingsConfig;
   revealLine: number | null;
   revealRequestId: number;
-  revealFileLine: FilePostRender;
+  revealFileLine: FilePostRenderFor;
 }) {
   const gt = useGT();
   const navigationRoot = useRef<HTMLDivElement>(null);
@@ -144,7 +149,7 @@ export function useFileSourceNavigation({
     },
     [navigation],
   );
-  const onFilePostRender: FilePostRender = (node, instance, phase) => {
+  const onFilePostRender: FilePostRenderFor = (scroller, complete) => (node, instance, phase) => {
     painter.paint(node, instance.file, phase);
     behaviourPainter.paint(node, instance.file, phase);
     navigation.attach(
@@ -155,7 +160,7 @@ export function useFileSourceNavigation({
         : undefined,
       phase,
     );
-    revealFileLine(node, instance, phase);
+    revealFileLine(scroller, complete)(node, instance, phase);
   };
   const containerProps = {
     ref: navigationRoot,
@@ -204,7 +209,7 @@ export function useFileSourceNavigation({
               toastManager.add(
                 stackedThreadToast({
                   type: "info",
-                  title: gt("No unique source/header counterpart found"),
+                  title: gt`No unique source/header counterpart found`,
                 }),
               );
           })
@@ -213,7 +218,7 @@ export function useFileSourceNavigation({
               toastManager.add(
                 stackedThreadToast({
                   type: "error",
-                  title: gt("Unable to open source/header counterpart"),
+                  title: gt`Unable to open source/header counterpart`,
                 }),
               );
           });

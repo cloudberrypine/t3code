@@ -1,18 +1,21 @@
 import { settlePromise } from "@t3tools/client-runtime/state/runtime";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { LegendList } from "@legendapp/list/react-native";
-import { markdownPreviewSections } from "../../lib/markdownDocument";
 import { resolveMobileMarkdownMediaSource } from "../../lib/markdownMediaSource";
 import { getBrowseDirectoryPath } from "@t3tools/client-runtime/state/projects";
 import { splitMarkdownFrontMatter } from "@t3tools/shared/markdownFrontmatter";
 import { useGT } from "gt-react-native";
 import { useMemo, useState } from "react";
 import { StackActions, useNavigation } from "@react-navigation/native";
-import { Platform, ScrollView, View } from "react-native";
+import { View } from "react-native";
+import {
+  LARGE_MARKDOWN_CHUNK_MAX_CHARS,
+  splitMarkdown,
+  withMarkdownDefinitions,
+} from "@t3tools/shared/markdownChunks";
 import { RefreshControl } from "../../components/ui/RefreshControl";
 
-import { tryOpenExternalUrl } from "../../lib/openExternalUrl";
-import { FONT_FAMILIES } from "../../lib/fontFamilies";
+import { tryOpenWebLink } from "../../lib/openExternalUrl";
 import { resolveNativeMarkdownTypography } from "../../lib/appearancePreferences";
 import { useUniwindTheme } from "../../lib/useUniwindTheme";
 import {
@@ -37,14 +40,19 @@ import {
   type MarkdownImageRenderer,
   type NativeMarkdownTextStyle,
 } from "../../native/SelectableMarkdownText";
-import { fileRoutePathSegments, resolveWorkspaceFilePath } from "./filePath";
+import {
+  fileRoutePathSegments,
+  resolveMarkdownFileLinkPath,
+  resolveWorkspaceFilePath,
+} from "./filePath";
+import { SourceFileSurface } from "./SourceFileSurface";
 
 interface MarkdownPreviewStyles {
   readonly nativeTextStyle: NativeMarkdownTextStyle;
 }
 
 export function useMarkdownPreviewStyles(): MarkdownPreviewStyles {
-  const { appearance } = useAppearancePreferences();
+  const { appearance, fontFamilies, monoFontFamily } = useAppearancePreferences();
   const nativeMarkdownTypography = resolveNativeMarkdownTypography(appearance.baseFontSize);
   const theme = useUniwindTheme();
   const body = theme["--color-md-body"];
@@ -54,8 +62,8 @@ export function useMarkdownPreviewStyles(): MarkdownPreviewStyles {
   const codeBackground = theme["--color-md-code-bg"];
   const codeText = theme["--color-md-code-text"];
   const horizontalRule = theme["--color-md-hr"];
-  const regularFontFamily = FONT_FAMILIES.regular;
-  const boldFontFamily = FONT_FAMILIES.bold;
+  const regularFontFamily = fontFamilies.regular;
+  const boldFontFamily = fontFamilies.bold;
 
   return {
     nativeTextStyle: {
@@ -76,6 +84,7 @@ export function useMarkdownPreviewStyles(): MarkdownPreviewStyles {
       fontFamily: regularFontFamily,
       headingFontFamily: boldFontFamily,
       boldFontFamily,
+      monoFontFamily,
     },
   };
 }
@@ -90,10 +99,6 @@ export function FileMarkdownPreview(props: {
   readonly onRefresh?: () => Promise<void> | void;
 }) {
   const document = useMemo(() => splitMarkdownFrontMatter(props.markdown), [props.markdown]);
-  const sections = useMemo(
-    () => (Platform.OS === "ios" ? markdownPreviewSections(document.body) : [document.body]),
-    [document.body],
-  );
   const navigation = useNavigation();
   const gt = useGT();
   const [isPullRefreshing, setIsPullRefreshing] = useState(false);
@@ -130,11 +135,11 @@ export function FileMarkdownPreview(props: {
       (!props.captured && fileLink.kind === "file" && fileLink.line !== undefined)
     ) {
       const name =
-        preview?.source.name ?? (fileLink.kind === "file" ? fileLink.label : gt("Open file"));
+        preview?.source.name ?? (fileLink.kind === "file" ? fileLink.label : gt`Open file`);
       return (
         <Text
           accessibilityRole="link"
-          accessibilityLabel={gt("Open {name}", { name })}
+          accessibilityLabel={gt`Open ${{ name }}`}
           onPress={() => openMedia(image.href, true)}
           style={{ color: styles.nativeTextStyle.linkColor }}
         >
@@ -208,9 +213,11 @@ export function FileMarkdownPreview(props: {
     if (!media || media.kind === "file") {
       const fileLink = resolveMarkdownLinkPresentation(href);
       if (props.captured || fileLink.kind !== "file") return false;
+      const target = resolveMarkdownFileLinkPath(props.cwd, markdownDirectory, fileLink.path);
+      if (target === null) return false;
       const params = {
         environmentId: String(props.environmentId),
-        path: fileRoutePathSegments(resolveWorkspaceFilePath(markdownDirectory, fileLink.path)),
+        path: fileRoutePathSegments(target),
         ...(fileLink.line ? { line: String(fileLink.line) } : {}),
       };
       if (props.threadId) {
@@ -228,76 +235,91 @@ export function FileMarkdownPreview(props: {
     openMedia(href, true);
   };
   const onLinkPress = (href: string) => {
-    if (!openMedia(href)) void tryOpenExternalUrl(href, "markdown-link");
+    if (!openMedia(href)) void tryOpenWebLink(href, "markdown-link");
   };
 
+  const refreshControl = props.onRefresh ? (
+    <RefreshControl refreshing={isPullRefreshing} onRefresh={() => void handlePullToRefresh()} />
+  ) : undefined;
+  const renderMarkdown = (markdown: string) => (
+    <SelectableMarkdownText
+      markdown={markdown}
+      fileEmbedLabel={(href) =>
+        markdownFileEmbedLabel(
+          href,
+          {
+            environmentId: props.environmentId,
+            threadId: props.threadId ?? undefined,
+            workspaceRoot: markdownDirectory,
+            captured: props.captured,
+          },
+          false,
+        )
+      }
+      onLinkPress={onLinkPress}
+      renderImage={renderImage}
+      resolveImageSource={resolveImageSource}
+      onImagePress={onImagePress}
+      textStyle={styles.nativeTextStyle}
+    />
+  );
+  const modals = (
+    <>
+      <FilePreviewModal source={expandedFile} onRequestClose={() => setExpandedFile(null)} />
+      <VideoPreviewModal source={expandedVideo} onRequestClose={() => setExpandedVideo(null)} />
+    </>
+  );
   const frontMatter =
     document.frontMatter === null ? null : (
       <View className="mx-auto mb-4 w-full max-w-[760px] rounded-lg border border-border bg-card p-4">
         <Text accessibilityRole="header" className="font-t3-medium text-xs text-foreground-muted">
-          {gt("Front matter")}
+          {gt`Front matter`}
         </Text>
         <Text selectable className="mt-2 font-mono text-xs leading-relaxed text-foreground">
           {document.frontMatter}
         </Text>
       </View>
     );
-  const renderSection = (markdown: string) => (
-    <View className="mx-auto w-full max-w-[760px]">
-      <SelectableMarkdownText
-        markdown={markdown}
-        fileEmbedLabel={(href) =>
-          markdownFileEmbedLabel(
-            href,
-            {
-              environmentId: props.environmentId,
-              threadId: props.threadId ?? undefined,
-              workspaceRoot: markdownDirectory,
-              captured: props.captured,
-            },
-            false,
-          )
-        }
-        onLinkPress={onLinkPress}
-        renderImage={renderImage}
-        resolveImageSource={resolveImageSource}
-        onImagePress={onImagePress}
-        textStyle={styles.nativeTextStyle}
-      />
-    </View>
-  );
-  const scrollProps = {
-    className: "flex-1",
-    contentInsetAdjustmentBehavior: "automatic" as const,
-    contentContainerStyle: { padding: 18 },
-    refreshControl: props.onRefresh ? (
-      <RefreshControl refreshing={isPullRefreshing} onRefresh={() => void handlePullToRefresh()} />
-    ) : undefined,
-  };
 
+  // Only chunks near the viewport mount, so only they pay for the JS rewrites and native parse.
+  const { chunks, definitions } = splitMarkdown(document.body);
+  if (chunks.some((chunk) => chunk.text.length > LARGE_MARKDOWN_CHUNK_MAX_CHARS)) {
+    return (
+      <SourceFileSurface
+        contents={props.markdown}
+        path={props.relativePath}
+        onRefresh={props.onRefresh}
+      />
+    );
+  }
   return (
     <View className="flex-1 bg-sheet">
-      {sections.length > 1 ? (
-        // iOS allocates backing stores for each native table in a mounted renderer.
-        <LegendList
-          {...scrollProps}
-          renderScrollComponent={NativeScrollView}
-          data={sections}
-          keyExtractor={(_section, index) => String(index)}
-          renderItem={({ item }) => renderSection(item)}
-          extraData={renderSection}
-          estimatedItemSize={650}
-          drawDistance={300}
-          ListHeaderComponent={frontMatter}
-        />
-      ) : (
-        <ScrollView {...scrollProps}>
-          {frontMatter}
-          {renderSection(document.body)}
-        </ScrollView>
-      )}
-      <FilePreviewModal source={expandedFile} onRequestClose={() => setExpandedFile(null)} />
-      <VideoPreviewModal source={expandedVideo} onRequestClose={() => setExpandedVideo(null)} />
+      <LegendList
+        renderScrollComponent={NativeScrollView}
+        contentInsetAdjustmentBehavior="automatic"
+        refreshControl={refreshControl}
+        data={chunks}
+        keyExtractor={(_chunk, index) => String(index)}
+        estimatedItemSize={
+          (styles.nativeTextStyle.lineHeight *
+            chunks.reduce((lines, chunk) => lines + chunk.lines, 0)) /
+          chunks.length
+        }
+        recycleItems={false}
+        contentContainerStyle={{ paddingHorizontal: 18, paddingVertical: 18 }}
+        ItemSeparatorComponent={ChunkSeparator}
+        ListHeaderComponent={frontMatter}
+        renderItem={({ item }) => (
+          <View className="mx-auto w-full max-w-[760px]">
+            {renderMarkdown(withMarkdownDefinitions(item.text, definitions))}
+          </View>
+        )}
+      />
+      {modals}
     </View>
   );
+}
+
+function ChunkSeparator() {
+  return <View className="h-5" />;
 }

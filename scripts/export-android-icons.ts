@@ -1,17 +1,7 @@
 #!/usr/bin/env node
 
-// Renders the Android launcher and splash artwork from the Icon Composer SVG sources.
-//
-// Icon Composer exports already contain a rounded-square silhouette, and Android masks
-// the central 72dp of a 108dp adaptive canvas, so exporting them as a foreground produces
-// a double-framed icon with the letters cropped by the mask. Instead, each variant gets a
-// full-bleed background layer (the artwork behind the wordmark) and a shared transparent
-// foreground that keeps the wordmark inside the safe zone.
-//
-// The Android 12+ splash screen masks its icon to a circle covering the central two thirds
-// of a 288dp canvas, which is the same proportion the launcher crops. Composing the two
-// adaptive layers into one 288dp image therefore makes the splash frame the wordmark
-// exactly like the launcher icon does.
+// Android masks a 72dp safe area inside 108dp; full-bleed backgrounds and a separate sprout
+// foreground avoid the Icon Composer exports' double silhouette and cropping.
 
 import * as NodeRuntime from "@effect/platform-node/NodeRuntime";
 import * as NodeServices from "@effect/platform-node/NodeServices";
@@ -26,19 +16,14 @@ type IconVariant = "dev" | "nightly" | "prod";
 
 // 108dp at xxxhdpi. Expo's prebuild derives every launcher density bucket from this.
 const ADAPTIVE_CANVAS = 432;
-// 288dp at xxxhdpi: the full Android 12+ splash canvas, so the icon needs no upscaling.
-const SPLASH_CANVAS = 1152;
 // Sprout and chevron bounds in the 128pt SVG viewBox.
 const TEXT = { x: 31.4, y: 14.5, width: 71, height: 95 };
 // Wordmark width as a fraction of the 108dp canvas. The visible area is 72dp (66dp
-// guaranteed), so 0.48 leaves the letters at ~72% of the mask with room for the
+// guaranteed), so 0.42 leaves the mark well inside the mask with room for the
 // launcher's own zoom effects.
 const WORDMARK_FRACTION = 0.42;
-// Icon Composer positions layers on a 1024pt canvas, with translation relative to center.
 const SVG_DENSITY = 300;
 const OUTPUT_DIRECTORY = "apps/mobile/assets";
-// Production has no background artwork, so its splash composes onto the adaptive color.
-const PRODUCTION_BACKGROUND_COLOR = "#063d29";
 
 export class AndroidIconRenderError extends Schema.TaggedError<AndroidIconRenderError>()(
   "AndroidIconRenderError",
@@ -59,29 +44,6 @@ const rasterize = (layer: string, svg: string, width: number, height = width) =>
   Effect.tryPromise({
     try: () =>
       sharp(Buffer.from(svg), { density: SVG_DENSITY }).resize(width, height).png().toBuffer(),
-    catch: (cause) => new AndroidIconRenderError({ layer, cause }),
-  });
-
-const composite = (
-  layer: string,
-  base: Buffer,
-  overlays: ReadonlyArray<{ input: Buffer; left?: number; top?: number }>,
-) =>
-  Effect.tryPromise({
-    try: () =>
-      sharp(base)
-        .composite([...overlays])
-        .png()
-        .toBuffer(),
-    catch: (cause) => new AndroidIconRenderError({ layer, cause }),
-  });
-
-const solidCanvas = (layer: string, size: number, background: string) =>
-  Effect.tryPromise({
-    try: () =>
-      sharp({ create: { width: size, height: size, channels: 4, background } })
-        .png()
-        .toBuffer(),
     catch: (cause) => new AndroidIconRenderError({ layer, cause }),
   });
 
@@ -122,41 +84,17 @@ const renderVariantBackground = Effect.fn("androidIcons.renderVariantBackground"
   return yield* rasterize(`${variant}-background`, source.replace('rx="24"', 'rx="0"'), size);
 });
 
-const renderBackground = Effect.fn("androidIcons.renderBackground")(function* (
-  repositoryRoot: string,
-  variant: IconVariant,
-  size: number,
-) {
-  switch (variant) {
-    case "dev":
-      return yield* renderVariantBackground(repositoryRoot, "dev", size);
-    case "nightly":
-      return yield* renderVariantBackground(repositoryRoot, "nightly", size);
-    case "prod":
-      return yield* solidCanvas("prod-background", size, PRODUCTION_BACKGROUND_COLOR);
-  }
-});
-
-const renderSplashIcon = Effect.fn("androidIcons.renderSplashIcon")(function* (
-  repositoryRoot: string,
-  variant: IconVariant,
-) {
-  const background = yield* renderBackground(repositoryRoot, variant, SPLASH_CANVAS);
-  const foreground = yield* renderForeground(repositoryRoot, SPLASH_CANVAS);
-  return yield* composite(`${variant}-splash`, background, [{ input: foreground }]);
-});
-
 const exportAndroidIcons = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const repositoryRoot = path.resolve(import.meta.dirname, "..");
+  const wordmark = yield* renderForeground(repositoryRoot, ADAPTIVE_CANVAS);
+  // Monochrome themed icons and notification icons only use alpha; render them white.
+  const silhouette = yield* renderForeground(repositoryRoot, ADAPTIVE_CANVAS, true);
   const outputs = [
-    ["android-icon-foreground.png", yield* renderForeground(repositoryRoot, ADAPTIVE_CANVAS)],
-    ["android-icon-mark.png", yield* renderForeground(repositoryRoot, ADAPTIVE_CANVAS, true)],
-    [
-      "android-notification-icon.png",
-      yield* renderForeground(repositoryRoot, ADAPTIVE_CANVAS, true),
-    ],
+    ["android-icon-foreground.png", wordmark],
+    ["android-icon-mark.png", silhouette],
+    ["android-notification-icon.png", silhouette],
     [
       "android-icon-background-dev.png",
       yield* renderVariantBackground(repositoryRoot, "dev", ADAPTIVE_CANVAS),
@@ -165,9 +103,6 @@ const exportAndroidIcons = Effect.gen(function* () {
       "android-icon-background-nightly.png",
       yield* renderVariantBackground(repositoryRoot, "nightly", ADAPTIVE_CANVAS),
     ],
-    ["android-splash-icon-dev.png", yield* renderSplashIcon(repositoryRoot, "dev")],
-    ["android-splash-icon-nightly.png", yield* renderSplashIcon(repositoryRoot, "nightly")],
-    ["android-splash-icon-prod.png", yield* renderSplashIcon(repositoryRoot, "prod")],
   ] as const;
   for (const [name, contents] of outputs) {
     yield* fs.writeFile(path.join(repositoryRoot, OUTPUT_DIRECTORY, name), contents);

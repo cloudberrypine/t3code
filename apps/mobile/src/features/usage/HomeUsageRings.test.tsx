@@ -24,8 +24,12 @@ vi.mock("react-native", () => ({
 vi.mock("gt-react-native", () => ({
   useGT:
     () =>
-    (text: string, values: Record<string, unknown> = {}) =>
-      text.replace(/\{(\w+)\}/g, (_, name: string) => String(values[name])),
+    (strings: TemplateStringsArray, ...values: ReadonlyArray<Record<string, unknown>>) =>
+      strings.reduce(
+        (text, part, index) =>
+          text + part + (index < values.length ? String(Object.values(values[index]!)[0]) : ""),
+        "",
+      ),
 }));
 vi.mock("react-native-svg", () => ({ default: "svg", Circle: "circle", Rect: "rect" }));
 vi.mock("react-native-safe-area-context", () => ({

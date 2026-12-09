@@ -12,6 +12,7 @@ import * as ThreadManagement from "../../../orchestration-v2/ThreadManagementSer
 import * as PeerForwarding from "../../../peer/PeerForwarding.ts";
 import * as PeerLinkRequests from "../../../peer/PeerLinkRequests.ts";
 import * as PeerLinks from "../../../peer/PeerLinks.ts";
+import * as ProviderRegistry from "../../../provider/ProviderRegistry.ts";
 import * as ThreadSearch from "../../../orchestration-v2/ThreadSearch.ts";
 import * as ScheduledTaskService from "../../../scheduledTasks/ScheduledTaskService.ts";
 import * as SettleAfterRun from "../../../settleAfterRun/SettleAfterRunService.ts";
@@ -56,6 +57,7 @@ const harness = () => {
     Layer.provide(Layer.mock(PeerForwarding.PeerForwarding)({})),
     Layer.provide(Layer.mock(PeerLinkRequests.PeerLinkRequests)({})),
     Layer.provide(Layer.mock(PeerLinks.PeerLinks)({})),
+    Layer.provide(Layer.mock(ProviderRegistry.ProviderRegistry)({})),
     Layer.provide(NodeCrypto.layer),
     Layer.provide(
       Layer.mock(SettleAfterRun.SettleAfterRunService)({

@@ -197,9 +197,7 @@ function PlanDetails({ ring, now }: { readonly ring: SidebarRing; readonly now: 
   return (
     <div className="flex w-72 max-w-[calc(100vw-3rem)] min-w-0 flex-col gap-2 wrap-anywhere text-left">
       <span className="font-medium">
-        {plan.window
-          ? plan.title
-          : gt("{provider} · no usage limit data yet", { provider: plan.title })}
+        {plan.window ? plan.title : gt`${{ provider: plan.title }} · no usage limit data yet`}
       </span>
       {plan.window ? null : <span>{plan.noDataReason}</span>}
       {plan.account ? (
@@ -224,13 +222,8 @@ function CombinedDetails({ ring, now }: { readonly ring: SidebarRing; readonly n
       {ring.remaining === null ? null : (
         <span className="text-muted-foreground">
           {best
-            ? gt("{count} of {total} accounts have quota · best: {account}, {percent}%", {
-                count: withQuota.length,
-                total: ring.plans.length,
-                account: best.title,
-                percent: planLeft(best)!,
-              })
-            : gt("No account has quota left")}
+            ? gt`${{ count: withQuota.length }} of ${{ total: ring.plans.length }} accounts have quota · best: ${{ account: best.title }}, ${{ percent: planLeft(best)! }}%`
+            : gt`No account has quota left`}
         </span>
       )}
       {ring.plans.map((plan) => {
@@ -250,10 +243,10 @@ function CombinedDetails({ ring, now }: { readonly ring: SidebarRing; readonly n
             <span className="truncate">{plan.title}</span>
             <span className={cn("tabular-nums", !remaining && "text-muted-foreground")}>
               {remaining === null
-                ? gt("No data")
+                ? gt`No data`
                 : resetsIn
-                  ? gt("{percent}% left · {resetsIn}", { percent: remaining, resetsIn })
-                  : gt("{percent}% left", { percent: remaining })}
+                  ? gt`${{ percent: remaining }}% left · ${{ resetsIn }}`
+                  : gt`${{ percent: remaining }}% left`}
             </span>
             {remaining === null ? (
               <span className="col-span-2 col-start-2 text-muted-foreground">

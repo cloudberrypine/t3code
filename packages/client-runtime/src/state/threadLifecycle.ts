@@ -12,6 +12,11 @@ import * as Exit from "effect/Exit";
 import { Atom } from "effect/reactivity";
 
 import type { AtomCommand } from "./runtime.ts";
+import {
+  type EnvironmentShellState,
+  type ShellCommandReceipt,
+  shellCommandHistoryInvalidated,
+} from "./shell.ts";
 
 interface PendingThreadUpdate {
   readonly threadId: ThreadId;
@@ -33,6 +38,9 @@ export function createOptimisticThreadLifecycle(
   sourceSnapshotAtom: (
     environmentId: EnvironmentId,
   ) => Atom.Atom<OrchestrationV2ShellSnapshot | null>,
+  commandHistoryAtom: (
+    environmentId: EnvironmentId,
+  ) => Atom.Atom<EnvironmentShellState["commandHistory"]>,
 ) {
   const pendingAtom = Atom.family((_environmentId: EnvironmentId) =>
     Atom.make<ReadonlyArray<PendingThreadUpdate>>([]).pipe(Atom.keepAlive),
@@ -73,7 +81,7 @@ export function createOptimisticThreadLifecycle(
   function wrap<Input extends { readonly threadId: ThreadId }, E>(
     command: AtomCommand<
       { readonly environmentId: EnvironmentId; readonly input: Input },
-      { readonly sequence: number },
+      ShellCommandReceipt,
       E
     >,
     apply: (
@@ -84,7 +92,11 @@ export function createOptimisticThreadLifecycle(
     ) => OrchestrationV2ThreadShell,
     /** Threads nested under this one in the sidebar follow it (see threadNesting.ts). */
     follow?: SidebarGroupAction,
-  ): typeof command {
+  ): AtomCommand<
+    { readonly environmentId: EnvironmentId; readonly input: Input },
+    ShellCommandReceipt["value"],
+    E
+  > {
     return {
       label: command.label,
       run: (registry, target) =>
@@ -92,6 +104,8 @@ export function createOptimisticThreadLifecycle(
           const now = DateTime.nowUnsafe();
           const pending = pendingAtom(target.environmentId);
           const source = sourceSnapshotAtom(target.environmentId);
+          const history = commandHistoryAtom(target.environmentId);
+          let latestSequence = registry.get(source)?.snapshotSequence ?? -Infinity;
           const update: PendingThreadUpdate = {
             threadId: target.input.threadId,
             apply: (thread) => apply(thread, target.input, now, update.sequence !== undefined),
@@ -105,8 +119,8 @@ export function createOptimisticThreadLifecycle(
                   follow,
                   (child) => apply(child, { ...target.input, threadId: child.id }, now, false),
                 );
-          const removeFollower = (follower: PendingThreadUpdate) =>
-            registry.update(pending, (current) => current.filter((item) => item !== follower));
+          const removePending = (item: PendingThreadUpdate) =>
+            registry.update(pending, (current) => current.filter((entry) => entry !== item));
           let stopWatchingFollowers = () => {};
           if (followers.length > 0) {
             const waiting = new Set(followers);
@@ -117,7 +131,7 @@ export function createOptimisticThreadLifecycle(
                 );
                 if (canonical !== undefined && parkState(canonical) === follower.expected) {
                   waiting.delete(follower);
-                  removeFollower(follower.update);
+                  removePending(follower.update);
                 }
               }
               if (waiting.size === 0) stopWatchingFollowers();
@@ -128,38 +142,50 @@ export function createOptimisticThreadLifecycle(
             stopWatchingFollowers = () => {
               clearTimeout(timeout);
               unsubscribeFollowers();
-              for (const follower of followers) removeFollower(follower.update);
+              for (const follower of followers) removePending(follower.update);
             };
           }
           const remove = () => {
-            registry.update(pending, (current) => current.filter((item) => item !== update));
+            removePending(update);
             stopWatchingFollowers();
           };
-          // Stays applied after the reply until a snapshot at or past its sequence replaces it.
-          const confirm = (sequence: number) => {
+          // Stays applied after the reply until a snapshot at or past its sequence replaces it,
+          // or the shell rewinds (a restored backup) past the event log the reply refers to.
+          const confirm = ({ value: { sequence }, dispatched }: ShellCommandReceipt) => {
             update.sequence = sequence;
             registry.update(pending, (current) => [...current]);
-            const reconcile = (snapshot: OrchestrationV2ShellSnapshot | null) => {
-              if (snapshot === null || snapshot.snapshotSequence >= sequence) {
-                registry.update(pending, (current) => current.filter((item) => item !== update));
-                unsubscribe();
+            const reconcile = () => {
+              const snapshot = registry.get(source);
+              const currentHistory = registry.get(history);
+              if (
+                shellCommandHistoryInvalidated(dispatched, currentHistory) ||
+                snapshot === null ||
+                snapshot.snapshotSequence >= sequence ||
+                (currentHistory === undefined && snapshot.snapshotSequence < latestSequence)
+              ) {
+                // Followers keep their own watch: the server moves them one command later.
+                removePending(update);
+                unsubscribeSource();
+                unsubscribeHistory();
+              } else {
+                latestSequence = snapshot.snapshotSequence;
               }
             };
-            const unsubscribe = registry.subscribe(source, reconcile);
-            reconcile(registry.get(source));
+            const unsubscribeSource = registry.subscribe(source, reconcile);
+            const unsubscribeHistory = registry.subscribe(history, reconcile);
+            reconcile();
           };
           registry.update(pending, (current) => [
             ...current,
             update,
             ...followers.map((follower) => follower.update),
           ]);
-          return command
-            .run(registry, target)
-            .pipe(
-              Effect.onExit((exit) =>
-                Effect.sync(() => (Exit.isSuccess(exit) ? confirm(exit.value.sequence) : remove())),
-              ),
-            );
+          return command.run(registry, target).pipe(
+            Effect.onExit((exit) =>
+              Effect.sync(() => (Exit.isSuccess(exit) ? confirm(exit.value) : remove())),
+            ),
+            Effect.map(({ value }) => value),
+          );
         }),
     };
   }

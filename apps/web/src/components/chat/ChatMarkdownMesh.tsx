@@ -46,11 +46,6 @@ export function markMeshEmbeds(node: HastNode) {
   node.children?.forEach(markMeshEmbeds);
 }
 
-/** The rehype step that runs `markMeshEmbeds` over a message. */
-export function rehypeMarkMeshEmbeds() {
-  return (tree: HastNode) => markMeshEmbeds(tree);
-}
-
 /**
  * Fork: a markdown image that points at a Polyzonia mesh JSON shows the file
  * preview's mesh viewer in the message. The file is read when shown, so the
@@ -70,7 +65,7 @@ export function ChatMarkdownMesh(props: {
     ? parsePolyzoniaMesh(props.path, file.data.contents, file.data.truncated)
     : null;
   const loading = file.data === null && file.error === null;
-  const name = props.alt.trim() || props.path.split(/[\\/]/).pop() || gt("Mesh");
+  const name = props.alt.trim() || props.path.split(/[\\/]/).pop() || gt`Mesh`;
   const openFile = () => useRightPanelStore.getState().openFile(props.threadRef, props.path);
 
   return (
@@ -99,12 +94,12 @@ export function ChatMarkdownMesh(props: {
           )}
         >
           {loading ? (
-            gt("Loading mesh…")
+            gt`Loading mesh…`
           ) : (
             <>
               <TriangleAlertIcon aria-hidden className="size-3.5 shrink-0" />
               {file.error ??
-                (file.data?.truncated ? gt("Mesh file is over 4 MB") : gt("Not a Polyzonia mesh"))}
+                (file.data?.truncated ? gt`Mesh file is over 4 MB` : gt`Not a Polyzonia mesh`)}
             </>
           )}
         </div>

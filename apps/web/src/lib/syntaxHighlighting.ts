@@ -1,4 +1,4 @@
-import "@t3tools/client-runtime/assembly-highlighting";
+import "@t3tools/client-runtime/highlighting-extensions";
 import {
   getSharedHighlighter,
   setCustomExtension,
@@ -10,10 +10,6 @@ import {
 import { ANGELSCRIPT_SYNTAX_LANGUAGE } from "./angelScriptSyntax";
 import { DIFF_THEME_NAMES } from "./diffRendering";
 
-// Highlights has no lexer for these dialects, so they use their base language's.
-setCustomExtension("luau", "lua");
-setCustomExtension("xsl", "xml");
-setCustomExtension("xslt", "xml");
 // Polyzonia: Highlights has no AngelScript lexer and renders custom grammars as text, so
 // AngelScript gets C++ syntax colours plus its own semantic layer (angelScriptRendering.ts).
 setCustomExtension("as", ANGELSCRIPT_SYNTAX_LANGUAGE);

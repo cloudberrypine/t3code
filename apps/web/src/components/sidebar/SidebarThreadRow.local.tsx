@@ -14,7 +14,7 @@ export function useThreadRowAccessibleTitle(thread: {
 }): string {
   const gt = useGT();
   return thread.attention
-    ? gt("{title}, Flag: {reason}", { title: thread.title, reason: thread.attention.reason })
+    ? gt`${{ title: thread.title }}, Flag: ${{ reason: thread.attention.reason }}`
     : thread.title;
 }
 
@@ -30,7 +30,7 @@ export function ThreadFlagMark(props: {
         render={
           <span
             role="img"
-            aria-label={gt("Flag: {reason}", { reason: props.attention.reason })}
+            aria-label={gt`Flag: ${{ reason: props.attention.reason }}`}
             className="shrink-0 text-warning"
           />
         }

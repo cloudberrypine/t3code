@@ -10,6 +10,7 @@ import {
   backfillToolOutputs,
   externalizePayloadJson,
   restorePayloadJson,
+  restoreToolOutputs,
 } from "./ToolOutputStore.ts";
 
 // Outputs with multi-byte text and a surrogate pair across the preview cuts.
@@ -60,6 +61,17 @@ describe("tool output payload rewriting", () => {
     assert.deepStrictEqual(record.output, { isError: true });
     assert.strictEqual(record.outputRef.bytes, Buffer.byteLength(stored!.stored.json));
     assert.strictEqual(restorePayloadJson(stored!.payload, stored!.stored.json), original);
+  });
+
+  it("keeps a large thread read's thread in its compact form", () => {
+    const original = JSON.stringify({
+      ...JSON.parse(dynamicPayload("item-read", null)),
+      toolName: "mcp__t3-code__t3_thread_read",
+      output: JSON.stringify({ threadId: "thread-9", text: "x".repeat(20_000) }),
+    });
+    const stored = externalizePayloadJson(original);
+    assert.isDefined(stored);
+    assert.strictEqual(JSON.parse(stored!.payload).output.threadId, "thread-9");
   });
 
   it("leaves small, stored and non-canonical payloads alone", () => {
@@ -201,6 +213,27 @@ describe("tool output backfill", () => {
         SELECT COUNT(*) AS completed FROM tool_output_backfill WHERE completed_at IS NOT NULL
       `;
       assert.strictEqual(done[0]?.completed, 2);
+    }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
+  );
+
+  it.effect("strips unserved image bytes from outputs stored before ingest did", () =>
+    Effect.gen(function* () {
+      const sql = yield* SqlClient.SqlClient;
+      const base64 = Buffer.alloc(30_000, 7).toString("base64");
+      const output = {
+        type: "image",
+        file: { base64, type: "image/png", originalSize: 30_000 },
+      };
+      const stored = externalizePayloadJson(dynamicPayload("item-image", output));
+      assert.isDefined(stored);
+      yield* sql`
+        INSERT INTO tool_outputs (output_id, output_json)
+        VALUES (${stored!.stored.id}, ${stored!.stored.json})
+      `;
+      const [restored] = yield* restoreToolOutputs(sql, [JSON.parse(stored!.payload)]);
+      const restoredOutput = restored?.type === "dynamic_tool" ? restored.output : undefined;
+      assert.notInclude(JSON.stringify(restoredOutput), base64);
+      assert.deepInclude(restoredOutput as object, { type: "image" });
     }).pipe(Effect.provide(SqlitePersistence.layerMemory)),
   );
 });

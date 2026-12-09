@@ -1,37 +1,83 @@
-import { File, type FileOptions, Virtualizer } from "@pierre/diffs/react";
-import { type ClipboardEvent, useEffect, useRef, useState } from "react";
+import type { CodeViewItem, File as FileInstance, FileDiff, PostRenderPhase } from "@pierre/diffs";
+import type { FileOptions } from "@pierre/diffs/react";
+import { type ClipboardEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
 
-import { DiffWorkerPoolProvider } from "~/components/DiffWorkerPoolProvider";
+import { StyledDiffCodeView } from "~/components/diffs/StyledDiffCodeView";
 import { useClientSettings } from "~/hooks/useSettings";
 import { useRenderedAppearance } from "~/hooks/useTheme";
 import type { ANGELSCRIPT_SYNTAX_LANGUAGE } from "~/lib/angelScriptSyntax";
-import { resolveDiffThemeName } from "~/lib/diffRendering";
+import { SOURCE_REFERENCE_CSS } from "~/lib/angelScriptReferences";
+import { BEHAVIOUR_CSS } from "~/lib/behaviourRendering";
+import { useDiffThemeName } from "~/lib/diffRendering";
 import { PREFERRED_HIGHLIGHTER } from "~/lib/syntaxHighlighting";
 
-import { FILE_FIND_CSS, useReadOnlyFileFind } from "./fileFind";
-import { FILE_LINK_REVEAL_UNSAFE_CSS } from "./fileSurfaceChrome";
-import { BEHAVIOUR_CSS } from "~/lib/behaviourRendering";
-import { SOURCE_REFERENCE_CSS } from "~/lib/angelScriptReferences";
+import { FILE_LINK_REVEAL_UNSAFE_CSS, isScopedSelectAllEvent } from "./fileSurfaceChrome";
 import { SourceSelection } from "./sourceSelection";
+
+function isEditableElement(node: EventTarget) {
+  return (
+    node instanceof Element &&
+    (node.matches("input, textarea") || (node instanceof HTMLElement && node.isContentEditable))
+  );
+}
+
+function isEditableTarget(event: Event) {
+  return event.composedPath().some(isEditableElement);
+}
+
+function isEditableOrSearchTarget(event: Event) {
+  return event
+    .composedPath()
+    .some(
+      (node) =>
+        isEditableElement(node) || (node instanceof Element && node.matches("[data-search-panel]")),
+    );
+}
+
+// The diff surface fades a file in as it mounts; a preview appears at once, as the editable view does.
+// Polyzonia: behaviour-language and reference colouring paint through CSS highlights.
+const READ_ONLY_SOURCE_UNSAFE_CSS = `${FILE_LINK_REVEAL_UNSAFE_CSS}
+[data-file] {
+  transition: none;
+}
+${BEHAVIOUR_CSS}
+${SOURCE_REFERENCE_CSS}
+`;
 
 export default function ReadOnlySourcePreview(props: {
   readonly name: string;
   readonly text: string;
   readonly cacheKey?: string;
+  /** Polyzonia: AngelScript previews pass its grammar and its semantic colours. */
   readonly lang?: typeof ANGELSCRIPT_SYNTAX_LANGUAGE;
   readonly unsafeCSSExtra?: string;
   readonly onPostRender?: FileOptions<unknown, undefined>["onPostRender"];
   /** A preview's own wrap toggle; omitted follows the word wrap setting. */
   readonly wordWrap?: boolean;
+  /** Files with more lines than this render without highlighting; omitted keeps Pierre's limit. */
+  readonly tokenizeMaxLength?: number;
 }) {
   const resolvedTheme = useRenderedAppearance();
+  const diffThemeName = useDiffThemeName(resolvedTheme);
   const defaultWordWrap = useClientSettings((settings) => settings.wordWrap);
   const wordWrap = props.wordWrap ?? defaultWordWrap;
   const { text, onPostRender } = props;
   const wrapper = useRef<HTMLDivElement>(null);
   const [selection] = useState(() => new SourceSelection());
-  // Polyzonia: a read-only file has no editor and so no find panel of its own.
-  const find = useReadOnlyFileFind(text);
+  // CodeView only re-renders a reused item when its version changes; bump it as streaming or
+  // refreshed files update text without remounting and losing scroll position.
+  const [sourceRevision, setSourceRevision] = useState({
+    text: props.text,
+    cacheKey: props.cacheKey,
+    version: 0,
+  });
+  if (sourceRevision.text !== props.text || sourceRevision.cacheKey !== props.cacheKey) {
+    setSourceRevision({
+      text: props.text,
+      cacheKey: props.cacheKey,
+      version: sourceRevision.version + 1,
+    });
+  }
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- follows the document's selection, which only it reports
   useEffect(() => {
     const root = () => wrapper.current?.querySelector("diffs-container")?.shadowRoot;
@@ -54,60 +100,85 @@ export default function ReadOnlySourcePreview(props: {
     };
   }, [selection, text]);
   const copySelection = (event: ClipboardEvent<HTMLDivElement>) => {
-    const root = event.currentTarget.querySelector("diffs-container")?.shadowRoot;
+    if (isEditableOrSearchTarget(event.nativeEvent)) return;
+    const root =
+      (event.target instanceof Element
+        ? event.target.closest("diffs-container")?.shadowRoot
+        : undefined) ?? wrapper.current?.querySelector("diffs-container")?.shadowRoot;
     const copied = root ? selection.copy(root, text) : undefined;
     if (copied === undefined) return;
     event.clipboardData.setData("text/plain", copied);
     event.preventDefault();
   };
-  const drawSelection: NonNullable<typeof onPostRender> = (node, instance, phase) => {
-    if (phase !== "unmount" && node.shadowRoot) selection.render(node.shadowRoot, text);
-    find.onPostRender(node, instance, phase);
-    return onPostRender?.(node, instance, phase);
+  const selectAllSource = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!isScopedSelectAllEvent(event) || isEditableTarget(event.nativeEvent)) return;
+    event.preventDefault();
+    const root = wrapper.current?.querySelector("diffs-container")?.shadowRoot;
+    const pre = root?.querySelector("pre");
+    if (!root || !pre || pre.childNodes.length === 0) return;
+    window.getSelection()?.selectAllChildren(pre);
+    selection.sync(root, text);
   };
+  const drawSelection = (
+    node: HTMLElement,
+    instance: FileInstance<unknown, undefined> | FileDiff<unknown, undefined>,
+    phase: PostRenderPhase,
+  ) => {
+    if (phase !== "unmount" && node.shadowRoot) selection.render(node.shadowRoot, text);
+    if (onPostRender && "file" in instance) return onPostRender(node, instance, phase);
+  };
+  const items: CodeViewItem<unknown>[] = [
+    {
+      id: "source",
+      type: "file",
+      version: sourceRevision.version,
+      file: {
+        name: props.name,
+        ...(props.lang ? { lang: props.lang } : {}),
+        contents: props.text,
+        ...(props.cacheKey ? { cacheKey: props.cacheKey } : {}),
+      },
+    },
+  ];
   return (
-    <DiffWorkerPoolProvider>
-      <div
-        ref={wrapper}
-        // Focusable, so a click in the file lets mod+f reach its find bar.
-        tabIndex={-1}
-        data-file-find-root=""
-        className="relative flex min-h-0 min-w-0 flex-1 flex-col outline-none"
-        onKeyDownCapture={find.onKeyDownCapture}
-        onCopy={copySelection}
-        onPointerDown={(event) => selection.press(event.button !== 0 || event.shiftKey)}
-        // Scrolling unmounts rows, and a selection made in the same task has not been reported yet.
-        onScrollCapture={(event) => {
-          const root = event.currentTarget.querySelector("diffs-container")?.shadowRoot;
-          if (root) selection.sync(root, text);
+    <div
+      ref={wrapper}
+      className="contents"
+      aria-keyshortcuts="Space Shift+Space"
+      onCopy={copySelection}
+      onKeyDown={selectAllSource}
+      onPointerDown={(event) => {
+        if (event.target instanceof Element && event.target.closest("[data-search-panel]")) return;
+        selection.press(event.button !== 0 || event.shiftKey);
+      }}
+      // Scrolling unmounts rows, and a selection made in the same task has not been reported yet.
+      onScrollCapture={(event) => {
+        const root = event.currentTarget.querySelector("diffs-container")?.shadowRoot;
+        if (root) selection.sync(root, text);
+      }}
+    >
+      <StyledDiffCodeView<unknown>
+        // Not keyed on the text: a file that grows or finishes downloading keeps its scroll position.
+        key={`${props.name}:${resolvedTheme}`}
+        className="file-preview-virtualizer min-h-0 flex-1 overflow-auto"
+        items={items}
+        unsafeCSSExtra={
+          props.unsafeCSSExtra
+            ? `${READ_ONLY_SOURCE_UNSAFE_CSS}\n${props.unsafeCSSExtra}`
+            : READ_ONLY_SOURCE_UNSAFE_CSS
+        }
+        options={{
+          disableFileHeader: true,
+          overflow: wordWrap ? "wrap" : "scroll",
+          theme: diffThemeName,
+          preferredHighlighter: PREFERRED_HIGHLIGHTER,
+          ...(props.tokenizeMaxLength === undefined
+            ? {}
+            : { tokenizeMaxLength: props.tokenizeMaxLength }),
+          themeType: resolvedTheme,
+          onPostRender: drawSelection,
         }}
-      >
-        <Virtualizer
-          key={`${props.name}:${resolvedTheme}:${props.text.length}`}
-          className="file-preview-virtualizer min-h-0 flex-1 overflow-auto"
-          config={{ overscrollSize: 600, intersectionObserverMargin: 1200 }}
-        >
-          <File
-            file={{
-              name: props.name,
-              ...(props.lang ? { lang: props.lang } : {}),
-              contents: props.text,
-              ...(props.cacheKey ? { cacheKey: props.cacheKey } : {}),
-            }}
-            options={{
-              disableFileHeader: true,
-              overflow: wordWrap ? "wrap" : "scroll",
-              theme: resolveDiffThemeName(resolvedTheme),
-              preferredHighlighter: PREFERRED_HIGHLIGHTER,
-              themeType: resolvedTheme,
-              unsafeCSS: `${FILE_LINK_REVEAL_UNSAFE_CSS}\n${BEHAVIOUR_CSS}\n${SOURCE_REFERENCE_CSS}\n${FILE_FIND_CSS}\n${props.unsafeCSSExtra ?? ""}`,
-              onPostRender: drawSelection,
-            }}
-            className="min-h-full"
-          />
-        </Virtualizer>
-        {find.bar}
-      </div>
-    </DiffWorkerPoolProvider>
+      />
+    </div>
   );
 }

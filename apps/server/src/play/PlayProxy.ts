@@ -63,7 +63,7 @@ const PLAY_KEY_HEADER = "x-t3-play-key";
  * (Headers.CurrentRedactedNames) and the play key's old header. The play routes
  * provide it to the whole server (HttpRouter.serve takes it from the routes).
  */
-export const PLAY_REDACTED_HEADER_NAMES: ReadonlyArray<string | RegExp> = [
+const PLAY_REDACTED_HEADER_NAMES: ReadonlyArray<string | RegExp> = [
   "authorization",
   "cookie",
   "set-cookie",

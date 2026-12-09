@@ -74,15 +74,12 @@ export function HomeUsageRings() {
             accessibilityRole="button"
             accessibilityLabel={
               remaining === null
-                ? gt("{provider} usage, unavailable", { provider: label })
+                ? gt`${{ provider: label }} usage, unavailable`
                 : ring.plans.length > 1
-                  ? gt("{provider} usage, {remaining}% left in total across all plans", {
-                      provider: label,
-                      remaining,
-                    })
-                  : gt("{provider} usage, {remaining}% left", { provider: label, remaining })
+                  ? gt`${{ provider: label }} usage, ${{ remaining }}% left in total across all plans`
+                  : gt`${{ provider: label }} usage, ${{ remaining }}% left`
             }
-            accessibilityHint={gt("Shows usage limits and reset times")}
+            accessibilityHint={gt`Shows usage limits and reset times`}
             onPress={() => setSelection({ key: ring.key, now: Date.now() })}
             style={{
               width: ringSlotWidth(ring, rings.length),
@@ -106,7 +103,7 @@ export function HomeUsageRings() {
         <View style={{ flex: 1, justifyContent: "flex-end", paddingTop: insets.top + 44 }}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={gt("Dismiss usage details")}
+            accessibilityLabel={gt`Dismiss usage details`}
             onPress={() => setSelection(null)}
             style={{ position: "absolute", inset: 0, backgroundColor: "rgba(0,0,0,0.6)" }}
           />
@@ -128,20 +125,15 @@ export function HomeUsageRings() {
                     className="px-4 pt-4 text-lg font-t3-bold"
                     style={{ color: theme["--color-foreground"] }}
                   >
-                    {gt("{provider} usage limits", { provider: DRIVER_NAMES[selected.driver] })}
+                    {gt`${{ provider: DRIVER_NAMES[selected.driver] }} usage limits`}
                   </Text>
                   {selected.plans.map((plan, index) => (
                     <View key={plan.key}>
                       {!plan.window ? (
                         <Text className="p-4" style={{ color: theme["--color-foreground-muted"] }}>
                           {selected.plans.length > 1
-                            ? gt("{provider}: no usage limit data yet: {reason}", {
-                                provider: plan.title,
-                                reason: plan.noDataReason ?? "",
-                              })
-                            : gt("No usage limit data yet: {reason}", {
-                                reason: plan.noDataReason ?? "",
-                              })}
+                            ? gt`${{ provider: plan.title }}: no usage limit data yet: ${{ reason: plan.noDataReason ?? "" }}`
+                            : gt`No usage limit data yet: ${{ reason: plan.noDataReason ?? "" }}`}
                         </Text>
                       ) : null}
                       {plan.account ? (

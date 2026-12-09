@@ -4,6 +4,7 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
 import {
   EventId,
@@ -40,7 +41,10 @@ import {
 const stores = Layer.mergeAll(
   SqlitePersistence.layerMemory,
   EventStore.layer.pipe(Layer.provideMerge(SqlitePersistence.layerMemory)),
-  ProjectionStore.layer.pipe(Layer.provideMerge(SqlitePersistence.layerMemory)),
+  ProjectionStore.layer.pipe(
+    Layer.provideMerge(SqlitePersistence.layerMemory),
+    Layer.provide(NodeCrypto.layerDigest),
+  ),
 );
 
 const providerInstanceId = ProviderInstanceId.make("codex");
@@ -428,6 +432,16 @@ describe("settled thread purge", () => {
         VALUES ('to-kept', 'gone', 'kept', 'subagent_result', 'delivered', '2026-11-01', '{}'),
                ('to-gone', 'kept', 'gone', 'fork', 'delivered', '2026-11-01', '{}')
       `;
+      // Workflow history and agent feedback only point at a thread; they outlive it.
+      yield* sql`
+        INSERT INTO workflow_steps (run_id, name, kind, status, thread_id, started_at)
+        VALUES ('run-1', 'review', 'agent', 'completed', 'gone', '2026-11-01')
+      `;
+      yield* sql`
+        INSERT INTO agent_feedback
+          (id, thread_id, created_at, kind, subject, expected, actual, workaround, source)
+        VALUES ('fb-1', 'gone', '2026-11-01', 'bug', 's', 'e', 'a', 'w', 'agent')
+      `;
       const stateDir = stateDirWith({ [THREAD_PURGE_KEEP_FILE]: { keepThreadIds: [] } });
       const dbPath = NodePath.join(stateDir, "statev2.sqlite");
       const requestPath = NodePath.join(stateDir, THREAD_PURGE_REQUEST_FILE);
@@ -467,7 +481,7 @@ describe("settled thread purge", () => {
         freshRequest({ mode: "purge", backup: "test", vacuum: false, approvedPlan }),
       );
       yield* runRequestedThreadPurge(sql, dbPath, { worktreeHasWork: noWorktreeWork });
-      assert.deepStrictEqual(yield* rowsOfThreads(["gone"]), []);
+      assert.deepStrictEqual(yield* rowsOfThreads(["gone"]), ["agent_feedback", "workflow_steps"]);
       assert.include(readState(THREAD_PURGE_RESULT_FILE), {
         outcome: "purge",
         wouldPurge: 1,
@@ -477,7 +491,10 @@ describe("settled thread purge", () => {
       // Unrestricted purge of the rest.
       writeJsonFile(requestPath, freshRequest({ mode: "purge", backup: "test", vacuum: false }));
       yield* runRequestedThreadPurge(sql, dbPath, { worktreeHasWork: noWorktreeWork });
-      assert.deepStrictEqual(yield* rowsOfThreads(["gone", "gone-shared"]), []);
+      assert.deepStrictEqual(yield* rowsOfThreads(["gone", "gone-shared"]), [
+        "agent_feedback",
+        "workflow_steps",
+      ]);
 
       // The kept thread is whole: its rows, the transfers it sent and received,
       // and its stored output.

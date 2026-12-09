@@ -1,13 +1,7 @@
-/**
- * Fork: settle after run (`t3_thread_organize` action `settle_after_run`). A thread cannot settle
- * itself, because its last step always runs inside its own active run, which settle refuses. A
- * request is recorded instead, and the thread is settled with an ordinary `thread.settle` once
- * that run has completed and nothing else is pending.
- *
- * Requests are kept in `<state dir>/settle-after-run.json` rather than in the thread projection,
- * as command watches are: a separate file keeps upstream's orchestrator and migrations untouched,
- * and `migrate-dev-db` copies only the database.
- */
+// Fork: `settle_after_run`. A thread cannot settle itself inside its own active run, so the request
+// is recorded and an ordinary `thread.settle` follows once that run completes and nothing is pending.
+// Requests live in `<state dir>/settle-after-run.json`, as command watches do, keeping upstream's
+// orchestrator and migrations untouched.
 import {
   CommandId,
   type OrchestrationV2DomainEvent,
@@ -41,7 +35,7 @@ const STATE_FILE = "settle-after-run.json";
 /** A user who looked at the thread this recently may still be reading it. */
 export const SETTLE_AFTER_RUN_VIEW_GRACE_MS = 2 * 60 * 1_000;
 /** Wait after a run ends before settling, so the visit of a user watching it can arrive. */
-export const SETTLE_AFTER_RUN_DELAY_MS = 5_000;
+const SETTLE_AFTER_RUN_DELAY_MS = 5_000;
 const RECHECK_INTERVAL = "1 minute";
 
 export class SettleAfterRunError extends Schema.TaggedError<SettleAfterRunError>()(
@@ -539,7 +533,7 @@ export const makeWith = Effect.fn("SettleAfterRunService.makeWith")(function* (
 
 const CHILD_ACTIVE_SUBAGENT_STATUSES = new Set(["pending", "running", "waiting"]);
 
-export const make = Effect.gen(function* () {
+const make = Effect.gen(function* () {
   const engine = yield* Orchestrator.OrchestratorV2;
   const projections = yield* ProjectionStore.ProjectionStoreV2;
   const watches = yield* CommandWatchService.CommandWatchService;
