@@ -23057,8 +23057,8 @@
       "count",
       "plural",
       {
-        "one": ["Watching ", ["count"], " command"],
-        "other": ["Watching ", ["count"], " commands"]
+        "one": ["Vigilando ", ["count"], " comando"],
+        "other": ["Vigilando ", ["count"], " comandos"]
       }
     ]
   ],
@@ -23067,8 +23067,8 @@
       "count",
       "plural",
       {
-        "one": ["Tried to watch ", ["count"], " command"],
-        "other": ["Tried to watch ", ["count"], " commands"]
+        "one": ["Se intentó vigilar ", ["count"], " comando"],
+        "other": ["Se intentó vigilar ", ["count"], " comandos"]
       }
     ]
   ],
@@ -23077,8 +23077,8 @@
       "count",
       "plural",
       {
-        "one": ["Stopped watching ", ["count"], " command"],
-        "other": ["Stopped watching ", ["count"], " commands"]
+        "one": ["Se dejó de vigilar ", ["count"], " comando"],
+        "other": ["Se dejó de vigilar ", ["count"], " comandos"]
       }
     ]
   ],
@@ -23087,8 +23087,8 @@
       "count",
       "plural",
       {
-        "one": ["Tried to stop watching ", ["count"], " command"],
-        "other": ["Tried to stop watching ", ["count"], " commands"]
+        "one": ["Se intentó dejar de vigilar ", ["count"], " comando"],
+        "other": ["Se intentó dejar de vigilar ", ["count"], " comandos"]
       }
     ]
   ],
@@ -23097,8 +23097,8 @@
       "count",
       "plural",
       {
-        "one": ["Listed command watches ", ["count"], " time"],
-        "other": ["Listed command watches ", ["count"], " times"]
+        "one": ["Se listaron las vigilancias de comandos ", ["count"], " vez"],
+        "other": ["Se listaron las vigilancias de comandos ", ["count"], " veces"]
       }
     ]
   ],
@@ -23107,8 +23107,8 @@
       "count",
       "plural",
       {
-        "one": ["Tried to list command watches ", ["count"], " time"],
-        "other": ["Tried to list command watches ", ["count"], " times"]
+        "one": ["Se intentó listar las vigilancias de comandos ", ["count"], " vez"],
+        "other": ["Se intentó listar las vigilancias de comandos ", ["count"], " veces"]
       }
     ]
   ],
@@ -23120,9 +23120,13 @@
     ["arch"],
     "."
   ],
-  "915ed1d38a5aeb4b": "Large diffs show one file at a time from the file tree",
+  "915ed1d38a5aeb4b": "Los diffs grandes muestran un archivo a la vez desde el árbol de archivos",
   "66a9913429f0f0c7": "Tus agentes se ejecutan en tu equipo. Inicia PolyCode allí primero.",
-  "3e14513227a303ea": ["Browser previews are only available in the ", ["app"], " desktop app."],
+  "3e14513227a303ea": [
+    "Las vistas previas del navegador solo están disponibles en la aplicación de escritorio de ",
+    ["app"],
+    "."
+  ],
   "448692fc1d9b74e1": [
     "¿Actualizar las apps de escritorio de PolyCode en ",
     ["servers"],
@@ -23135,15 +23139,15 @@
   ],
   "d01cbbcbbb3545c6": "Subir",
   "020d18c320e5dd3f": "Bajar",
-  "8731711799fdeb5f": "Show nested threads",
-  "7c485f9cded8b968": "Hide nested threads",
-  "d7fe17b9382c0ac7": "Nested thread needs attention",
-  "8b967a5b73ac9c9e": "Nested thread failed",
-  "8f803d6314c2d830": "Nested thread working",
-  "88739144c2a4892c": "Nested thread done",
-  "70a5dd54449a078e": "Failed to ungroup thread",
-  "29b2f86ad3a7f43e": "Failed to group thread",
-  "f5c1d2b0d7f4cc20": "Clear flag",
+  "8731711799fdeb5f": "Mostrar hilos anidados",
+  "7c485f9cded8b968": "Ocultar hilos anidados",
+  "d7fe17b9382c0ac7": "Un hilo anidado necesita atención",
+  "8b967a5b73ac9c9e": "Un hilo anidado falló",
+  "8f803d6314c2d830": "Un hilo anidado está trabajando",
+  "88739144c2a4892c": "Un hilo anidado terminó",
+  "70a5dd54449a078e": "No se pudo desagrupar el hilo",
+  "29b2f86ad3a7f43e": "No se pudo agrupar el hilo",
+  "f5c1d2b0d7f4cc20": "Quitar marca",
   "7a537f9db18967ef": "Este Mac tiene Apple Silicon, pero PolyCode sigue ejecutando la versión para Intel con Rosetta. Descarga la actualización disponible para cambiar a la versión nativa para Apple Silicon.",
   "0da194fa1d3fbdd9": "Este Mac tiene Apple Silicon, pero PolyCode sigue ejecutando la versión para Intel con Rosetta. Reinicia para instalar la versión para Apple Silicon descargada.",
   "6036de343a6c9b22": "Este Mac tiene Apple Silicon, pero PolyCode sigue ejecutando la versión para Intel con Rosetta. La próxima actualización de la app la sustituirá por la versión nativa para Apple Silicon.",
@@ -23153,21 +23157,25 @@
     " y reiniciar PolyCode?\n\nSe interrumpirán las tareas en curso. Asegúrate de estar listo antes de continuar."
   ],
   "7eab7ac1ffd830a0": "¿Instalar la actualización y reiniciar PolyCode?\n\nSe interrumpirán las tareas en curso. Asegúrate de estar listo antes de continuar.",
-  "7d7ac887e18608c0": "Move to top level",
-  "7a50be44dbf47f29": "Move under",
-  "b7f926ebc7b5dd6b": "Show under",
-  "bfe87d83229caeba": "No definition found",
-  "2dbbc5c155258385": "Unable to open definition",
+  "7d7ac887e18608c0": "Mover al nivel superior",
+  "7a50be44dbf47f29": "Mover debajo de",
+  "b7f926ebc7b5dd6b": "Mostrar debajo de",
+  "bfe87d83229caeba": "No se encontró ninguna definición",
+  "2dbbc5c155258385": "No se puede abrir la definición",
   "2e143779dfac6353": "PolyCode no pudo añadir el proyecto.",
   "c24df2fa1391f2af": "Abre PolyCode en la app de escritorio para usar la vista previa integrada.",
-  "271dc41cb772cc29": "Mesh",
-  "c28e46f4bc7ab86c": "Loading mesh…",
-  "1ffbd1df60d7bf17": "Mesh file is over 4 MB",
-  "66eb7b0793462512": "Not a Polyzonia mesh",
-  "19af19bf5e95dc67": "Play web build",
-  "d1bd9f7696d3eb6a": "Checking the play server…",
-  "c1bb87397170a08a": ["Play web build (", ["shortcut"], ")"],
-  "3e94846abe6b86bc": ["Update this environment's ", ["app"], " server to browse pull requests."],
+  "271dc41cb772cc29": "Malla",
+  "c28e46f4bc7ab86c": "Cargando malla…",
+  "1ffbd1df60d7bf17": "El archivo de malla supera los 4 MB",
+  "66eb7b0793462512": "No es una malla de Polyzonia",
+  "19af19bf5e95dc67": "Jugar la versión web",
+  "d1bd9f7696d3eb6a": "Comprobando el servidor de juego…",
+  "c1bb87397170a08a": ["Jugar la versión web (", ["shortcut"], ")"],
+  "3e94846abe6b86bc": [
+    "Actualiza el servidor de ",
+    ["app"],
+    " de este entorno para explorar las pull requests."
+  ],
   "2674db51a3e670ac": "Instala PolyCode en tu teléfono e inicia sesión en T3 Connect para recibir notificaciones push y Actividades en directo.",
   "c4f4c66a54262cc4": "PolyCode está preparando este entorno para un acceso seguro a través de T3 Connect.",
   "c0e4ac6b2248c4c9": "PolyCode necesita el cliente del relay para que este entorno esté disponible a través de T3 Connect.",
@@ -23194,57 +23202,57 @@
     },
     ". PolyCode pasa tu respuesta al proceso SSH local y la mantiene en memoria para reutilizarla con este host. PolyCode no la escribe en el disco."
   ],
-  "e4321c90b4d3d787": "Search changed files",
-  "31df4a33f706d88a": "Unable to load definition source. Refresh the diff and try again.",
-  "6410430b97709cb2": "YAML front matter",
+  "e4321c90b4d3d787": "Buscar archivos modificados",
+  "31df4a33f706d88a": "No se puede cargar el código fuente de la definición. Actualiza el diff e inténtalo de nuevo.",
+  "6410430b97709cb2": "Front matter YAML",
   "4c5579a8abbd02b7": "Front matter",
-  "abc8133e43d62179": "Show JSON source",
-  "014b947f46575f0e": "Show mesh preview",
-  "5623a0f113266e5e": "Show L-system view",
-  "15ab7d49c9370535": ["Edit the mesh ", ["name"]],
-  "f26b22ab32ba609f": ["Open the mesh ", ["name"]],
-  "65b7c1dc5e454607": "Not a split mesh's name",
-  "55ceb28f82df8fbf": "Not in this checkout",
-  "14c61fd9800a8fb9": "A mesh of no triangles",
+  "abc8133e43d62179": "Mostrar el código JSON",
+  "014b947f46575f0e": "Mostrar vista previa de la malla",
+  "5623a0f113266e5e": "Mostrar la vista del L-system",
+  "15ab7d49c9370535": ["Editar la malla ", ["name"]],
+  "f26b22ab32ba609f": ["Abrir la malla ", ["name"]],
+  "65b7c1dc5e454607": "No es el nombre de una malla dividida",
+  "55ceb28f82df8fbf": "No está en este checkout",
+  "14c61fd9800a8fb9": "Una malla sin triángulos",
   "c56abd54f1d3eb55": "Abrir",
-  "a6a0dab31b59b2a6": "None. Add entries in the JSON tab.",
-  "b7cb890a8235db06": [["name"], " color"],
-  "dba0ea1eb9e66151": "A mesh of no triangles. Edit it in the JSON tab.",
-  "dcd009601d90e642": "No mesh",
-  "fdd84b7633150ae6": "Rules",
-  "3c372ccfa3c9fa94": "Growth",
-  "c3298922d79ac249": "Branch types",
+  "a6a0dab31b59b2a6": "Ninguno. Añade entradas en la pestaña JSON.",
+  "b7cb890a8235db06": ["Color ", ["name"]],
+  "dba0ea1eb9e66151": "Una malla sin triángulos. Edítala en la pestaña JSON.",
+  "dcd009601d90e642": "Sin malla",
+  "fdd84b7633150ae6": "Reglas",
+  "3c372ccfa3c9fa94": "Crecimiento",
+  "c3298922d79ac249": "Tipos de rama",
   "7d408877c043bdfc": "JSON",
-  "16eec7ee1df71dec": "The mesh would make the file no L-system.",
-  "679e40a73761412a": "An L-system is a JSON object.",
-  "734b30abea0442d9": "An L-system has a list of ruleContexts.",
-  "75e75196344e0fcc": "Each of its ruleContexts needs a rule text.",
-  "60d4b58b97169564": "It holds a key twice.",
-  "cd8c6fe2d70069a4": ["Could not save: ", ["error"]],
-  "8c38ac3316c3daae": "Not saved: the file changed on disk",
+  "16eec7ee1df71dec": "Con la malla, el archivo dejaría de ser un L-system.",
+  "679e40a73761412a": "Un L-system es un objeto JSON.",
+  "734b30abea0442d9": "Un L-system tiene una lista de ruleContexts.",
+  "75e75196344e0fcc": "Cada uno de sus ruleContexts necesita un texto de regla.",
+  "60d4b58b97169564": "Contiene una clave dos veces.",
+  "cd8c6fe2d70069a4": ["No se pudo guardar: ", ["error"]],
+  "8c38ac3316c3daae": "No se guardó: el archivo cambió en el disco",
   "448002cbfa68e4ab": "Guardado",
-  "63d107bf0667d24e": "Finding the plants that grow this L-system…",
-  "4adb7322e73f247b": ["Not grown: ", ["reason"]],
-  "9bcdb4be027fc49c": ["The growth failed (", ["command"], "): ", ["reason"]],
-  "ca3797f215a657b5": "Grown from your unsaved edits.",
-  "b5a9e4adbeefcd05": "Unsaved edits",
-  "6a9fbfa9afcef2fa": "Plant",
-  "2945d978d411fc7f": "Host plant",
-  "dc0e8fbca71ff42b": "No host",
-  "e91558c7c04da587": "Seed",
-  "992ee745b31e037b": "Generations",
-  "81dd0f769df545d5": "Grow again",
-  "af8cea2fbcdb6b00": ["Drawn in ", ["ms"], " ms"],
-  "d4a898721009c8ae": [["plant"], " at generation ", ["generation"]],
-  "5c7b598821d72f6d": "Growing with the engine…",
-  "1c1e1e08a4a0af68": "Generation",
-  "32bf89499c8103b7": ["Generation ", ["generation"], " (the plant died)"],
-  "203f737bfbb56191": ["Generation ", ["generation"]],
-  "06bea3319b8bc9b1": ["Generation ", ["generation"], " (grows no more)"],
+  "63d107bf0667d24e": "Buscando las plantas que cultivan este L-system…",
+  "4adb7322e73f247b": ["No creció: ", ["reason"]],
+  "9bcdb4be027fc49c": ["El crecimiento falló (", ["command"], "): ", ["reason"]],
+  "ca3797f215a657b5": "Crecida a partir de tus cambios sin guardar.",
+  "b5a9e4adbeefcd05": "Cambios sin guardar",
+  "6a9fbfa9afcef2fa": "Planta",
+  "2945d978d411fc7f": "Planta anfitriona",
+  "dc0e8fbca71ff42b": "Sin anfitrión",
+  "e91558c7c04da587": "Semilla",
+  "992ee745b31e037b": "Generaciones",
+  "81dd0f769df545d5": "Crecer de nuevo",
+  "af8cea2fbcdb6b00": ["Dibujada en ", ["ms"], " ms"],
+  "d4a898721009c8ae": [["plant"], " en la generación ", ["generation"]],
+  "5c7b598821d72f6d": "Creciendo con el motor…",
+  "1c1e1e08a4a0af68": "Generación",
+  "32bf89499c8103b7": ["Generación ", ["generation"], " (la planta murió)"],
+  "203f737bfbb56191": ["Generación ", ["generation"]],
+  "06bea3319b8bc9b1": ["Generación ", ["generation"], " (ya no crece)"],
   "cf5db64e8a003f4d": [
-    "Generation ",
+    "Generación ",
     ["generation"],
-    " (the render's time ran out before ",
+    " (el tiempo de renderizado se agotó antes de ",
     ["asked"],
     ")"
   ],
@@ -23253,8 +23261,8 @@
       "segments",
       "plural",
       {
-        "one": [["segments"], " segment"],
-        "other": [["segments"], " segments"]
+        "one": [["segments"], " segmento"],
+        "other": [["segments"], " segmentos"]
       }
     ],
     ", ",
@@ -23262,8 +23270,8 @@
       "branches",
       "plural",
       {
-        "one": [["branches"], " branch"],
-        "other": [["branches"], " branches"]
+        "one": [["branches"], " rama"],
+        "other": [["branches"], " ramas"]
       }
     ],
     ", ",
@@ -23271,8 +23279,8 @@
       "leaves",
       "plural",
       {
-        "one": [["leaves"], " leaf"],
-        "other": [["leaves"], " leaves"]
+        "one": [["leaves"], " hoja"],
+        "other": [["leaves"], " hojas"]
       }
     ],
     ", ",
@@ -23280,53 +23288,53 @@
       "flowers",
       "plural",
       {
-        "one": [["flowers"], " flower"],
-        "other": [["flowers"], " flowers"]
+        "one": [["flowers"], " flor"],
+        "other": [["flowers"], " flores"]
       }
     ],
     ", ",
     ["fruit"],
-    " fruit"
+    " frutos"
   ],
   "b14a433153f487bc": [
     ["width"],
-    " cm wide, ",
+    " cm de ancho, ",
     ["height"],
-    " cm tall, roots ",
+    " cm de alto, raíces de ",
     ["depth"],
-    " cm deep"
+    " cm de profundidad"
   ],
-  "171b0a2fe6f23bb9": "Back to the branch types",
+  "171b0a2fe6f23bb9": "Volver a los tipos de rama",
   "75397023910eaf46": "Guardar",
-  "fab345848779ef3c": "The mesh's edits reach the plant when the mesh is saved.",
-  "d0e6d90982325813": "The L-system's parts",
-  "7be091195562648a": ["Rule context ", ["number"]],
-  "7b675076efd4134b": [["species"], "'s own mesh:"],
-  "ed8fedccc7c0f134": ["Branch type ", ["number"]],
-  "dcdfbb6c1ee8b14b": "The L-system's JSON",
-  "a21f5823b95e8b09": ["Not grown, it is no L-system yet: ", ["error"]],
-  "e484e3e7a37af58d": "Move vertices",
-  "037fdd1a30bf01b9": "Colour triangles",
-  "90ddac44b0b786cf": "Move joints",
-  "2769d6a0e985419c": "Triangle colour",
-  "b6402512295accdc": ["Apply to ", ["count"]],
-  "f76a2d881228b8b8": "Apply colour",
-  "beb5e887d05e6b3a": "Redo",
+  "fab345848779ef3c": "Los cambios de la malla llegan a la planta cuando se guarda la malla.",
+  "d0e6d90982325813": "Las partes del L-system",
+  "7be091195562648a": ["Contexto de regla ", ["number"]],
+  "7b675076efd4134b": ["Malla propia de ", ["species"], ":"],
+  "ed8fedccc7c0f134": ["Tipo de rama ", ["number"]],
+  "dcdfbb6c1ee8b14b": "El JSON del L-system",
+  "a21f5823b95e8b09": ["No creció; todavía no es un L-system: ", ["error"]],
+  "e484e3e7a37af58d": "Mover vértices",
+  "037fdd1a30bf01b9": "Colorear triángulos",
+  "90ddac44b0b786cf": "Mover articulaciones",
+  "2769d6a0e985419c": "Color del triángulo",
+  "b6402512295accdc": ["Aplicar a ", ["count"]],
+  "f76a2d881228b8b8": "Aplicar color",
+  "beb5e887d05e6b3a": "Rehacer",
   "a292d27b01bbad36": "Guardar",
-  "1552968c815ad5eb": "The file changed on disk. Reloading drops your unsaved edits. Keeping them means the next save replaces the change on disk.",
-  "3de08fdf6e07de4c": "Reload from disk",
-  "ffabb1ff16b27895": "Keep my edits",
-  "2b901d62afc5f799": "Checking the mesh…",
-  "553d2b1eb24c1bdc": ["The mesh check did not finish (", ["command"], "): ", ["reason"]],
-  "ec5750ad158ad6a6": ["Not checked: ", ["reason"]],
+  "1552968c815ad5eb": "El archivo cambió en el disco. Al recargar se descartan tus cambios sin guardar. Si los conservas, el próximo guardado sustituirá el cambio del disco.",
+  "3de08fdf6e07de4c": "Recargar desde el disco",
+  "ffabb1ff16b27895": "Conservar mis cambios",
+  "2b901d62afc5f799": "Comprobando la malla…",
+  "553d2b1eb24c1bdc": ["La comprobación de la malla no terminó (", ["command"], "): ", ["reason"]],
+  "ec5750ad158ad6a6": ["No se comprobó: ", ["reason"]],
   "dec109e15776766a": [
-    "Checking again. Last check: ",
+    "Comprobando de nuevo. Última comprobación: ",
     [
       "errors",
       "plural",
       {
         "one": [["errors"], " error"],
-        "other": [["errors"], " errors"]
+        "other": [["errors"], " errores"]
       }
     ],
     ", ",
@@ -23334,8 +23342,8 @@
       "warnings",
       "plural",
       {
-        "one": [["warnings"], " warning"],
-        "other": [["warnings"], " warnings"]
+        "one": [["warnings"], " advertencia"],
+        "other": [["warnings"], " advertencias"]
       }
     ],
     ", ",
@@ -23343,19 +23351,19 @@
       "notes",
       "plural",
       {
-        "one": [["notes"], " note"],
-        "other": [["notes"], " notes"]
+        "one": [["notes"], " nota"],
+        "other": [["notes"], " notas"]
       }
     ]
   ],
   "1c4afc787a67b318": [
-    "Mesh check: ",
+    "Comprobación de la malla: ",
     [
       "errors",
       "plural",
       {
         "one": [["errors"], " error"],
-        "other": [["errors"], " errors"]
+        "other": [["errors"], " errores"]
       }
     ],
     ", ",
@@ -23363,8 +23371,8 @@
       "warnings",
       "plural",
       {
-        "one": [["warnings"], " warning"],
-        "other": [["warnings"], " warnings"]
+        "one": [["warnings"], " advertencia"],
+        "other": [["warnings"], " advertencias"]
       }
     ],
     ", ",
@@ -23372,27 +23380,27 @@
       "notes",
       "plural",
       {
-        "one": [["notes"], " note"],
-        "other": [["notes"], " notes"]
+        "one": [["notes"], " nota"],
+        "other": [["notes"], " notas"]
       }
     ]
   ],
   "427425c25d197ce2": "Guardado",
   "3845aaa0148481de": "Editar",
-  "12f2dd7b2393d348": "Vertices",
-  "e2674702fb3f1629": "Joints",
-  "bc9fc984ccd797cc": "Inverse kinematics",
+  "12f2dd7b2393d348": "Vértices",
+  "e2674702fb3f1629": "Articulaciones",
+  "bc9fc984ccd797cc": "Cinemática inversa",
   "48e7d37745e2c8f9": "IK",
-  "b2f478975713911e": "Reset pose",
-  "2ac8231e92fa71f9": "Fit",
-  "7794459d82dd6891": "Save edits",
+  "b2f478975713911e": "Restablecer pose",
+  "2ac8231e92fa71f9": "Ajustar",
+  "7794459d82dd6891": "Guardar cambios",
   "b2e7a18d94e49c86": [
     [
       "vertices",
       "plural",
       {
-        "one": [["vertices"], " vertex"],
-        "other": [["vertices"], " vertices"]
+        "one": [["vertices"], " vértice"],
+        "other": [["vertices"], " vértices"]
       }
     ],
     " · ",
@@ -23400,50 +23408,54 @@
       "triangles",
       "plural",
       {
-        "one": [["triangles"], " triangle"],
-        "other": [["triangles"], " triangles"]
+        "one": [["triangles"], " triángulo"],
+        "other": [["triangles"], " triángulos"]
       }
     ]
   ],
   "64c7466fb0260058": [
-    "Mesh editor. Drag vertices or joints, click triangles to select them. ",
+    "Editor de mallas. Arrastra vértices o articulaciones y haz clic en los triángulos para seleccionarlos. ",
     ["command"],
-    "-Z undoes, ",
+    "-Z deshace y ",
     ["command"],
-    "-S saves."
+    "-S guarda."
   ],
-  "a4d32311839407cf": "Mesh preview. Drag joints to pose, drag background to pan, scroll to zoom. Select a joint and use arrow keys to pose. Escape resets.",
-  "46baf9f0807d54fb": "Drag the background to pan",
-  "735a555ac3b9a25e": ["Joint ", ["index"]],
-  "6533841d62e0a0a3": "Drag joints to pose",
-  "d8409f538b5592ac": "No skinning weights",
-  "7a90c079864b6a38": "Drag square IK handles to bend limbs",
-  "a14c07a2faee5ef3": "Drag background to pan",
-  "7d2f25edfb7bfcc8": "Scroll to zoom",
-  "e41f4fc8991b1b0d": "Edit to change the mesh",
-  "53dd9efd293d7576": "Preview only",
-  "fa3a65412b96574e": "Drag a vertex to move it with the vertices on the same spot",
-  "7bbd4542b32d2091": "Grey vertices are decals and follow their triangle",
-  "445bfc132246cddb": "Click a triangle to select it",
-  "44d8c80b1c3b47e4": "Shift-click adds or removes",
-  "9b2215e1c3e009f5": "Shift-drag selects an area",
-  "01a1df9d158cb3b8": [["alt"], "-click takes its colour"],
-  "08bff520a0c2b36a": "Drag a joint to move its rest position",
-  "aa3bce8b7015417d": "Shift-drag moves its children too",
-  "9ccd9545e6fd231e": "Outline",
-  "b13759a5e81c79b4": "Filter symbols",
+  "a4d32311839407cf": "Vista previa de la malla. Arrastra las articulaciones para posar, arrastra el fondo para desplazar y usa el scroll para hacer zoom. Selecciona una articulación y usa las flechas para posar. Escape restablece.",
+  "46baf9f0807d54fb": "Arrastra el fondo para desplazar",
+  "735a555ac3b9a25e": ["Articulación ", ["index"]],
+  "6533841d62e0a0a3": "Arrastra las articulaciones para posar",
+  "d8409f538b5592ac": "Sin pesos de skinning",
+  "7a90c079864b6a38": "Arrastra los tiradores cuadrados de IK para doblar las extremidades",
+  "a14c07a2faee5ef3": "Arrastra el fondo para desplazar la vista",
+  "7d2f25edfb7bfcc8": "Desplázate para hacer zoom",
+  "e41f4fc8991b1b0d": "Edita para cambiar la malla",
+  "53dd9efd293d7576": "Solo vista previa",
+  "fa3a65412b96574e": "Arrastra un vértice para moverlo junto con los vértices que están en el mismo punto",
+  "7bbd4542b32d2091": "Los vértices grises son decals y siguen a su triángulo",
+  "445bfc132246cddb": "Haz clic en un triángulo para seleccionarlo",
+  "44d8c80b1c3b47e4": "Shift + clic añade o quita",
+  "9b2215e1c3e009f5": "Shift + arrastrar selecciona un área",
+  "01a1df9d158cb3b8": [["alt"], " + clic toma su color"],
+  "08bff520a0c2b36a": "Arrastra una articulación para mover su posición de reposo",
+  "aa3bce8b7015417d": "Shift + arrastrar mueve también a sus hijos",
+  "9ccd9545e6fd231e": "Esquema",
+  "b13759a5e81c79b4": "Filtrar símbolos",
   "26397f57054a529f": "Esquema",
   "1cf75a1a5665a3db": "Ningún símbolo coincide",
-  "cbb45924d334fbb5": "No unique source/header counterpart found",
-  "40207fc07d8f4cfa": "Unable to open source/header counterpart",
+  "cbb45924d334fbb5": "No se encontró una contraparte única de código fuente/encabezado",
+  "40207fc07d8f4cfa": "No se puede abrir la contraparte de código fuente/encabezado",
   "d187df6df0178a0d": "PolyCode no pudo confirmar este espacio de trabajo.",
   "ccb1b600c46a340c": "App de PolyCode para iPhone y Android",
   "9963c20baa23fa28": "Usa PolyCode en tu teléfono",
-  "69851af6d5b5eb3f": ["Preview is only available in the ", ["app"], " desktop app."],
+  "69851af6d5b5eb3f": [
+    "La vista previa solo está disponible en la aplicación de escritorio de ",
+    ["app"],
+    "."
+  ],
   "267b8920a286832f": "Actualiza tus servidores de PolyCode para explorar pull requests.",
-  "1135f3bca8fd228e": "Show a native notification when an agent finishes a turn or asks a question, including while it keeps working. Click it to open the thread.",
-  "be482a79a8838618": "Reset agent notifications to default",
-  "bab06643e05ab9d1": "Agent notifications",
+  "1135f3bca8fd228e": "Muestra una notificación nativa cuando un agente termina un turno o hace una pregunta, incluso mientras sigue trabajando. Haz clic en ella para abrir el hilo.",
+  "be482a79a8838618": "Restablecer las notificaciones de agentes a los valores predeterminados",
+  "bab06643e05ab9d1": "Notificaciones de agentes",
   "18e7461755131950": "Sigue haciendo falta el acceso. Si acabas de permitirlo, cierra y vuelve a abrir PolyCode, y reintenta la importación.",
   "9c06e8db6ff7456e": "Si el acceso no se actualiza después de permitirlo, cierra y vuelve a abrir PolyCode, y reintenta la importación.",
   "4114bf73ce5ab735": [
@@ -23503,27 +23515,32 @@
   "198b66b324d5af89": "Incluido con PolyCode. No hace falta descargar nada.",
   "e3bb120432dfcefb": "Suelta archivos .json de PolyCode o VS Code",
   "6e9b917a18311390": "Este proveedor está instalado, pero desactivado para las nuevas sesiones de PolyCode.",
-  "c42c5971bd3d37f9": "macOS native desktop alert done finished completion agent notification question input async",
+  "c42c5971bd3d37f9": "macOS nativa escritorio alerta listo terminado finalización agente notificación pregunta entrada asíncrono",
   "3ad4893385e51174": "Inicio de PolyCode",
-  "a3e4646cd97fa380": [["title"], ", Flag: ", ["reason"]],
-  "97d169df42076271": ["Flag: ", ["reason"]],
-  "76fe50249102a5bd": "Nest",
-  "3d615a5654967a70": [["provider"], " · no usage limit data yet"],
+  "a3e4646cd97fa380": [["title"], ", marca: ", ["reason"]],
+  "97d169df42076271": ["Marca: ", ["reason"]],
+  "76fe50249102a5bd": "Anidar",
+  "3d615a5654967a70": [["provider"], " · aún no hay datos de límites de uso"],
   "92c36f1d9a5b64bd": [
     ["count"],
-    " of ",
+    " de ",
     ["total"],
-    " accounts have quota · best: ",
+    " cuentas tienen cuota · mejor: ",
     ["account"],
     ", ",
     ["percent"],
     "%"
   ],
-  "5ba539b85e01876f": "No account has quota left",
-  "82ec5844a645f920": "No data",
-  "55a0f9efc3506455": [["percent"], "% left · ", ["resetsIn"]],
-  "dc2dba10a4ff852d": [["percent"], "% left"],
-  "0ad98a7fdc6e6ff7": [["left"], "% left (", ["used"], "% used)"],
-  "1ad78dedfaa45886": [["provider"], ": ", ["percent"], "% left in total across all plans"],
-  "8309e2dcb300b7c4": [["provider"], ": no usage limit data yet"]
+  "5ba539b85e01876f": "Ninguna cuenta tiene cuota",
+  "82ec5844a645f920": "Sin datos",
+  "55a0f9efc3506455": ["Queda un ", ["percent"], "% · ", ["resetsIn"]],
+  "dc2dba10a4ff852d": ["Queda un ", ["percent"], "%"],
+  "0ad98a7fdc6e6ff7": ["Queda un ", ["left"], "% (se ha usado un ", ["used"], "%)"],
+  "1ad78dedfaa45886": [
+    ["provider"],
+    ": queda un ",
+    ["percent"],
+    "% en total entre todos los planes"
+  ],
+  "8309e2dcb300b7c4": [["provider"], ": aún no hay datos de límites de uso"]
 }

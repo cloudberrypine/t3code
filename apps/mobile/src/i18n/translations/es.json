@@ -14003,8 +14003,8 @@
       "count",
       "plural",
       {
-        "one": ["Watching ", ["count"], " command"],
-        "other": ["Watching ", ["count"], " commands"]
+        "one": ["Vigilando ", ["count"], " comando"],
+        "other": ["Vigilando ", ["count"], " comandos"]
       }
     ]
   ],
@@ -14013,8 +14013,8 @@
       "count",
       "plural",
       {
-        "one": ["Tried to watch ", ["count"], " command"],
-        "other": ["Tried to watch ", ["count"], " commands"]
+        "one": ["Se intentó vigilar ", ["count"], " comando"],
+        "other": ["Se intentó vigilar ", ["count"], " comandos"]
       }
     ]
   ],
@@ -14023,8 +14023,8 @@
       "count",
       "plural",
       {
-        "one": ["Stopped watching ", ["count"], " command"],
-        "other": ["Stopped watching ", ["count"], " commands"]
+        "one": ["Se dejó de vigilar ", ["count"], " comando"],
+        "other": ["Se dejó de vigilar ", ["count"], " comandos"]
       }
     ]
   ],
@@ -14033,8 +14033,8 @@
       "count",
       "plural",
       {
-        "one": ["Tried to stop watching ", ["count"], " command"],
-        "other": ["Tried to stop watching ", ["count"], " commands"]
+        "one": ["Se intentó dejar de vigilar ", ["count"], " comando"],
+        "other": ["Se intentó dejar de vigilar ", ["count"], " comandos"]
       }
     ]
   ],
@@ -14043,8 +14043,8 @@
       "count",
       "plural",
       {
-        "one": ["Listed command watches ", ["count"], " time"],
-        "other": ["Listed command watches ", ["count"], " times"]
+        "one": ["Se listaron las vigilancias de comandos ", ["count"], " vez"],
+        "other": ["Se listaron las vigilancias de comandos ", ["count"], " veces"]
       }
     ]
   ],
@@ -14053,8 +14053,8 @@
       "count",
       "plural",
       {
-        "one": ["Tried to list command watches ", ["count"], " time"],
-        "other": ["Tried to list command watches ", ["count"], " times"]
+        "one": ["Se intentó listar las vigilancias de comandos ", ["count"], " vez"],
+        "other": ["Se intentó listar las vigilancias de comandos ", ["count"], " veces"]
       }
     ]
   ],
@@ -14065,19 +14065,25 @@
   ],
   "668000e62a13a117": "Front matter",
   "50d9b20f7aa3277f": "Actualiza el servidor de PolyCode del entorno para explorar issues.",
-  "5d2c8054cda909f6": "Play web build (checking)",
-  "19af19bf5e95dc67": "Play web build",
+  "5d2c8054cda909f6": "Jugar la versión web (comprobando)",
+  "19af19bf5e95dc67": "Jugar la versión web",
   "3012b72396ec24e5": "Esto es PolyCode. La respuesta de tu agente está lista para leerse en voz alta.",
   "2f5402837a921041": "Enviado por PolyCode",
-  "a3e4646cd97fa380": [["title"], ", Flag: ", ["reason"]],
-  "97d169df42076271": ["Flag: ", ["reason"]],
-  "f99d889fd05c89c3": [["provider"], " usage, unavailable"],
-  "ae969a1ab4267099": [["provider"], " usage, ", ["remaining"], "% left in total across all plans"],
-  "6c7904435232f285": [["provider"], " usage, ", ["remaining"], "% left"],
-  "1c3adf35b247f8b1": "Shows usage limits and reset times",
-  "d6164b995fea0687": "Dismiss usage details",
-  "f9a17df361fadc0e": [["provider"], " usage limits"],
-  "b80db5686e2dd18a": [["provider"], ": no usage limit data yet: ", ["reason"]],
-  "69179f5b3bf01d7d": ["No usage limit data yet: ", ["reason"]],
+  "a3e4646cd97fa380": [["title"], ", marca: ", ["reason"]],
+  "97d169df42076271": ["Marca: ", ["reason"]],
+  "f99d889fd05c89c3": ["Uso de ", ["provider"], ", no disponible"],
+  "ae969a1ab4267099": [
+    "Uso de ",
+    ["provider"],
+    ", queda un ",
+    ["remaining"],
+    "% en total entre todos los planes"
+  ],
+  "6c7904435232f285": ["Uso de ", ["provider"], ", queda un ", ["remaining"], "%"],
+  "1c3adf35b247f8b1": "Muestra los límites de uso y los tiempos de restablecimiento",
+  "d6164b995fea0687": "Cerrar los detalles de uso",
+  "f9a17df361fadc0e": ["Límites de uso de ", ["provider"]],
+  "b80db5686e2dd18a": [["provider"], ": aún no hay datos de límites de uso: ", ["reason"]],
+  "69179f5b3bf01d7d": ["Aún no hay datos de límites de uso: ", ["reason"]],
   "b1946512898568a0": "Actualiza PolyCode para transcribir en un entorno."
 }

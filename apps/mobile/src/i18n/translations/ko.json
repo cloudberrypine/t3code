@@ -13141,8 +13141,7 @@
       "count",
       "plural",
       {
-        "one": ["Watching ", ["count"], " command"],
-        "other": ["Watching ", ["count"], " commands"]
+        "other": ["명령 ", ["count"], "개 감시 중"]
       }
     ]
   ],
@@ -13151,8 +13150,7 @@
       "count",
       "plural",
       {
-        "one": ["Tried to watch ", ["count"], " command"],
-        "other": ["Tried to watch ", ["count"], " commands"]
+        "other": ["명령 ", ["count"], "개 감시를 시도함"]
       }
     ]
   ],
@@ -13161,8 +13159,7 @@
       "count",
       "plural",
       {
-        "one": ["Stopped watching ", ["count"], " command"],
-        "other": ["Stopped watching ", ["count"], " commands"]
+        "other": ["명령 ", ["count"], "개 감시를 중지함"]
       }
     ]
   ],
@@ -13171,8 +13168,7 @@
       "count",
       "plural",
       {
-        "one": ["Tried to stop watching ", ["count"], " command"],
-        "other": ["Tried to stop watching ", ["count"], " commands"]
+        "other": ["명령 ", ["count"], "개 감시 중지를 시도함"]
       }
     ]
   ],
@@ -13181,8 +13177,7 @@
       "count",
       "plural",
       {
-        "one": ["Listed command watches ", ["count"], " time"],
-        "other": ["Listed command watches ", ["count"], " times"]
+        "other": ["명령 감시 목록을 ", ["count"], "번 표시함"]
       }
     ]
   ],
@@ -13191,8 +13186,7 @@
       "count",
       "plural",
       {
-        "one": ["Tried to list command watches ", ["count"], " time"],
-        "other": ["Tried to list command watches ", ["count"], " times"]
+        "other": ["명령 감시 목록 표시를 ", ["count"], "번 시도함"]
       }
     ]
   ],
@@ -13201,21 +13195,21 @@
     ["environment"],
     "에서 실행 중인 PolyCode 버전은 이 기기에서 localhost 페이지를 열 수 없습니다. 그곳에서 업데이트한 후 다시 시도하세요."
   ],
-  "668000e62a13a117": "Front matter",
+  "668000e62a13a117": "프런트 매터",
   "50d9b20f7aa3277f": "이슈를 탐색하려면 환경의 PolyCode 서버를 업데이트하세요.",
-  "5d2c8054cda909f6": "Play web build (checking)",
-  "19af19bf5e95dc67": "Play web build",
+  "5d2c8054cda909f6": "웹 빌드 플레이(확인 중)",
+  "19af19bf5e95dc67": "웹 빌드 플레이",
   "3012b72396ec24e5": "PolyCode입니다. 에이전트의 응답을 소리 내어 읽을 준비가 되었습니다.",
   "2f5402837a921041": "PolyCode에서 보냄",
-  "a3e4646cd97fa380": [["title"], ", Flag: ", ["reason"]],
-  "97d169df42076271": ["Flag: ", ["reason"]],
-  "f99d889fd05c89c3": [["provider"], " usage, unavailable"],
-  "ae969a1ab4267099": [["provider"], " usage, ", ["remaining"], "% left in total across all plans"],
-  "6c7904435232f285": [["provider"], " usage, ", ["remaining"], "% left"],
-  "1c3adf35b247f8b1": "Shows usage limits and reset times",
-  "d6164b995fea0687": "Dismiss usage details",
-  "f9a17df361fadc0e": [["provider"], " usage limits"],
-  "b80db5686e2dd18a": [["provider"], ": no usage limit data yet: ", ["reason"]],
-  "69179f5b3bf01d7d": ["No usage limit data yet: ", ["reason"]],
+  "a3e4646cd97fa380": [["title"], ", 플래그: ", ["reason"]],
+  "97d169df42076271": ["플래그: ", ["reason"]],
+  "f99d889fd05c89c3": [["provider"], " 사용량, 사용할 수 없음"],
+  "ae969a1ab4267099": [["provider"], " 사용량, 모든 요금제 합산 ", ["remaining"], "% 남음"],
+  "6c7904435232f285": [["provider"], " 사용량, ", ["remaining"], "% 남음"],
+  "1c3adf35b247f8b1": "사용량 한도와 초기화 시간을 표시합니다",
+  "d6164b995fea0687": "사용량 세부 정보 닫기",
+  "f9a17df361fadc0e": [["provider"], " 사용량 한도"],
+  "b80db5686e2dd18a": [["provider"], ": 아직 사용량 한도 데이터 없음: ", ["reason"]],
+  "69179f5b3bf01d7d": ["아직 사용량 한도 데이터 없음: ", ["reason"]],
   "b1946512898568a0": "환경에서 받아쓰려면 PolyCode를 업데이트하세요."
 }

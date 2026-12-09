@@ -21495,8 +21495,7 @@
       "count",
       "plural",
       {
-        "one": ["Watching ", ["count"], " command"],
-        "other": ["Watching ", ["count"], " commands"]
+        "other": ["正在监视 ", ["count"], " 个命令"]
       }
     ]
   ],
@@ -21505,8 +21504,7 @@
       "count",
       "plural",
       {
-        "one": ["Tried to watch ", ["count"], " command"],
-        "other": ["Tried to watch ", ["count"], " commands"]
+        "other": ["已尝试监视 ", ["count"], " 个命令"]
       }
     ]
   ],
@@ -21515,8 +21513,7 @@
       "count",
       "plural",
       {
-        "one": ["Stopped watching ", ["count"], " command"],
-        "other": ["Stopped watching ", ["count"], " commands"]
+        "other": ["已停止监视 ", ["count"], " 个命令"]
       }
     ]
   ],
@@ -21525,8 +21522,7 @@
       "count",
       "plural",
       {
-        "one": ["Tried to stop watching ", ["count"], " command"],
-        "other": ["Tried to stop watching ", ["count"], " commands"]
+        "other": ["已尝试停止监视 ", ["count"], " 个命令"]
       }
     ]
   ],
@@ -21535,8 +21531,7 @@
       "count",
       "plural",
       {
-        "one": ["Listed command watches ", ["count"], " time"],
-        "other": ["Listed command watches ", ["count"], " times"]
+        "other": ["已列出命令监视 ", ["count"], " 次"]
       }
     ]
   ],
@@ -21545,16 +21540,15 @@
       "count",
       "plural",
       {
-        "one": ["Tried to list command watches ", ["count"], " time"],
-        "other": ["Tried to list command watches ", ["count"], " times"]
+        "other": ["已尝试列出命令监视 ", ["count"], " 次"]
       }
     ]
   ],
   "10ffd48ec13ea0e6": "版本不一致。请让客户端和服务器使用相同的 PolyCode 版本。",
   "e0ed0846f9043640": ["PolyCode 无法在 ", ["platform"], "-", ["arch"], " 上自动安装中继客户端。"],
-  "915ed1d38a5aeb4b": "Large diffs show one file at a time from the file tree",
+  "915ed1d38a5aeb4b": "较大的差异会从文件树中一次显示一个文件",
   "66a9913429f0f0c7": "智能体在你的电脑上运行。请先在电脑上启动 PolyCode。",
-  "3e14513227a303ea": ["Browser previews are only available in the ", ["app"], " desktop app."],
+  "3e14513227a303ea": ["浏览器预览仅在 ", ["app"], " 桌面应用中可用。"],
   "448692fc1d9b74e1": [
     "要更新 ",
     ["servers"],
@@ -21567,15 +21561,15 @@
   ],
   "d01cbbcbbb3545c6": "上移",
   "020d18c320e5dd3f": "下移",
-  "8731711799fdeb5f": "Show nested threads",
-  "7c485f9cded8b968": "Hide nested threads",
-  "d7fe17b9382c0ac7": "Nested thread needs attention",
-  "8b967a5b73ac9c9e": "Nested thread failed",
-  "8f803d6314c2d830": "Nested thread working",
-  "88739144c2a4892c": "Nested thread done",
-  "70a5dd54449a078e": "Failed to ungroup thread",
-  "29b2f86ad3a7f43e": "Failed to group thread",
-  "f5c1d2b0d7f4cc20": "Clear flag",
+  "8731711799fdeb5f": "显示嵌套会话",
+  "7c485f9cded8b968": "隐藏嵌套会话",
+  "d7fe17b9382c0ac7": "嵌套会话需要关注",
+  "8b967a5b73ac9c9e": "嵌套会话失败",
+  "8f803d6314c2d830": "嵌套会话正在工作",
+  "88739144c2a4892c": "嵌套会话已完成",
+  "70a5dd54449a078e": "取消会话分组失败",
+  "29b2f86ad3a7f43e": "会话分组失败",
+  "f5c1d2b0d7f4cc20": "清除标记",
   "7a537f9db18967ef": "这台 Mac 使用 Apple Silicon，但 PolyCode 仍以 Rosetta 运行 Intel 版本。下载可用更新即可切换到原生的 Apple Silicon 版本。",
   "0da194fa1d3fbdd9": "这台 Mac 使用 Apple Silicon，但 PolyCode 仍以 Rosetta 运行 Intel 版本。重启即可安装已下载的 Apple Silicon 版本。",
   "6036de343a6c9b22": "这台 Mac 使用 Apple Silicon，但 PolyCode 仍以 Rosetta 运行 Intel 版本。下次应用更新会将其替换为原生的 Apple Silicon 版本。",
@@ -21585,21 +21579,21 @@
     " 并重启 PolyCode？\n\n正在运行的任务会被中断。请确认已准备好再继续。"
   ],
   "7eab7ac1ffd830a0": "安装更新并重启 PolyCode？\n\n正在运行的任务会被中断。请确认已准备好再继续。",
-  "7d7ac887e18608c0": "Move to top level",
-  "7a50be44dbf47f29": "Move under",
-  "b7f926ebc7b5dd6b": "Show under",
-  "bfe87d83229caeba": "No definition found",
-  "2dbbc5c155258385": "Unable to open definition",
+  "7d7ac887e18608c0": "移到顶层",
+  "7a50be44dbf47f29": "移到以下项目之下",
+  "b7f926ebc7b5dd6b": "显示在以下项目之下",
+  "bfe87d83229caeba": "未找到定义",
+  "2dbbc5c155258385": "无法打开定义",
   "2e143779dfac6353": "PolyCode 无法添加该项目。",
   "c24df2fa1391f2af": "请在桌面应用中打开 PolyCode 以使用内置预览。",
-  "271dc41cb772cc29": "Mesh",
-  "c28e46f4bc7ab86c": "Loading mesh…",
-  "1ffbd1df60d7bf17": "Mesh file is over 4 MB",
-  "66eb7b0793462512": "Not a Polyzonia mesh",
-  "19af19bf5e95dc67": "Play web build",
-  "d1bd9f7696d3eb6a": "Checking the play server…",
-  "c1bb87397170a08a": ["Play web build (", ["shortcut"], ")"],
-  "3e94846abe6b86bc": ["Update this environment's ", ["app"], " server to browse pull requests."],
+  "271dc41cb772cc29": "网格",
+  "c28e46f4bc7ab86c": "正在加载网格…",
+  "1ffbd1df60d7bf17": "网格文件超过 4 MB",
+  "66eb7b0793462512": "不是 Polyzonia 网格",
+  "19af19bf5e95dc67": "试玩 Web 构建",
+  "d1bd9f7696d3eb6a": "正在检查试玩服务器…",
+  "c1bb87397170a08a": ["试玩 Web 构建（", ["shortcut"], "）"],
+  "3e94846abe6b86bc": ["请更新此环境的 ", ["app"], " 服务器以浏览 PR。"],
   "2674db51a3e670ac": "在手机上安装 PolyCode 并登录 T3 Connect，即可收到推送通知和实时活动。",
   "c4f4c66a54262cc4": "PolyCode 正在为此环境做准备，以便通过 T3 Connect 安全访问。",
   "c0e4ac6b2248c4c9": "PolyCode 需要中继客户端，才能通过 T3 Connect 访问此环境。",
@@ -21626,205 +21620,189 @@
     },
     " 要求的密码或验证码。PolyCode 会将你的回应传给本地 SSH 进程，并保存在内存中供此主机复用。PolyCode 不会将其写入磁盘。"
   ],
-  "e4321c90b4d3d787": "Search changed files",
-  "31df4a33f706d88a": "Unable to load definition source. Refresh the diff and try again.",
-  "6410430b97709cb2": "YAML front matter",
-  "4c5579a8abbd02b7": "Front matter",
-  "abc8133e43d62179": "Show JSON source",
-  "014b947f46575f0e": "Show mesh preview",
-  "5623a0f113266e5e": "Show L-system view",
-  "15ab7d49c9370535": ["Edit the mesh ", ["name"]],
-  "f26b22ab32ba609f": ["Open the mesh ", ["name"]],
-  "65b7c1dc5e454607": "Not a split mesh's name",
-  "55ceb28f82df8fbf": "Not in this checkout",
-  "14c61fd9800a8fb9": "A mesh of no triangles",
+  "e4321c90b4d3d787": "搜索已更改的文件",
+  "31df4a33f706d88a": "无法加载定义的源码。请刷新差异后重试。",
+  "6410430b97709cb2": "YAML 前置元数据",
+  "4c5579a8abbd02b7": "前置元数据",
+  "abc8133e43d62179": "显示 JSON 源码",
+  "014b947f46575f0e": "显示网格预览",
+  "5623a0f113266e5e": "显示 L-system 视图",
+  "15ab7d49c9370535": ["编辑网格 ", ["name"]],
+  "f26b22ab32ba609f": ["打开网格 ", ["name"]],
+  "65b7c1dc5e454607": "不是拆分网格的名称",
+  "55ceb28f82df8fbf": "不在此检出中",
+  "14c61fd9800a8fb9": "没有三角形的网格",
   "c56abd54f1d3eb55": "打开",
-  "a6a0dab31b59b2a6": "None. Add entries in the JSON tab.",
-  "b7cb890a8235db06": [["name"], " color"],
-  "dba0ea1eb9e66151": "A mesh of no triangles. Edit it in the JSON tab.",
-  "dcd009601d90e642": "No mesh",
-  "fdd84b7633150ae6": "Rules",
-  "3c372ccfa3c9fa94": "Growth",
-  "c3298922d79ac249": "Branch types",
+  "a6a0dab31b59b2a6": "无。请在 JSON 标签页中添加条目。",
+  "b7cb890a8235db06": [["name"], " 颜色"],
+  "dba0ea1eb9e66151": "没有三角形的网格。请在 JSON 标签页中编辑。",
+  "dcd009601d90e642": "无网格",
+  "fdd84b7633150ae6": "规则",
+  "3c372ccfa3c9fa94": "生长",
+  "c3298922d79ac249": "枝条类型",
   "7d408877c043bdfc": "JSON",
-  "16eec7ee1df71dec": "The mesh would make the file no L-system.",
-  "679e40a73761412a": "An L-system is a JSON object.",
-  "734b30abea0442d9": "An L-system has a list of ruleContexts.",
-  "75e75196344e0fcc": "Each of its ruleContexts needs a rule text.",
-  "60d4b58b97169564": "It holds a key twice.",
-  "cd8c6fe2d70069a4": ["Could not save: ", ["error"]],
-  "8c38ac3316c3daae": "Not saved: the file changed on disk",
+  "16eec7ee1df71dec": "有了这个网格，文件就不再是 L-system 了。",
+  "679e40a73761412a": "L-system 是一个 JSON 对象。",
+  "734b30abea0442d9": "L-system 有一个 ruleContexts 列表。",
+  "75e75196344e0fcc": "每个 ruleContexts 都需要规则文本。",
+  "60d4b58b97169564": "其中有一个键出现了两次。",
+  "cd8c6fe2d70069a4": ["无法保存：", ["error"]],
+  "8c38ac3316c3daae": "未保存：文件在磁盘上已更改",
   "448002cbfa68e4ab": "已保存",
-  "63d107bf0667d24e": "Finding the plants that grow this L-system…",
-  "4adb7322e73f247b": ["Not grown: ", ["reason"]],
-  "9bcdb4be027fc49c": ["The growth failed (", ["command"], "): ", ["reason"]],
-  "ca3797f215a657b5": "Grown from your unsaved edits.",
-  "b5a9e4adbeefcd05": "Unsaved edits",
-  "6a9fbfa9afcef2fa": "Plant",
-  "2945d978d411fc7f": "Host plant",
-  "dc0e8fbca71ff42b": "No host",
-  "e91558c7c04da587": "Seed",
-  "992ee745b31e037b": "Generations",
-  "81dd0f769df545d5": "Grow again",
-  "af8cea2fbcdb6b00": ["Drawn in ", ["ms"], " ms"],
-  "d4a898721009c8ae": [["plant"], " at generation ", ["generation"]],
-  "5c7b598821d72f6d": "Growing with the engine…",
-  "1c1e1e08a4a0af68": "Generation",
-  "32bf89499c8103b7": ["Generation ", ["generation"], " (the plant died)"],
-  "203f737bfbb56191": ["Generation ", ["generation"]],
-  "06bea3319b8bc9b1": ["Generation ", ["generation"], " (grows no more)"],
-  "cf5db64e8a003f4d": [
-    "Generation ",
-    ["generation"],
-    " (the render's time ran out before ",
-    ["asked"],
-    ")"
-  ],
+  "63d107bf0667d24e": "正在查找使用此 L-system 生长的植物…",
+  "4adb7322e73f247b": ["未生长：", ["reason"]],
+  "9bcdb4be027fc49c": ["生长失败（", ["command"], "）：", ["reason"]],
+  "ca3797f215a657b5": "根据你尚未保存的编辑生长而成。",
+  "b5a9e4adbeefcd05": "未保存的编辑",
+  "6a9fbfa9afcef2fa": "植物",
+  "2945d978d411fc7f": "宿主植物",
+  "dc0e8fbca71ff42b": "无宿主",
+  "e91558c7c04da587": "种子",
+  "992ee745b31e037b": "代数",
+  "81dd0f769df545d5": "重新生长",
+  "af8cea2fbcdb6b00": ["绘制耗时 ", ["ms"], " 毫秒"],
+  "d4a898721009c8ae": [["plant"], "，第 ", ["generation"], " 代"],
+  "5c7b598821d72f6d": "正在用引擎生长…",
+  "1c1e1e08a4a0af68": "代",
+  "32bf89499c8103b7": ["第 ", ["generation"], " 代（植物已死亡）"],
+  "203f737bfbb56191": ["第 ", ["generation"], " 代"],
+  "06bea3319b8bc9b1": ["第 ", ["generation"], " 代（不再生长）"],
+  "cf5db64e8a003f4d": ["第 ", ["generation"], " 代（渲染在达到 ", ["asked"], " 之前超时）"],
   "79949ebf99b42a65": [
     [
       "segments",
       "plural",
       {
-        "one": [["segments"], " segment"],
-        "other": [["segments"], " segments"]
+        "other": [["segments"], " 个线段"]
       }
     ],
-    ", ",
+    "，",
     [
       "branches",
       "plural",
       {
-        "one": [["branches"], " branch"],
-        "other": [["branches"], " branches"]
+        "other": [["branches"], " 根枝条"]
       }
     ],
-    ", ",
+    "，",
     [
       "leaves",
       "plural",
       {
-        "one": [["leaves"], " leaf"],
-        "other": [["leaves"], " leaves"]
+        "other": [["leaves"], " 片叶子"]
       }
     ],
-    ", ",
+    "，",
     [
       "flowers",
       "plural",
       {
-        "one": [["flowers"], " flower"],
-        "other": [["flowers"], " flowers"]
+        "other": [["flowers"], " 朵花"]
       }
     ],
-    ", ",
+    "，",
     ["fruit"],
-    " fruit"
+    " 个果实"
   ],
   "b14a433153f487bc": [
+    "宽 ",
     ["width"],
-    " cm wide, ",
+    " 厘米，高 ",
     ["height"],
-    " cm tall, roots ",
+    " 厘米，根深 ",
     ["depth"],
-    " cm deep"
+    " 厘米"
   ],
-  "171b0a2fe6f23bb9": "Back to the branch types",
+  "171b0a2fe6f23bb9": "返回枝条类型",
   "75397023910eaf46": "保存",
-  "fab345848779ef3c": "The mesh's edits reach the plant when the mesh is saved.",
-  "d0e6d90982325813": "The L-system's parts",
-  "7be091195562648a": ["Rule context ", ["number"]],
-  "7b675076efd4134b": [["species"], "'s own mesh:"],
-  "ed8fedccc7c0f134": ["Branch type ", ["number"]],
-  "dcdfbb6c1ee8b14b": "The L-system's JSON",
-  "a21f5823b95e8b09": ["Not grown, it is no L-system yet: ", ["error"]],
-  "e484e3e7a37af58d": "Move vertices",
-  "037fdd1a30bf01b9": "Colour triangles",
-  "90ddac44b0b786cf": "Move joints",
-  "2769d6a0e985419c": "Triangle colour",
-  "b6402512295accdc": ["Apply to ", ["count"]],
-  "f76a2d881228b8b8": "Apply colour",
-  "beb5e887d05e6b3a": "Redo",
+  "fab345848779ef3c": "保存网格后，网格的编辑才会作用到植物上。",
+  "d0e6d90982325813": "L-system 的组成部分",
+  "7be091195562648a": ["规则上下文 ", ["number"]],
+  "7b675076efd4134b": [["species"], " 自己的网格："],
+  "ed8fedccc7c0f134": ["枝条类型 ", ["number"]],
+  "dcdfbb6c1ee8b14b": "L-system 的 JSON",
+  "a21f5823b95e8b09": ["未生长，它还不是 L-system：", ["error"]],
+  "e484e3e7a37af58d": "移动顶点",
+  "037fdd1a30bf01b9": "为三角形着色",
+  "90ddac44b0b786cf": "移动关节",
+  "2769d6a0e985419c": "三角形颜色",
+  "b6402512295accdc": ["应用到 ", ["count"], " 个"],
+  "f76a2d881228b8b8": "应用颜色",
+  "beb5e887d05e6b3a": "重做",
   "a292d27b01bbad36": "保存",
-  "1552968c815ad5eb": "The file changed on disk. Reloading drops your unsaved edits. Keeping them means the next save replaces the change on disk.",
-  "3de08fdf6e07de4c": "Reload from disk",
-  "ffabb1ff16b27895": "Keep my edits",
-  "2b901d62afc5f799": "Checking the mesh…",
-  "553d2b1eb24c1bdc": ["The mesh check did not finish (", ["command"], "): ", ["reason"]],
-  "ec5750ad158ad6a6": ["Not checked: ", ["reason"]],
+  "1552968c815ad5eb": "文件在磁盘上已更改。重新加载会丢弃你未保存的编辑。保留编辑则下次保存时会覆盖磁盘上的更改。",
+  "3de08fdf6e07de4c": "从磁盘重新加载",
+  "ffabb1ff16b27895": "保留我的编辑",
+  "2b901d62afc5f799": "正在检查网格…",
+  "553d2b1eb24c1bdc": ["网格检查未完成（", ["command"], "）：", ["reason"]],
+  "ec5750ad158ad6a6": ["未检查：", ["reason"]],
   "dec109e15776766a": [
-    "Checking again. Last check: ",
+    "正在重新检查。上次检查：",
     [
       "errors",
       "plural",
       {
-        "one": [["errors"], " error"],
-        "other": [["errors"], " errors"]
+        "other": [["errors"], " 个错误"]
       }
     ],
-    ", ",
+    "，",
     [
       "warnings",
       "plural",
       {
-        "one": [["warnings"], " warning"],
-        "other": [["warnings"], " warnings"]
+        "other": [["warnings"], " 个警告"]
       }
     ],
-    ", ",
+    "，",
     [
       "notes",
       "plural",
       {
-        "one": [["notes"], " note"],
-        "other": [["notes"], " notes"]
+        "other": [["notes"], " 条备注"]
       }
     ]
   ],
   "1c4afc787a67b318": [
-    "Mesh check: ",
+    "网格检查：",
     [
       "errors",
       "plural",
       {
-        "one": [["errors"], " error"],
-        "other": [["errors"], " errors"]
+        "other": [["errors"], " 个错误"]
       }
     ],
-    ", ",
+    "，",
     [
       "warnings",
       "plural",
       {
-        "one": [["warnings"], " warning"],
-        "other": [["warnings"], " warnings"]
+        "other": [["warnings"], " 个警告"]
       }
     ],
-    ", ",
+    "，",
     [
       "notes",
       "plural",
       {
-        "one": [["notes"], " note"],
-        "other": [["notes"], " notes"]
+        "other": [["notes"], " 条备注"]
       }
     ]
   ],
   "427425c25d197ce2": "已保存",
   "3845aaa0148481de": "编辑",
-  "12f2dd7b2393d348": "Vertices",
-  "e2674702fb3f1629": "Joints",
-  "bc9fc984ccd797cc": "Inverse kinematics",
+  "12f2dd7b2393d348": "顶点",
+  "e2674702fb3f1629": "关节",
+  "bc9fc984ccd797cc": "逆向运动学",
   "48e7d37745e2c8f9": "IK",
-  "b2f478975713911e": "Reset pose",
-  "2ac8231e92fa71f9": "Fit",
-  "7794459d82dd6891": "Save edits",
+  "b2f478975713911e": "重置姿势",
+  "2ac8231e92fa71f9": "适应",
+  "7794459d82dd6891": "保存编辑",
   "b2e7a18d94e49c86": [
     [
       "vertices",
       "plural",
       {
-        "one": [["vertices"], " vertex"],
-        "other": [["vertices"], " vertices"]
+        "other": [["vertices"], " 个顶点"]
       }
     ],
     " · ",
@@ -21832,50 +21810,49 @@
       "triangles",
       "plural",
       {
-        "one": [["triangles"], " triangle"],
-        "other": [["triangles"], " triangles"]
+        "other": [["triangles"], " 个三角形"]
       }
     ]
   ],
   "64c7466fb0260058": [
-    "Mesh editor. Drag vertices or joints, click triangles to select them. ",
+    "网格编辑器。拖动顶点或关节，点击三角形可选中。",
     ["command"],
-    "-Z undoes, ",
+    "-Z 撤销，",
     ["command"],
-    "-S saves."
+    "-S 保存。"
   ],
-  "a4d32311839407cf": "Mesh preview. Drag joints to pose, drag background to pan, scroll to zoom. Select a joint and use arrow keys to pose. Escape resets.",
-  "46baf9f0807d54fb": "Drag the background to pan",
-  "735a555ac3b9a25e": ["Joint ", ["index"]],
-  "6533841d62e0a0a3": "Drag joints to pose",
-  "d8409f538b5592ac": "No skinning weights",
-  "7a90c079864b6a38": "Drag square IK handles to bend limbs",
-  "a14c07a2faee5ef3": "Drag background to pan",
-  "7d2f25edfb7bfcc8": "Scroll to zoom",
-  "e41f4fc8991b1b0d": "Edit to change the mesh",
-  "53dd9efd293d7576": "Preview only",
-  "fa3a65412b96574e": "Drag a vertex to move it with the vertices on the same spot",
-  "7bbd4542b32d2091": "Grey vertices are decals and follow their triangle",
-  "445bfc132246cddb": "Click a triangle to select it",
-  "44d8c80b1c3b47e4": "Shift-click adds or removes",
-  "9b2215e1c3e009f5": "Shift-drag selects an area",
-  "01a1df9d158cb3b8": [["alt"], "-click takes its colour"],
-  "08bff520a0c2b36a": "Drag a joint to move its rest position",
-  "aa3bce8b7015417d": "Shift-drag moves its children too",
-  "9ccd9545e6fd231e": "Outline",
-  "b13759a5e81c79b4": "Filter symbols",
+  "a4d32311839407cf": "网格预览。拖动关节可摆姿势，拖动背景可平移，滚动可缩放。选中关节后可用方向键摆姿势。按 Escape 重置。",
+  "46baf9f0807d54fb": "拖动背景可平移",
+  "735a555ac3b9a25e": ["关节 ", ["index"]],
+  "6533841d62e0a0a3": "拖动关节摆姿势",
+  "d8409f538b5592ac": "没有蒙皮权重",
+  "7a90c079864b6a38": "拖动方形 IK 手柄来弯曲肢体",
+  "a14c07a2faee5ef3": "拖动背景平移",
+  "7d2f25edfb7bfcc8": "滚动缩放",
+  "e41f4fc8991b1b0d": "编辑以更改网格",
+  "53dd9efd293d7576": "仅预览",
+  "fa3a65412b96574e": "拖动顶点时，会连同位于同一位置的顶点一起移动",
+  "7bbd4542b32d2091": "灰色顶点是贴花，会跟随其所在的三角形",
+  "445bfc132246cddb": "点击三角形可选中",
+  "44d8c80b1c3b47e4": "按住 Shift 点击可添加或移除",
+  "9b2215e1c3e009f5": "按住 Shift 拖动可选中一个区域",
+  "01a1df9d158cb3b8": ["按住 ", ["alt"], " 点击可取其颜色"],
+  "08bff520a0c2b36a": "拖动关节可移动其静止位置",
+  "aa3bce8b7015417d": "按住 Shift 拖动会连同子关节一起移动",
+  "9ccd9545e6fd231e": "大纲",
+  "b13759a5e81c79b4": "筛选符号",
   "26397f57054a529f": "大纲",
   "1cf75a1a5665a3db": "没有匹配的符号",
-  "cbb45924d334fbb5": "No unique source/header counterpart found",
-  "40207fc07d8f4cfa": "Unable to open source/header counterpart",
+  "cbb45924d334fbb5": "未找到唯一对应的源文件/头文件",
+  "40207fc07d8f4cfa": "无法打开对应的源文件/头文件",
   "d187df6df0178a0d": "PolyCode 无法确认此工作区。",
   "ccb1b600c46a340c": "适用于 iPhone 和 Android 的 PolyCode 应用",
   "9963c20baa23fa28": "在手机上使用 PolyCode",
-  "69851af6d5b5eb3f": ["Preview is only available in the ", ["app"], " desktop app."],
+  "69851af6d5b5eb3f": ["预览仅在 ", ["app"], " 桌面应用中可用。"],
   "267b8920a286832f": "更新你的 PolyCode 服务器以浏览 pull request。",
-  "1135f3bca8fd228e": "Show a native notification when an agent finishes a turn or asks a question, including while it keeps working. Click it to open the thread.",
-  "be482a79a8838618": "Reset agent notifications to default",
-  "bab06643e05ab9d1": "Agent notifications",
+  "1135f3bca8fd228e": "当智能体完成一轮或提出问题时（包括它仍在继续工作时）显示原生通知。点击通知即可打开会话。",
+  "be482a79a8838618": "将智能体通知重置为默认",
+  "bab06643e05ab9d1": "智能体通知",
   "18e7461755131950": "仍需要访问权限。如果你刚刚授权，请退出并重新打开 PolyCode，然后重试导入。",
   "9c06e8db6ff7456e": "如果授权后权限状态未更新，请退出并重新打开 PolyCode，然后重试导入。",
   "4114bf73ce5ab735": [
@@ -21936,27 +21913,27 @@
   "198b66b324d5af89": "已随 PolyCode 提供，无需下载。",
   "e3bb120432dfcefb": "拖入 PolyCode 或 VS Code .json 文件",
   "6e9b917a18311390": "此提供方已安装，但已停用，无法用于 PolyCode 的新会话。",
-  "c42c5971bd3d37f9": "macOS native desktop alert done finished completion agent notification question input async",
+  "c42c5971bd3d37f9": "macOS 原生 桌面 提醒 完成 结束 智能体 通知 问题 输入 异步",
   "3ad4893385e51174": "PolyCode 首页",
-  "a3e4646cd97fa380": [["title"], ", Flag: ", ["reason"]],
-  "97d169df42076271": ["Flag: ", ["reason"]],
-  "76fe50249102a5bd": "Nest",
-  "3d615a5654967a70": [["provider"], " · no usage limit data yet"],
+  "a3e4646cd97fa380": [["title"], "，标记：", ["reason"]],
+  "97d169df42076271": ["标记：", ["reason"]],
+  "76fe50249102a5bd": "嵌套",
+  "3d615a5654967a70": [["provider"], " · 暂无用量限制数据"],
   "92c36f1d9a5b64bd": [
-    ["count"],
-    " of ",
     ["total"],
-    " accounts have quota · best: ",
+    " 个账号中有 ",
+    ["count"],
+    " 个还有额度 · 最佳：",
     ["account"],
-    ", ",
+    "，",
     ["percent"],
     "%"
   ],
-  "5ba539b85e01876f": "No account has quota left",
-  "82ec5844a645f920": "No data",
-  "55a0f9efc3506455": [["percent"], "% left · ", ["resetsIn"]],
-  "dc2dba10a4ff852d": [["percent"], "% left"],
-  "0ad98a7fdc6e6ff7": [["left"], "% left (", ["used"], "% used)"],
-  "1ad78dedfaa45886": [["provider"], ": ", ["percent"], "% left in total across all plans"],
-  "8309e2dcb300b7c4": [["provider"], ": no usage limit data yet"]
+  "5ba539b85e01876f": "没有账号还有额度",
+  "82ec5844a645f920": "无数据",
+  "55a0f9efc3506455": ["剩余 ", ["percent"], "% · ", ["resetsIn"]],
+  "dc2dba10a4ff852d": ["剩余 ", ["percent"], "%"],
+  "0ad98a7fdc6e6ff7": ["剩余 ", ["left"], "%（已用 ", ["used"], "%）"],
+  "1ad78dedfaa45886": [["provider"], "：所有套餐合计剩余 ", ["percent"], "%"],
+  "8309e2dcb300b7c4": [["provider"], "：暂无用量限制数据"]
 }

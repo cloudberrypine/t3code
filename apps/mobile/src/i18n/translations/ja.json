@@ -13222,8 +13222,7 @@
       "count",
       "plural",
       {
-        "one": ["Watching ", ["count"], " command"],
-        "other": ["Watching ", ["count"], " commands"]
+        "other": [["count"], " 件のコマンドを監視中"]
       }
     ]
   ],
@@ -13232,8 +13231,7 @@
       "count",
       "plural",
       {
-        "one": ["Tried to watch ", ["count"], " command"],
-        "other": ["Tried to watch ", ["count"], " commands"]
+        "other": [["count"], " 件のコマンドの監視を試みました"]
       }
     ]
   ],
@@ -13242,8 +13240,7 @@
       "count",
       "plural",
       {
-        "one": ["Stopped watching ", ["count"], " command"],
-        "other": ["Stopped watching ", ["count"], " commands"]
+        "other": [["count"], " 件のコマンドの監視を停止しました"]
       }
     ]
   ],
@@ -13252,8 +13249,7 @@
       "count",
       "plural",
       {
-        "one": ["Tried to stop watching ", ["count"], " command"],
-        "other": ["Tried to stop watching ", ["count"], " commands"]
+        "other": [["count"], " 件のコマンドの監視停止を試みました"]
       }
     ]
   ],
@@ -13262,8 +13258,7 @@
       "count",
       "plural",
       {
-        "one": ["Listed command watches ", ["count"], " time"],
-        "other": ["Listed command watches ", ["count"], " times"]
+        "other": ["コマンド監視を ", ["count"], " 回一覧表示しました"]
       }
     ]
   ],
@@ -13272,8 +13267,7 @@
       "count",
       "plural",
       {
-        "one": ["Tried to list command watches ", ["count"], " time"],
-        "other": ["Tried to list command watches ", ["count"], " times"]
+        "other": ["コマンド監視の一覧表示を ", ["count"], " 回試みました"]
       }
     ]
   ],
@@ -13282,21 +13276,21 @@
     ["environment"],
     " で実行中の PolyCode は、この端末で localhost ページを開けないバージョンです。そちらで更新してから、もう一度お試しください。"
   ],
-  "668000e62a13a117": "Front matter",
+  "668000e62a13a117": "フロントマター",
   "50d9b20f7aa3277f": "Issue を参照するには、環境の PolyCode サーバーを更新してください。",
-  "5d2c8054cda909f6": "Play web build (checking)",
-  "19af19bf5e95dc67": "Play web build",
+  "5d2c8054cda909f6": "Web ビルドをプレイ (確認中)",
+  "19af19bf5e95dc67": "Web ビルドをプレイ",
   "3012b72396ec24e5": "PolyCode です。エージェントの応答を読み上げる準備ができました。",
   "2f5402837a921041": "PolyCode から送信",
-  "a3e4646cd97fa380": [["title"], ", Flag: ", ["reason"]],
-  "97d169df42076271": ["Flag: ", ["reason"]],
-  "f99d889fd05c89c3": [["provider"], " usage, unavailable"],
-  "ae969a1ab4267099": [["provider"], " usage, ", ["remaining"], "% left in total across all plans"],
-  "6c7904435232f285": [["provider"], " usage, ", ["remaining"], "% left"],
-  "1c3adf35b247f8b1": "Shows usage limits and reset times",
-  "d6164b995fea0687": "Dismiss usage details",
-  "f9a17df361fadc0e": [["provider"], " usage limits"],
-  "b80db5686e2dd18a": [["provider"], ": no usage limit data yet: ", ["reason"]],
-  "69179f5b3bf01d7d": ["No usage limit data yet: ", ["reason"]],
+  "a3e4646cd97fa380": [["title"], "、フラグ: ", ["reason"]],
+  "97d169df42076271": ["フラグ: ", ["reason"]],
+  "f99d889fd05c89c3": [["provider"], " の使用量、利用不可"],
+  "ae969a1ab4267099": [["provider"], " の使用量、すべてのプラン合計で残り ", ["remaining"], "%"],
+  "6c7904435232f285": [["provider"], " の使用量、残り ", ["remaining"], "%"],
+  "1c3adf35b247f8b1": "使用量の上限とリセット時刻を表示します",
+  "d6164b995fea0687": "使用量の詳細を閉じる",
+  "f9a17df361fadc0e": [["provider"], " の使用量の上限"],
+  "b80db5686e2dd18a": [["provider"], ": 使用量の上限のデータはまだありません: ", ["reason"]],
+  "69179f5b3bf01d7d": ["使用量の上限のデータはまだありません: ", ["reason"]],
   "b1946512898568a0": "環境で文字起こしするには PolyCode を更新してください。"
 }

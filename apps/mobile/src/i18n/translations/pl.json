@@ -15082,8 +15082,10 @@
       "count",
       "plural",
       {
-        "one": ["Watching ", ["count"], " command"],
-        "other": ["Watching ", ["count"], " commands"]
+        "few": ["Obserwowanie ", ["count"], " poleceń"],
+        "many": ["Obserwowanie ", ["count"], " poleceń"],
+        "one": ["Obserwowanie ", ["count"], " polecenia"],
+        "other": ["Obserwowanie ", ["count"], " poleceń"]
       }
     ]
   ],
@@ -15092,8 +15094,10 @@
       "count",
       "plural",
       {
-        "one": ["Tried to watch ", ["count"], " command"],
-        "other": ["Tried to watch ", ["count"], " commands"]
+        "few": ["Próba obserwowania ", ["count"], " poleceń"],
+        "many": ["Próba obserwowania ", ["count"], " poleceń"],
+        "one": ["Próba obserwowania ", ["count"], " polecenia"],
+        "other": ["Próba obserwowania ", ["count"], " poleceń"]
       }
     ]
   ],
@@ -15102,8 +15106,10 @@
       "count",
       "plural",
       {
-        "one": ["Stopped watching ", ["count"], " command"],
-        "other": ["Stopped watching ", ["count"], " commands"]
+        "few": ["Zakończono obserwowanie ", ["count"], " poleceń"],
+        "many": ["Zakończono obserwowanie ", ["count"], " poleceń"],
+        "one": ["Zakończono obserwowanie ", ["count"], " polecenia"],
+        "other": ["Zakończono obserwowanie ", ["count"], " poleceń"]
       }
     ]
   ],
@@ -15112,8 +15118,10 @@
       "count",
       "plural",
       {
-        "one": ["Tried to stop watching ", ["count"], " command"],
-        "other": ["Tried to stop watching ", ["count"], " commands"]
+        "few": ["Próba zakończenia obserwowania ", ["count"], " poleceń"],
+        "many": ["Próba zakończenia obserwowania ", ["count"], " poleceń"],
+        "one": ["Próba zakończenia obserwowania ", ["count"], " polecenia"],
+        "other": ["Próba zakończenia obserwowania ", ["count"], " poleceń"]
       }
     ]
   ],
@@ -15122,8 +15130,10 @@
       "count",
       "plural",
       {
-        "one": ["Listed command watches ", ["count"], " time"],
-        "other": ["Listed command watches ", ["count"], " times"]
+        "few": ["Wyświetlono listę obserwowanych poleceń ", ["count"], " razy"],
+        "many": ["Wyświetlono listę obserwowanych poleceń ", ["count"], " razy"],
+        "one": ["Wyświetlono listę obserwowanych poleceń ", ["count"], " raz"],
+        "other": ["Wyświetlono listę obserwowanych poleceń ", ["count"], " razy"]
       }
     ]
   ],
@@ -15132,8 +15142,10 @@
       "count",
       "plural",
       {
-        "one": ["Tried to list command watches ", ["count"], " time"],
-        "other": ["Tried to list command watches ", ["count"], " times"]
+        "few": ["Próbowano wyświetlić listę obserwowanych poleceń ", ["count"], " razy"],
+        "many": ["Próbowano wyświetlić listę obserwowanych poleceń ", ["count"], " razy"],
+        "one": ["Próbowano wyświetlić listę obserwowanych poleceń ", ["count"], " raz"],
+        "other": ["Próbowano wyświetlić listę obserwowanych poleceń ", ["count"], " razy"]
       }
     ]
   ],
@@ -15144,19 +15156,25 @@
   ],
   "668000e62a13a117": "Front matter",
   "50d9b20f7aa3277f": "Zaktualizuj serwer PolyCode środowiska, aby przeglądać zgłoszenia.",
-  "5d2c8054cda909f6": "Play web build (checking)",
-  "19af19bf5e95dc67": "Play web build",
+  "5d2c8054cda909f6": "Zagraj w wersję webową (sprawdzanie)",
+  "19af19bf5e95dc67": "Zagraj w wersję webową",
   "3012b72396ec24e5": "To jest PolyCode. Odpowiedź Twojego agenta jest gotowa do przeczytania na głos.",
   "2f5402837a921041": "Wysłane przez PolyCode",
-  "a3e4646cd97fa380": [["title"], ", Flag: ", ["reason"]],
-  "97d169df42076271": ["Flag: ", ["reason"]],
-  "f99d889fd05c89c3": [["provider"], " usage, unavailable"],
-  "ae969a1ab4267099": [["provider"], " usage, ", ["remaining"], "% left in total across all plans"],
-  "6c7904435232f285": [["provider"], " usage, ", ["remaining"], "% left"],
-  "1c3adf35b247f8b1": "Shows usage limits and reset times",
-  "d6164b995fea0687": "Dismiss usage details",
-  "f9a17df361fadc0e": [["provider"], " usage limits"],
-  "b80db5686e2dd18a": [["provider"], ": no usage limit data yet: ", ["reason"]],
-  "69179f5b3bf01d7d": ["No usage limit data yet: ", ["reason"]],
+  "a3e4646cd97fa380": [["title"], ", flaga: ", ["reason"]],
+  "97d169df42076271": ["Flaga: ", ["reason"]],
+  "f99d889fd05c89c3": ["Użycie ", ["provider"], ", niedostępne"],
+  "ae969a1ab4267099": [
+    "Użycie ",
+    ["provider"],
+    ", łącznie pozostało ",
+    ["remaining"],
+    "% we wszystkich planach"
+  ],
+  "6c7904435232f285": ["Użycie ", ["provider"], ", pozostało ", ["remaining"], "%"],
+  "1c3adf35b247f8b1": "Pokazuje limity użycia i czasy resetu",
+  "d6164b995fea0687": "Zamknij szczegóły użycia",
+  "f9a17df361fadc0e": ["Limity użycia ", ["provider"]],
+  "b80db5686e2dd18a": [["provider"], ": brak jeszcze danych o limitach użycia: ", ["reason"]],
+  "69179f5b3bf01d7d": ["Brak jeszcze danych o limitach użycia: ", ["reason"]],
   "b1946512898568a0": "Zaktualizuj PolyCode, aby transkrybować na środowisku."
 }

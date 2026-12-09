@@ -22041,8 +22041,7 @@
       "count",
       "plural",
       {
-        "one": ["Watching ", ["count"], " command"],
-        "other": ["Watching ", ["count"], " commands"]
+        "other": [["count"], " 件のコマンドを監視中"]
       }
     ]
   ],
@@ -22051,8 +22050,7 @@
       "count",
       "plural",
       {
-        "one": ["Tried to watch ", ["count"], " command"],
-        "other": ["Tried to watch ", ["count"], " commands"]
+        "other": [["count"], " 件のコマンドの監視を試みました"]
       }
     ]
   ],
@@ -22061,8 +22059,7 @@
       "count",
       "plural",
       {
-        "one": ["Stopped watching ", ["count"], " command"],
-        "other": ["Stopped watching ", ["count"], " commands"]
+        "other": [["count"], " 件のコマンドの監視を停止しました"]
       }
     ]
   ],
@@ -22071,8 +22068,7 @@
       "count",
       "plural",
       {
-        "one": ["Tried to stop watching ", ["count"], " command"],
-        "other": ["Tried to stop watching ", ["count"], " commands"]
+        "other": [["count"], " 件のコマンドの監視停止を試みました"]
       }
     ]
   ],
@@ -22081,8 +22077,7 @@
       "count",
       "plural",
       {
-        "one": ["Listed command watches ", ["count"], " time"],
-        "other": ["Listed command watches ", ["count"], " times"]
+        "other": ["コマンド監視を ", ["count"], " 回一覧表示しました"]
       }
     ]
   ],
@@ -22091,8 +22086,7 @@
       "count",
       "plural",
       {
-        "one": ["Tried to list command watches ", ["count"], " time"],
-        "other": ["Tried to list command watches ", ["count"], " times"]
+        "other": ["コマンド監視の一覧表示を ", ["count"], " 回試みました"]
       }
     ]
   ],
@@ -22104,9 +22098,13 @@
     ["arch"],
     " にリレークライアントを自動インストールできません。"
   ],
-  "915ed1d38a5aeb4b": "Large diffs show one file at a time from the file tree",
+  "915ed1d38a5aeb4b": "大きな差分はファイルツリーから 1 ファイルずつ表示されます",
   "66a9913429f0f0c7": "エージェントはあなたのコンピューターで実行されます。まずそのコンピューターで PolyCode を起動してください。",
-  "3e14513227a303ea": ["Browser previews are only available in the ", ["app"], " desktop app."],
+  "3e14513227a303ea": [
+    "ブラウザープレビューは ",
+    ["app"],
+    " デスクトップアプリでのみ利用できます。"
+  ],
   "448692fc1d9b74e1": [
     ["servers"],
     " の PolyCode デスクトップアプリを更新しますか？それらのマシンでアプリが終了し、再起動します。"
@@ -22117,15 +22115,15 @@
   ],
   "d01cbbcbbb3545c6": "上へ移動",
   "020d18c320e5dd3f": "下へ移動",
-  "8731711799fdeb5f": "Show nested threads",
-  "7c485f9cded8b968": "Hide nested threads",
-  "d7fe17b9382c0ac7": "Nested thread needs attention",
-  "8b967a5b73ac9c9e": "Nested thread failed",
-  "8f803d6314c2d830": "Nested thread working",
-  "88739144c2a4892c": "Nested thread done",
-  "70a5dd54449a078e": "Failed to ungroup thread",
-  "29b2f86ad3a7f43e": "Failed to group thread",
-  "f5c1d2b0d7f4cc20": "Clear flag",
+  "8731711799fdeb5f": "ネストされたスレッドを表示",
+  "7c485f9cded8b968": "ネストされたスレッドを非表示",
+  "d7fe17b9382c0ac7": "ネストされたスレッドの確認が必要です",
+  "8b967a5b73ac9c9e": "ネストされたスレッドが失敗しました",
+  "8f803d6314c2d830": "ネストされたスレッドが作業中です",
+  "88739144c2a4892c": "ネストされたスレッドが完了しました",
+  "70a5dd54449a078e": "スレッドのグループ解除に失敗しました",
+  "29b2f86ad3a7f43e": "スレッドのグループ化に失敗しました",
+  "f5c1d2b0d7f4cc20": "フラグを解除",
   "7a537f9db18967ef": "この Mac は Apple Silicon ですが、PolyCode はまだ Rosetta で Intel ビルドを実行しています。ネイティブの Apple Silicon ビルドに切り替えるには、利用可能な更新をダウンロードしてください。",
   "0da194fa1d3fbdd9": "この Mac は Apple Silicon ですが、PolyCode はまだ Rosetta で Intel ビルドを実行しています。ダウンロードした Apple Silicon ビルドをインストールするには再起動してください。",
   "6036de343a6c9b22": "この Mac は Apple Silicon ですが、PolyCode はまだ Rosetta で Intel ビルドを実行しています。次回のアプリ更新でネイティブの Apple Silicon ビルドに置き換えられます。",
@@ -22135,21 +22133,25 @@
     " をインストールして PolyCode を再起動しますか？\n\n実行中のタスクはすべて中断されます。準備ができていることを確認してから続行してください。"
   ],
   "7eab7ac1ffd830a0": "更新をインストールして PolyCode を再起動しますか？\n\n実行中のタスクはすべて中断されます。準備ができていることを確認してから続行してください。",
-  "7d7ac887e18608c0": "Move to top level",
-  "7a50be44dbf47f29": "Move under",
-  "b7f926ebc7b5dd6b": "Show under",
-  "bfe87d83229caeba": "No definition found",
-  "2dbbc5c155258385": "Unable to open definition",
+  "7d7ac887e18608c0": "最上位に移動",
+  "7a50be44dbf47f29": "次の下に移動",
+  "b7f926ebc7b5dd6b": "次の下に表示",
+  "bfe87d83229caeba": "定義が見つかりません",
+  "2dbbc5c155258385": "定義を開けません",
   "2e143779dfac6353": "PolyCode はプロジェクトを追加できませんでした。",
   "c24df2fa1391f2af": "アプリ内プレビューを使うには、デスクトップアプリで PolyCode を開いてください。",
-  "271dc41cb772cc29": "Mesh",
-  "c28e46f4bc7ab86c": "Loading mesh…",
-  "1ffbd1df60d7bf17": "Mesh file is over 4 MB",
-  "66eb7b0793462512": "Not a Polyzonia mesh",
-  "19af19bf5e95dc67": "Play web build",
-  "d1bd9f7696d3eb6a": "Checking the play server…",
-  "c1bb87397170a08a": ["Play web build (", ["shortcut"], ")"],
-  "3e94846abe6b86bc": ["Update this environment's ", ["app"], " server to browse pull requests."],
+  "271dc41cb772cc29": "メッシュ",
+  "c28e46f4bc7ab86c": "メッシュを読み込み中…",
+  "1ffbd1df60d7bf17": "メッシュファイルが 4 MB を超えています",
+  "66eb7b0793462512": "Polyzonia のメッシュではありません",
+  "19af19bf5e95dc67": "Web ビルドをプレイ",
+  "d1bd9f7696d3eb6a": "プレイサーバーを確認中…",
+  "c1bb87397170a08a": ["Web ビルドをプレイ (", ["shortcut"], ")"],
+  "3e94846abe6b86bc": [
+    "プルリクエストを閲覧するには、この環境の ",
+    ["app"],
+    " サーバーを更新してください。"
+  ],
   "2674db51a3e670ac": "プッシュ通知とライブアクティビティを受け取るには、スマートフォンに PolyCode をインストールして T3 Connect にサインインしてください。",
   "c4f4c66a54262cc4": "PolyCode は、T3 Connect 経由で安全にアクセスできるよう、この環境を準備しています。",
   "c0e4ac6b2248c4c9": "この環境を T3 Connect 経由で利用できるようにするには、リレークライアントが必要です。",
@@ -22174,205 +22176,195 @@
     },
     " が要求するパスワードまたは確認コードを入力してください。PolyCode は応答をローカルの SSH プロセスに渡し、このホストで再利用するためにメモリに保持します。ディスクには書き込みません。"
   ],
-  "e4321c90b4d3d787": "Search changed files",
-  "31df4a33f706d88a": "Unable to load definition source. Refresh the diff and try again.",
-  "6410430b97709cb2": "YAML front matter",
-  "4c5579a8abbd02b7": "Front matter",
-  "abc8133e43d62179": "Show JSON source",
-  "014b947f46575f0e": "Show mesh preview",
-  "5623a0f113266e5e": "Show L-system view",
-  "15ab7d49c9370535": ["Edit the mesh ", ["name"]],
-  "f26b22ab32ba609f": ["Open the mesh ", ["name"]],
-  "65b7c1dc5e454607": "Not a split mesh's name",
-  "55ceb28f82df8fbf": "Not in this checkout",
-  "14c61fd9800a8fb9": "A mesh of no triangles",
+  "e4321c90b4d3d787": "変更されたファイルを検索",
+  "31df4a33f706d88a": "定義のソースを読み込めません。差分を更新してからもう一度お試しください。",
+  "6410430b97709cb2": "YAML フロントマター",
+  "4c5579a8abbd02b7": "フロントマター",
+  "abc8133e43d62179": "JSON ソースを表示",
+  "014b947f46575f0e": "メッシュのプレビューを表示",
+  "5623a0f113266e5e": "L-system ビューを表示",
+  "15ab7d49c9370535": ["メッシュ ", ["name"], " を編集"],
+  "f26b22ab32ba609f": ["メッシュ ", ["name"], " を開く"],
+  "65b7c1dc5e454607": "分割メッシュの名前ではありません",
+  "55ceb28f82df8fbf": "このチェックアウトにはありません",
+  "14c61fd9800a8fb9": "三角形のないメッシュ",
   "c56abd54f1d3eb55": "開く",
-  "a6a0dab31b59b2a6": "None. Add entries in the JSON tab.",
-  "b7cb890a8235db06": [["name"], " color"],
-  "dba0ea1eb9e66151": "A mesh of no triangles. Edit it in the JSON tab.",
-  "dcd009601d90e642": "No mesh",
-  "fdd84b7633150ae6": "Rules",
-  "3c372ccfa3c9fa94": "Growth",
-  "c3298922d79ac249": "Branch types",
+  "a6a0dab31b59b2a6": "なし。JSON タブでエントリを追加してください。",
+  "b7cb890a8235db06": [["name"], " の色"],
+  "dba0ea1eb9e66151": "三角形のないメッシュです。JSON タブで編集してください。",
+  "dcd009601d90e642": "メッシュなし",
+  "fdd84b7633150ae6": "ルール",
+  "3c372ccfa3c9fa94": "成長",
+  "c3298922d79ac249": "枝の種類",
   "7d408877c043bdfc": "JSON",
-  "16eec7ee1df71dec": "The mesh would make the file no L-system.",
-  "679e40a73761412a": "An L-system is a JSON object.",
-  "734b30abea0442d9": "An L-system has a list of ruleContexts.",
-  "75e75196344e0fcc": "Each of its ruleContexts needs a rule text.",
-  "60d4b58b97169564": "It holds a key twice.",
-  "cd8c6fe2d70069a4": ["Could not save: ", ["error"]],
-  "8c38ac3316c3daae": "Not saved: the file changed on disk",
+  "16eec7ee1df71dec": "このメッシュではファイルが L-system ではなくなります。",
+  "679e40a73761412a": "L-system は JSON オブジェクトです。",
+  "734b30abea0442d9": "L-system には ruleContexts のリストがあります。",
+  "75e75196344e0fcc": "各 ruleContexts にはルールのテキストが必要です。",
+  "60d4b58b97169564": "同じキーが 2 回含まれています。",
+  "cd8c6fe2d70069a4": ["保存できませんでした: ", ["error"]],
+  "8c38ac3316c3daae": "保存されていません: ファイルがディスク上で変更されました",
   "448002cbfa68e4ab": "保存しました",
-  "63d107bf0667d24e": "Finding the plants that grow this L-system…",
-  "4adb7322e73f247b": ["Not grown: ", ["reason"]],
-  "9bcdb4be027fc49c": ["The growth failed (", ["command"], "): ", ["reason"]],
-  "ca3797f215a657b5": "Grown from your unsaved edits.",
-  "b5a9e4adbeefcd05": "Unsaved edits",
-  "6a9fbfa9afcef2fa": "Plant",
-  "2945d978d411fc7f": "Host plant",
-  "dc0e8fbca71ff42b": "No host",
-  "e91558c7c04da587": "Seed",
-  "992ee745b31e037b": "Generations",
-  "81dd0f769df545d5": "Grow again",
-  "af8cea2fbcdb6b00": ["Drawn in ", ["ms"], " ms"],
-  "d4a898721009c8ae": [["plant"], " at generation ", ["generation"]],
-  "5c7b598821d72f6d": "Growing with the engine…",
-  "1c1e1e08a4a0af68": "Generation",
-  "32bf89499c8103b7": ["Generation ", ["generation"], " (the plant died)"],
-  "203f737bfbb56191": ["Generation ", ["generation"]],
-  "06bea3319b8bc9b1": ["Generation ", ["generation"], " (grows no more)"],
+  "63d107bf0667d24e": "この L-system で育つ植物を探しています…",
+  "4adb7322e73f247b": ["成長しませんでした: ", ["reason"]],
+  "9bcdb4be027fc49c": ["成長に失敗しました (", ["command"], "): ", ["reason"]],
+  "ca3797f215a657b5": "未保存の編集から成長させました。",
+  "b5a9e4adbeefcd05": "未保存の編集",
+  "6a9fbfa9afcef2fa": "植物",
+  "2945d978d411fc7f": "宿主の植物",
+  "dc0e8fbca71ff42b": "宿主なし",
+  "e91558c7c04da587": "シード",
+  "992ee745b31e037b": "世代",
+  "81dd0f769df545d5": "もう一度成長させる",
+  "af8cea2fbcdb6b00": [["ms"], " ms で描画"],
+  "d4a898721009c8ae": [["plant"], " 第 ", ["generation"], " 世代"],
+  "5c7b598821d72f6d": "エンジンで成長中…",
+  "1c1e1e08a4a0af68": "世代",
+  "32bf89499c8103b7": ["第 ", ["generation"], " 世代 (植物が枯れました)"],
+  "203f737bfbb56191": ["第 ", ["generation"], " 世代"],
+  "06bea3319b8bc9b1": ["第 ", ["generation"], " 世代 (これ以上成長しません)"],
   "cf5db64e8a003f4d": [
-    "Generation ",
+    "第 ",
     ["generation"],
-    " (the render's time ran out before ",
+    " 世代 (",
     ["asked"],
-    ")"
+    " に達する前にレンダリングの制限時間が切れました)"
   ],
   "79949ebf99b42a65": [
     [
       "segments",
       "plural",
       {
-        "one": [["segments"], " segment"],
-        "other": [["segments"], " segments"]
+        "other": [["segments"], " セグメント"]
       }
     ],
-    ", ",
+    "、",
     [
       "branches",
       "plural",
       {
-        "one": [["branches"], " branch"],
-        "other": [["branches"], " branches"]
+        "other": [["branches"], " 本の枝"]
       }
     ],
-    ", ",
+    "、",
     [
       "leaves",
       "plural",
       {
-        "one": [["leaves"], " leaf"],
-        "other": [["leaves"], " leaves"]
+        "other": [["leaves"], " 枚の葉"]
       }
     ],
-    ", ",
+    "、",
     [
       "flowers",
       "plural",
       {
-        "one": [["flowers"], " flower"],
-        "other": [["flowers"], " flowers"]
+        "other": [["flowers"], " 個の花"]
       }
     ],
-    ", ",
+    "、果実 ",
     ["fruit"],
-    " fruit"
+    " 個"
   ],
   "b14a433153f487bc": [
+    "幅 ",
     ["width"],
-    " cm wide, ",
+    " cm、高さ ",
     ["height"],
-    " cm tall, roots ",
+    " cm、根の深さ ",
     ["depth"],
-    " cm deep"
+    " cm"
   ],
-  "171b0a2fe6f23bb9": "Back to the branch types",
+  "171b0a2fe6f23bb9": "枝の種類に戻る",
   "75397023910eaf46": "保存",
-  "fab345848779ef3c": "The mesh's edits reach the plant when the mesh is saved.",
-  "d0e6d90982325813": "The L-system's parts",
-  "7be091195562648a": ["Rule context ", ["number"]],
-  "7b675076efd4134b": [["species"], "'s own mesh:"],
-  "ed8fedccc7c0f134": ["Branch type ", ["number"]],
-  "dcdfbb6c1ee8b14b": "The L-system's JSON",
-  "a21f5823b95e8b09": ["Not grown, it is no L-system yet: ", ["error"]],
-  "e484e3e7a37af58d": "Move vertices",
-  "037fdd1a30bf01b9": "Colour triangles",
-  "90ddac44b0b786cf": "Move joints",
-  "2769d6a0e985419c": "Triangle colour",
-  "b6402512295accdc": ["Apply to ", ["count"]],
-  "f76a2d881228b8b8": "Apply colour",
-  "beb5e887d05e6b3a": "Redo",
+  "fab345848779ef3c": "メッシュの編集は、メッシュを保存すると植物に反映されます。",
+  "d0e6d90982325813": "L-system の構成要素",
+  "7be091195562648a": ["ルールコンテキスト ", ["number"]],
+  "7b675076efd4134b": [["species"], " 専用のメッシュ:"],
+  "ed8fedccc7c0f134": ["枝の種類 ", ["number"]],
+  "dcdfbb6c1ee8b14b": "L-system の JSON",
+  "a21f5823b95e8b09": ["成長しませんでした。まだ L-system ではありません: ", ["error"]],
+  "e484e3e7a37af58d": "頂点を移動",
+  "037fdd1a30bf01b9": "三角形に色を付ける",
+  "90ddac44b0b786cf": "関節を移動",
+  "2769d6a0e985419c": "三角形の色",
+  "b6402512295accdc": [["count"], " 件に適用"],
+  "f76a2d881228b8b8": "色を適用",
+  "beb5e887d05e6b3a": "やり直す",
   "a292d27b01bbad36": "保存",
-  "1552968c815ad5eb": "The file changed on disk. Reloading drops your unsaved edits. Keeping them means the next save replaces the change on disk.",
-  "3de08fdf6e07de4c": "Reload from disk",
-  "ffabb1ff16b27895": "Keep my edits",
-  "2b901d62afc5f799": "Checking the mesh…",
-  "553d2b1eb24c1bdc": ["The mesh check did not finish (", ["command"], "): ", ["reason"]],
-  "ec5750ad158ad6a6": ["Not checked: ", ["reason"]],
+  "1552968c815ad5eb": "ファイルがディスク上で変更されました。再読み込みすると未保存の編集は破棄されます。編集を残すと、次の保存でディスク上の変更が置き換えられます。",
+  "3de08fdf6e07de4c": "ディスクから再読み込み",
+  "ffabb1ff16b27895": "自分の編集を残す",
+  "2b901d62afc5f799": "メッシュを確認中…",
+  "553d2b1eb24c1bdc": ["メッシュの確認が完了しませんでした (", ["command"], "): ", ["reason"]],
+  "ec5750ad158ad6a6": ["確認されていません: ", ["reason"]],
   "dec109e15776766a": [
-    "Checking again. Last check: ",
+    "再確認中。前回の確認: ",
     [
       "errors",
       "plural",
       {
-        "one": [["errors"], " error"],
-        "other": [["errors"], " errors"]
+        "other": ["エラー ", ["errors"], " 件"]
       }
     ],
-    ", ",
+    "、",
     [
       "warnings",
       "plural",
       {
-        "one": [["warnings"], " warning"],
-        "other": [["warnings"], " warnings"]
+        "other": ["警告 ", ["warnings"], " 件"]
       }
     ],
-    ", ",
+    "、",
     [
       "notes",
       "plural",
       {
-        "one": [["notes"], " note"],
-        "other": [["notes"], " notes"]
+        "other": ["メモ ", ["notes"], " 件"]
       }
     ]
   ],
   "1c4afc787a67b318": [
-    "Mesh check: ",
+    "メッシュの確認: ",
     [
       "errors",
       "plural",
       {
-        "one": [["errors"], " error"],
-        "other": [["errors"], " errors"]
+        "other": ["エラー ", ["errors"], " 件"]
       }
     ],
-    ", ",
+    "、",
     [
       "warnings",
       "plural",
       {
-        "one": [["warnings"], " warning"],
-        "other": [["warnings"], " warnings"]
+        "other": ["警告 ", ["warnings"], " 件"]
       }
     ],
-    ", ",
+    "、",
     [
       "notes",
       "plural",
       {
-        "one": [["notes"], " note"],
-        "other": [["notes"], " notes"]
+        "other": ["メモ ", ["notes"], " 件"]
       }
     ]
   ],
   "427425c25d197ce2": "保存しました",
   "3845aaa0148481de": "編集",
-  "12f2dd7b2393d348": "Vertices",
-  "e2674702fb3f1629": "Joints",
-  "bc9fc984ccd797cc": "Inverse kinematics",
+  "12f2dd7b2393d348": "頂点",
+  "e2674702fb3f1629": "関節",
+  "bc9fc984ccd797cc": "逆運動学",
   "48e7d37745e2c8f9": "IK",
-  "b2f478975713911e": "Reset pose",
-  "2ac8231e92fa71f9": "Fit",
-  "7794459d82dd6891": "Save edits",
+  "b2f478975713911e": "ポーズをリセット",
+  "2ac8231e92fa71f9": "フィット",
+  "7794459d82dd6891": "編集を保存",
   "b2e7a18d94e49c86": [
     [
       "vertices",
       "plural",
       {
-        "one": [["vertices"], " vertex"],
-        "other": [["vertices"], " vertices"]
+        "other": ["頂点 ", ["vertices"], " 個"]
       }
     ],
     " · ",
@@ -22380,50 +22372,49 @@
       "triangles",
       "plural",
       {
-        "one": [["triangles"], " triangle"],
-        "other": [["triangles"], " triangles"]
+        "other": ["三角形 ", ["triangles"], " 個"]
       }
     ]
   ],
   "64c7466fb0260058": [
-    "Mesh editor. Drag vertices or joints, click triangles to select them. ",
+    "メッシュエディター。頂点や関節をドラッグし、三角形をクリックして選択します。",
     ["command"],
-    "-Z undoes, ",
+    "-Z で元に戻し、",
     ["command"],
-    "-S saves."
+    "-S で保存します。"
   ],
-  "a4d32311839407cf": "Mesh preview. Drag joints to pose, drag background to pan, scroll to zoom. Select a joint and use arrow keys to pose. Escape resets.",
-  "46baf9f0807d54fb": "Drag the background to pan",
-  "735a555ac3b9a25e": ["Joint ", ["index"]],
-  "6533841d62e0a0a3": "Drag joints to pose",
-  "d8409f538b5592ac": "No skinning weights",
-  "7a90c079864b6a38": "Drag square IK handles to bend limbs",
-  "a14c07a2faee5ef3": "Drag background to pan",
-  "7d2f25edfb7bfcc8": "Scroll to zoom",
-  "e41f4fc8991b1b0d": "Edit to change the mesh",
-  "53dd9efd293d7576": "Preview only",
-  "fa3a65412b96574e": "Drag a vertex to move it with the vertices on the same spot",
-  "7bbd4542b32d2091": "Grey vertices are decals and follow their triangle",
-  "445bfc132246cddb": "Click a triangle to select it",
-  "44d8c80b1c3b47e4": "Shift-click adds or removes",
-  "9b2215e1c3e009f5": "Shift-drag selects an area",
-  "01a1df9d158cb3b8": [["alt"], "-click takes its colour"],
-  "08bff520a0c2b36a": "Drag a joint to move its rest position",
-  "aa3bce8b7015417d": "Shift-drag moves its children too",
-  "9ccd9545e6fd231e": "Outline",
-  "b13759a5e81c79b4": "Filter symbols",
+  "a4d32311839407cf": "メッシュのプレビュー。関節をドラッグしてポーズを付け、背景をドラッグして移動、スクロールでズームします。関節を選択して矢印キーでもポーズを付けられます。Escape でリセットします。",
+  "46baf9f0807d54fb": "背景をドラッグして移動",
+  "735a555ac3b9a25e": ["関節 ", ["index"]],
+  "6533841d62e0a0a3": "関節をドラッグしてポーズを付ける",
+  "d8409f538b5592ac": "スキニングウェイトなし",
+  "7a90c079864b6a38": "四角い IK ハンドルをドラッグして四肢を曲げる",
+  "a14c07a2faee5ef3": "背景をドラッグして移動",
+  "7d2f25edfb7bfcc8": "スクロールでズーム",
+  "e41f4fc8991b1b0d": "編集してメッシュを変更",
+  "53dd9efd293d7576": "プレビューのみ",
+  "fa3a65412b96574e": "頂点をドラッグすると、同じ位置にある頂点と一緒に移動します",
+  "7bbd4542b32d2091": "グレーの頂点はデカールで、三角形に追従します",
+  "445bfc132246cddb": "三角形をクリックして選択",
+  "44d8c80b1c3b47e4": "Shift + クリックで追加または削除",
+  "9b2215e1c3e009f5": "Shift + ドラッグで範囲を選択",
+  "01a1df9d158cb3b8": [["alt"], " + クリックでその色を取得"],
+  "08bff520a0c2b36a": "関節をドラッグして基準位置を移動",
+  "aa3bce8b7015417d": "Shift + ドラッグで子も一緒に移動",
+  "9ccd9545e6fd231e": "アウトライン",
+  "b13759a5e81c79b4": "シンボルをフィルター",
   "26397f57054a529f": "アウトライン",
   "1cf75a1a5665a3db": "一致するシンボルはありません",
-  "cbb45924d334fbb5": "No unique source/header counterpart found",
-  "40207fc07d8f4cfa": "Unable to open source/header counterpart",
+  "cbb45924d334fbb5": "対応するソース/ヘッダーを 1 つに特定できませんでした",
+  "40207fc07d8f4cfa": "対応するソース/ヘッダーを開けません",
   "d187df6df0178a0d": "PolyCode はこのワークスペースを確認できませんでした。",
   "ccb1b600c46a340c": "iPhone と Android 向けの PolyCode アプリ",
   "9963c20baa23fa28": "スマートフォンで PolyCode を使う",
-  "69851af6d5b5eb3f": ["Preview is only available in the ", ["app"], " desktop app."],
+  "69851af6d5b5eb3f": ["プレビューは ", ["app"], " デスクトップアプリでのみ利用できます。"],
   "267b8920a286832f": "プルリクエストを参照するには PolyCode サーバーを更新してください。",
-  "1135f3bca8fd228e": "Show a native notification when an agent finishes a turn or asks a question, including while it keeps working. Click it to open the thread.",
-  "be482a79a8838618": "Reset agent notifications to default",
-  "bab06643e05ab9d1": "Agent notifications",
+  "1135f3bca8fd228e": "エージェントがターンを終えたときや質問したときに、作業を続けている間も含めてネイティブ通知を表示します。通知をクリックするとスレッドが開きます。",
+  "be482a79a8838618": "エージェント通知を既定に戻す",
+  "bab06643e05ab9d1": "エージェント通知",
   "18e7461755131950": "まだアクセス権が必要です。許可したばかりの場合は、PolyCode を終了して開き直してから、インポートを再試行してください。",
   "9c06e8db6ff7456e": "許可した後もアクセスが反映されない場合は、PolyCode を終了して開き直してから、インポートを再試行してください。",
   "4114bf73ce5ab735": [
@@ -22483,27 +22474,27 @@
   "198b66b324d5af89": "PolyCode に含まれています。ダウンロードは不要です。",
   "e3bb120432dfcefb": "PolyCode または VS Code の .json ファイルをドロップ",
   "6e9b917a18311390": "このプロバイダーはインストールされていますが、PolyCode の新しいセッションでは無効になっています。",
-  "c42c5971bd3d37f9": "macOS native desktop alert done finished completion agent notification question input async",
+  "c42c5971bd3d37f9": "macOS ネイティブ デスクトップ アラート 完了 終了 エージェント 通知 質問 入力 非同期",
   "3ad4893385e51174": "PolyCode ホーム",
-  "a3e4646cd97fa380": [["title"], ", Flag: ", ["reason"]],
-  "97d169df42076271": ["Flag: ", ["reason"]],
-  "76fe50249102a5bd": "Nest",
-  "3d615a5654967a70": [["provider"], " · no usage limit data yet"],
+  "a3e4646cd97fa380": [["title"], "、フラグ: ", ["reason"]],
+  "97d169df42076271": ["フラグ: ", ["reason"]],
+  "76fe50249102a5bd": "ネスト",
+  "3d615a5654967a70": [["provider"], " · 使用量の上限のデータはまだありません"],
   "92c36f1d9a5b64bd": [
-    ["count"],
-    " of ",
     ["total"],
-    " accounts have quota · best: ",
+    " 件中 ",
+    ["count"],
+    " 件のアカウントに残量あり · 最良: ",
     ["account"],
-    ", ",
+    "、",
     ["percent"],
     "%"
   ],
-  "5ba539b85e01876f": "No account has quota left",
-  "82ec5844a645f920": "No data",
-  "55a0f9efc3506455": [["percent"], "% left · ", ["resetsIn"]],
-  "dc2dba10a4ff852d": [["percent"], "% left"],
-  "0ad98a7fdc6e6ff7": [["left"], "% left (", ["used"], "% used)"],
-  "1ad78dedfaa45886": [["provider"], ": ", ["percent"], "% left in total across all plans"],
-  "8309e2dcb300b7c4": [["provider"], ": no usage limit data yet"]
+  "5ba539b85e01876f": "残量のあるアカウントはありません",
+  "82ec5844a645f920": "データなし",
+  "55a0f9efc3506455": ["残り ", ["percent"], "% · ", ["resetsIn"]],
+  "dc2dba10a4ff852d": ["残り ", ["percent"], "%"],
+  "0ad98a7fdc6e6ff7": ["残り ", ["left"], "% (使用済み ", ["used"], "%)"],
+  "1ad78dedfaa45886": [["provider"], ": すべてのプラン合計で残り ", ["percent"], "%"],
+  "8309e2dcb300b7c4": [["provider"], ": 使用量の上限のデータはまだありません"]
 }

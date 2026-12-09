@@ -14037,8 +14037,8 @@
       "count",
       "plural",
       {
-        "one": ["Watching ", ["count"], " command"],
-        "other": ["Watching ", ["count"], " commands"]
+        "one": ["Beobachte ", ["count"], " Befehl"],
+        "other": ["Beobachte ", ["count"], " Befehle"]
       }
     ]
   ],
@@ -14047,8 +14047,8 @@
       "count",
       "plural",
       {
-        "one": ["Tried to watch ", ["count"], " command"],
-        "other": ["Tried to watch ", ["count"], " commands"]
+        "one": ["Versuchte, ", ["count"], " Befehl zu beobachten"],
+        "other": ["Versuchte, ", ["count"], " Befehle zu beobachten"]
       }
     ]
   ],
@@ -14057,8 +14057,8 @@
       "count",
       "plural",
       {
-        "one": ["Stopped watching ", ["count"], " command"],
-        "other": ["Stopped watching ", ["count"], " commands"]
+        "one": ["Beobachtung von ", ["count"], " Befehl beendet"],
+        "other": ["Beobachtung von ", ["count"], " Befehlen beendet"]
       }
     ]
   ],
@@ -14067,8 +14067,8 @@
       "count",
       "plural",
       {
-        "one": ["Tried to stop watching ", ["count"], " command"],
-        "other": ["Tried to stop watching ", ["count"], " commands"]
+        "one": ["Versuchte, die Beobachtung von ", ["count"], " Befehl zu beenden"],
+        "other": ["Versuchte, die Beobachtung von ", ["count"], " Befehlen zu beenden"]
       }
     ]
   ],
@@ -14077,8 +14077,8 @@
       "count",
       "plural",
       {
-        "one": ["Listed command watches ", ["count"], " time"],
-        "other": ["Listed command watches ", ["count"], " times"]
+        "one": ["Befehlsbeobachtungen ", ["count"], " Mal aufgelistet"],
+        "other": ["Befehlsbeobachtungen ", ["count"], " Mal aufgelistet"]
       }
     ]
   ],
@@ -14087,8 +14087,8 @@
       "count",
       "plural",
       {
-        "one": ["Tried to list command watches ", ["count"], " time"],
-        "other": ["Tried to list command watches ", ["count"], " times"]
+        "one": ["Versuchte ", ["count"], " Mal, Befehlsbeobachtungen aufzulisten"],
+        "other": ["Versuchte ", ["count"], " Mal, Befehlsbeobachtungen aufzulisten"]
       }
     ]
   ],
@@ -14098,21 +14098,26 @@
     ["environment"],
     " läuft eine T3-Code-Version, die ihre localhost-Seiten nicht auf diesem Gerät öffnen kann. Aktualisiere sie dort und versuche es dann erneut."
   ],
-  "668000e62a13a117": "Front matter",
+  "668000e62a13a117": "Frontmatter",
   "50d9b20f7aa3277f": "Aktualisiere den T3-Code-Server der Umgebung, um Issues zu durchsuchen.",
-  "5d2c8054cda909f6": "Play web build (checking)",
-  "19af19bf5e95dc67": "Play web build",
+  "5d2c8054cda909f6": "Web-Build spielen (Prüfung läuft)",
+  "19af19bf5e95dc67": "Web-Build spielen",
   "3012b72396ec24e5": "Das ist PolyCode. Die Antwort Ihres Agenten kann jetzt vorgelesen werden.",
   "2f5402837a921041": "Von PolyCode gesendet",
-  "a3e4646cd97fa380": [["title"], ", Flag: ", ["reason"]],
-  "97d169df42076271": ["Flag: ", ["reason"]],
-  "f99d889fd05c89c3": [["provider"], " usage, unavailable"],
-  "ae969a1ab4267099": [["provider"], " usage, ", ["remaining"], "% left in total across all plans"],
-  "6c7904435232f285": [["provider"], " usage, ", ["remaining"], "% left"],
-  "1c3adf35b247f8b1": "Shows usage limits and reset times",
-  "d6164b995fea0687": "Dismiss usage details",
-  "f9a17df361fadc0e": [["provider"], " usage limits"],
-  "b80db5686e2dd18a": [["provider"], ": no usage limit data yet: ", ["reason"]],
-  "69179f5b3bf01d7d": ["No usage limit data yet: ", ["reason"]],
+  "a3e4646cd97fa380": [["title"], ", Markierung: ", ["reason"]],
+  "97d169df42076271": ["Markierung: ", ["reason"]],
+  "f99d889fd05c89c3": [["provider"], "-Nutzung, nicht verfügbar"],
+  "ae969a1ab4267099": [
+    ["provider"],
+    "-Nutzung, insgesamt ",
+    ["remaining"],
+    " % übrig über alle Tarife"
+  ],
+  "6c7904435232f285": [["provider"], "-Nutzung, ", ["remaining"], " % übrig"],
+  "1c3adf35b247f8b1": "Zeigt Nutzungslimits und Zurücksetzungszeiten an",
+  "d6164b995fea0687": "Nutzungsdetails schließen",
+  "f9a17df361fadc0e": ["Nutzungslimits von ", ["provider"]],
+  "b80db5686e2dd18a": [["provider"], ": noch keine Daten zu Nutzungslimits: ", ["reason"]],
+  "69179f5b3bf01d7d": ["Noch keine Daten zu Nutzungslimits: ", ["reason"]],
   "b1946512898568a0": "Aktualisiere PolyCode, um in einer Umgebung zu transkribieren."
 }

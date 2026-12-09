@@ -14857,8 +14857,10 @@
       "count",
       "plural",
       {
-        "one": ["Watching ", ["count"], " command"],
-        "other": ["Watching ", ["count"], " commands"]
+        "few": ["Слежение за ", ["count"], " командами"],
+        "many": ["Слежение за ", ["count"], " командами"],
+        "one": ["Слежение за ", ["count"], " командой"],
+        "other": ["Слежение за ", ["count"], " командами"]
       }
     ]
   ],
@@ -14867,8 +14869,10 @@
       "count",
       "plural",
       {
-        "one": ["Tried to watch ", ["count"], " command"],
-        "other": ["Tried to watch ", ["count"], " commands"]
+        "few": ["Попытка следить за ", ["count"], " командами"],
+        "many": ["Попытка следить за ", ["count"], " командами"],
+        "one": ["Попытка следить за ", ["count"], " командой"],
+        "other": ["Попытка следить за ", ["count"], " командами"]
       }
     ]
   ],
@@ -14877,8 +14881,10 @@
       "count",
       "plural",
       {
-        "one": ["Stopped watching ", ["count"], " command"],
-        "other": ["Stopped watching ", ["count"], " commands"]
+        "few": ["Слежение за ", ["count"], " командами прекращено"],
+        "many": ["Слежение за ", ["count"], " командами прекращено"],
+        "one": ["Слежение за ", ["count"], " командой прекращено"],
+        "other": ["Слежение за ", ["count"], " командами прекращено"]
       }
     ]
   ],
@@ -14887,8 +14893,10 @@
       "count",
       "plural",
       {
-        "one": ["Tried to stop watching ", ["count"], " command"],
-        "other": ["Tried to stop watching ", ["count"], " commands"]
+        "few": ["Попытка прекратить слежение за ", ["count"], " командами"],
+        "many": ["Попытка прекратить слежение за ", ["count"], " командами"],
+        "one": ["Попытка прекратить слежение за ", ["count"], " командой"],
+        "other": ["Попытка прекратить слежение за ", ["count"], " командами"]
       }
     ]
   ],
@@ -14897,8 +14905,10 @@
       "count",
       "plural",
       {
-        "one": ["Listed command watches ", ["count"], " time"],
-        "other": ["Listed command watches ", ["count"], " times"]
+        "few": ["Список слежений за командами показан ", ["count"], " раза"],
+        "many": ["Список слежений за командами показан ", ["count"], " раз"],
+        "one": ["Список слежений за командами показан ", ["count"], " раз"],
+        "other": ["Список слежений за командами показан ", ["count"], " раза"]
       }
     ]
   ],
@@ -14907,8 +14917,10 @@
       "count",
       "plural",
       {
-        "one": ["Tried to list command watches ", ["count"], " time"],
-        "other": ["Tried to list command watches ", ["count"], " times"]
+        "few": ["Попытка вывести список слежений за командами: ", ["count"], " раза"],
+        "many": ["Попытка вывести список слежений за командами: ", ["count"], " раз"],
+        "one": ["Попытка вывести список слежений за командами: ", ["count"], " раз"],
+        "other": ["Попытка вывести список слежений за командами: ", ["count"], " раза"]
       }
     ]
   ],
@@ -14920,19 +14932,25 @@
   ],
   "668000e62a13a117": "Front matter",
   "50d9b20f7aa3277f": "Обновите сервер PolyCode в окружении, чтобы просматривать issue.",
-  "5d2c8054cda909f6": "Play web build (checking)",
-  "19af19bf5e95dc67": "Play web build",
+  "5d2c8054cda909f6": "Играть в веб-сборку (проверка)",
+  "19af19bf5e95dc67": "Играть в веб-сборку",
   "3012b72396ec24e5": "Это PolyCode. Ответ вашего агента готов к чтению вслух.",
   "2f5402837a921041": "Отправлено PolyCode",
-  "a3e4646cd97fa380": [["title"], ", Flag: ", ["reason"]],
-  "97d169df42076271": ["Flag: ", ["reason"]],
-  "f99d889fd05c89c3": [["provider"], " usage, unavailable"],
-  "ae969a1ab4267099": [["provider"], " usage, ", ["remaining"], "% left in total across all plans"],
-  "6c7904435232f285": [["provider"], " usage, ", ["remaining"], "% left"],
-  "1c3adf35b247f8b1": "Shows usage limits and reset times",
-  "d6164b995fea0687": "Dismiss usage details",
-  "f9a17df361fadc0e": [["provider"], " usage limits"],
-  "b80db5686e2dd18a": [["provider"], ": no usage limit data yet: ", ["reason"]],
-  "69179f5b3bf01d7d": ["No usage limit data yet: ", ["reason"]],
+  "a3e4646cd97fa380": [["title"], ", флажок: ", ["reason"]],
+  "97d169df42076271": ["Флажок: ", ["reason"]],
+  "f99d889fd05c89c3": ["Использование ", ["provider"], ", недоступно"],
+  "ae969a1ab4267099": [
+    "Использование ",
+    ["provider"],
+    ", всего осталось ",
+    ["remaining"],
+    "% по всем тарифам"
+  ],
+  "6c7904435232f285": ["Использование ", ["provider"], ", осталось ", ["remaining"], "%"],
+  "1c3adf35b247f8b1": "Показывает лимиты использования и время сброса",
+  "d6164b995fea0687": "Закрыть сведения об использовании",
+  "f9a17df361fadc0e": ["Лимиты использования ", ["provider"]],
+  "b80db5686e2dd18a": [["provider"], ": данных о лимитах использования пока нет: ", ["reason"]],
+  "69179f5b3bf01d7d": ["Данных о лимитах использования пока нет: ", ["reason"]],
   "b1946512898568a0": "Обновите PolyCode, чтобы расшифровывать в окружении."
 }

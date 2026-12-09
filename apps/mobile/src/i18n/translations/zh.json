@@ -12834,8 +12834,7 @@
       "count",
       "plural",
       {
-        "one": ["Watching ", ["count"], " command"],
-        "other": ["Watching ", ["count"], " commands"]
+        "other": ["正在监视 ", ["count"], " 个命令"]
       }
     ]
   ],
@@ -12844,8 +12843,7 @@
       "count",
       "plural",
       {
-        "one": ["Tried to watch ", ["count"], " command"],
-        "other": ["Tried to watch ", ["count"], " commands"]
+        "other": ["已尝试监视 ", ["count"], " 个命令"]
       }
     ]
   ],
@@ -12854,8 +12852,7 @@
       "count",
       "plural",
       {
-        "one": ["Stopped watching ", ["count"], " command"],
-        "other": ["Stopped watching ", ["count"], " commands"]
+        "other": ["已停止监视 ", ["count"], " 个命令"]
       }
     ]
   ],
@@ -12864,8 +12861,7 @@
       "count",
       "plural",
       {
-        "one": ["Tried to stop watching ", ["count"], " command"],
-        "other": ["Tried to stop watching ", ["count"], " commands"]
+        "other": ["已尝试停止监视 ", ["count"], " 个命令"]
       }
     ]
   ],
@@ -12874,8 +12870,7 @@
       "count",
       "plural",
       {
-        "one": ["Listed command watches ", ["count"], " time"],
-        "other": ["Listed command watches ", ["count"], " times"]
+        "other": ["已列出命令监视 ", ["count"], " 次"]
       }
     ]
   ],
@@ -12884,8 +12879,7 @@
       "count",
       "plural",
       {
-        "one": ["Tried to list command watches ", ["count"], " time"],
-        "other": ["Tried to list command watches ", ["count"], " times"]
+        "other": ["已尝试列出命令监视 ", ["count"], " 次"]
       }
     ]
   ],
@@ -12894,21 +12888,21 @@
     ["environment"],
     " 运行的 PolyCode 版本无法在此设备上打开其 localhost 页面。请在那里更新后重试。"
   ],
-  "668000e62a13a117": "Front matter",
+  "668000e62a13a117": "前置元数据",
   "50d9b20f7aa3277f": "请更新该环境的 PolyCode 服务器以浏览 issue。",
-  "5d2c8054cda909f6": "Play web build (checking)",
-  "19af19bf5e95dc67": "Play web build",
+  "5d2c8054cda909f6": "试玩 Web 构建（检查中）",
+  "19af19bf5e95dc67": "试玩 Web 构建",
   "3012b72396ec24e5": "这里是 PolyCode。你的代理回复已可以朗读。",
   "2f5402837a921041": "由 PolyCode 发送",
-  "a3e4646cd97fa380": [["title"], ", Flag: ", ["reason"]],
-  "97d169df42076271": ["Flag: ", ["reason"]],
-  "f99d889fd05c89c3": [["provider"], " usage, unavailable"],
-  "ae969a1ab4267099": [["provider"], " usage, ", ["remaining"], "% left in total across all plans"],
-  "6c7904435232f285": [["provider"], " usage, ", ["remaining"], "% left"],
-  "1c3adf35b247f8b1": "Shows usage limits and reset times",
-  "d6164b995fea0687": "Dismiss usage details",
-  "f9a17df361fadc0e": [["provider"], " usage limits"],
-  "b80db5686e2dd18a": [["provider"], ": no usage limit data yet: ", ["reason"]],
-  "69179f5b3bf01d7d": ["No usage limit data yet: ", ["reason"]],
+  "a3e4646cd97fa380": [["title"], "，标记：", ["reason"]],
+  "97d169df42076271": ["标记：", ["reason"]],
+  "f99d889fd05c89c3": [["provider"], " 用量，不可用"],
+  "ae969a1ab4267099": [["provider"], " 用量，所有套餐合计剩余 ", ["remaining"], "%"],
+  "6c7904435232f285": [["provider"], " 用量，剩余 ", ["remaining"], "%"],
+  "1c3adf35b247f8b1": "显示用量限制和重置时间",
+  "d6164b995fea0687": "关闭用量详情",
+  "f9a17df361fadc0e": [["provider"], " 用量限制"],
+  "b80db5686e2dd18a": [["provider"], "：暂无用量限制数据：", ["reason"]],
+  "69179f5b3bf01d7d": ["暂无用量限制数据：", ["reason"]],
   "b1946512898568a0": "更新 PolyCode 以在环境上转写。"
 }

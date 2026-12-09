@@ -24528,8 +24528,10 @@
       "count",
       "plural",
       {
-        "one": ["Watching ", ["count"], " command"],
-        "other": ["Watching ", ["count"], " commands"]
+        "few": ["Слежение за ", ["count"], " командами"],
+        "many": ["Слежение за ", ["count"], " командами"],
+        "one": ["Слежение за ", ["count"], " командой"],
+        "other": ["Слежение за ", ["count"], " командами"]
       }
     ]
   ],
@@ -24538,8 +24540,10 @@
       "count",
       "plural",
       {
-        "one": ["Tried to watch ", ["count"], " command"],
-        "other": ["Tried to watch ", ["count"], " commands"]
+        "few": ["Попытка следить за ", ["count"], " командами"],
+        "many": ["Попытка следить за ", ["count"], " командами"],
+        "one": ["Попытка следить за ", ["count"], " командой"],
+        "other": ["Попытка следить за ", ["count"], " командами"]
       }
     ]
   ],
@@ -24548,8 +24552,10 @@
       "count",
       "plural",
       {
-        "one": ["Stopped watching ", ["count"], " command"],
-        "other": ["Stopped watching ", ["count"], " commands"]
+        "few": ["Слежение за ", ["count"], " командами прекращено"],
+        "many": ["Слежение за ", ["count"], " командами прекращено"],
+        "one": ["Слежение за ", ["count"], " командой прекращено"],
+        "other": ["Слежение за ", ["count"], " командами прекращено"]
       }
     ]
   ],
@@ -24558,8 +24564,10 @@
       "count",
       "plural",
       {
-        "one": ["Tried to stop watching ", ["count"], " command"],
-        "other": ["Tried to stop watching ", ["count"], " commands"]
+        "few": ["Попытка прекратить слежение за ", ["count"], " командами"],
+        "many": ["Попытка прекратить слежение за ", ["count"], " командами"],
+        "one": ["Попытка прекратить слежение за ", ["count"], " командой"],
+        "other": ["Попытка прекратить слежение за ", ["count"], " командами"]
       }
     ]
   ],
@@ -24568,8 +24576,10 @@
       "count",
       "plural",
       {
-        "one": ["Listed command watches ", ["count"], " time"],
-        "other": ["Listed command watches ", ["count"], " times"]
+        "few": ["Список слежений за командами показан ", ["count"], " раза"],
+        "many": ["Список слежений за командами показан ", ["count"], " раз"],
+        "one": ["Список слежений за командами показан ", ["count"], " раз"],
+        "other": ["Список слежений за командами показан ", ["count"], " раза"]
       }
     ]
   ],
@@ -24578,8 +24588,10 @@
       "count",
       "plural",
       {
-        "one": ["Tried to list command watches ", ["count"], " time"],
-        "other": ["Tried to list command watches ", ["count"], " times"]
+        "few": ["Попытка вывести список слежений за командами: ", ["count"], " раза"],
+        "many": ["Попытка вывести список слежений за командами: ", ["count"], " раз"],
+        "one": ["Попытка вывести список слежений за командами: ", ["count"], " раз"],
+        "other": ["Попытка вывести список слежений за командами: ", ["count"], " раза"]
       }
     ]
   ],
@@ -24591,9 +24603,13 @@
     ["arch"],
     "."
   ],
-  "915ed1d38a5aeb4b": "Large diffs show one file at a time from the file tree",
+  "915ed1d38a5aeb4b": "Большие диффы показываются по одному файлу из дерева файлов",
   "66a9913429f0f0c7": "Ваши агенты работают на вашем компьютере. Сначала запустите там PolyCode.",
-  "3e14513227a303ea": ["Browser previews are only available in the ", ["app"], " desktop app."],
+  "3e14513227a303ea": [
+    "Предпросмотр в браузере доступен только в десктопном приложении ",
+    ["app"],
+    "."
+  ],
   "448692fc1d9b74e1": [
     "Обновить десктопные приложения PolyCode на ",
     ["servers"],
@@ -24606,15 +24622,15 @@
   ],
   "d01cbbcbbb3545c6": "Переместить вверх",
   "020d18c320e5dd3f": "Переместить вниз",
-  "8731711799fdeb5f": "Show nested threads",
-  "7c485f9cded8b968": "Hide nested threads",
-  "d7fe17b9382c0ac7": "Nested thread needs attention",
-  "8b967a5b73ac9c9e": "Nested thread failed",
-  "8f803d6314c2d830": "Nested thread working",
-  "88739144c2a4892c": "Nested thread done",
-  "70a5dd54449a078e": "Failed to ungroup thread",
-  "29b2f86ad3a7f43e": "Failed to group thread",
-  "f5c1d2b0d7f4cc20": "Clear flag",
+  "8731711799fdeb5f": "Показать вложенные треды",
+  "7c485f9cded8b968": "Скрыть вложенные треды",
+  "d7fe17b9382c0ac7": "Вложенному треду нужно внимание",
+  "8b967a5b73ac9c9e": "Вложенный тред завершился с ошибкой",
+  "8f803d6314c2d830": "Вложенный тред работает",
+  "88739144c2a4892c": "Вложенный тред завершён",
+  "70a5dd54449a078e": "Не удалось разгруппировать тред",
+  "29b2f86ad3a7f43e": "Не удалось сгруппировать тред",
+  "f5c1d2b0d7f4cc20": "Снять флажок",
   "7a537f9db18967ef": "На этом Mac процессор Apple Silicon, но PolyCode всё ещё работает в сборке для Intel через Rosetta. Скачайте доступное обновление, чтобы перейти на нативную сборку для Apple Silicon.",
   "0da194fa1d3fbdd9": "На этом Mac процессор Apple Silicon, но PolyCode всё ещё работает в сборке для Intel через Rosetta. Перезапустите приложение, чтобы установить скачанную сборку для Apple Silicon.",
   "6036de343a6c9b22": "На этом Mac процессор Apple Silicon, но PolyCode всё ещё работает в сборке для Intel через Rosetta. Следующее обновление заменит её нативной сборкой для Apple Silicon.",
@@ -24624,21 +24640,25 @@
     " и перезапустить PolyCode?\n\nВсе выполняющиеся задачи будут прерваны. Убедитесь, что вы готовы."
   ],
   "7eab7ac1ffd830a0": "Установить обновление и перезапустить PolyCode?\n\nВсе выполняющиеся задачи будут прерваны. Убедитесь, что вы готовы.",
-  "7d7ac887e18608c0": "Move to top level",
-  "7a50be44dbf47f29": "Move under",
-  "b7f926ebc7b5dd6b": "Show under",
-  "bfe87d83229caeba": "No definition found",
-  "2dbbc5c155258385": "Unable to open definition",
+  "7d7ac887e18608c0": "Переместить на верхний уровень",
+  "7a50be44dbf47f29": "Переместить под",
+  "b7f926ebc7b5dd6b": "Показать под",
+  "bfe87d83229caeba": "Определение не найдено",
+  "2dbbc5c155258385": "Не удалось открыть определение",
   "2e143779dfac6353": "PolyCode не удалось добавить проект.",
   "c24df2fa1391f2af": "Откройте PolyCode в десктопном приложении, чтобы использовать встроенный предпросмотр.",
-  "271dc41cb772cc29": "Mesh",
-  "c28e46f4bc7ab86c": "Loading mesh…",
-  "1ffbd1df60d7bf17": "Mesh file is over 4 MB",
-  "66eb7b0793462512": "Not a Polyzonia mesh",
-  "19af19bf5e95dc67": "Play web build",
-  "d1bd9f7696d3eb6a": "Checking the play server…",
-  "c1bb87397170a08a": ["Play web build (", ["shortcut"], ")"],
-  "3e94846abe6b86bc": ["Update this environment's ", ["app"], " server to browse pull requests."],
+  "271dc41cb772cc29": "Сетка",
+  "c28e46f4bc7ab86c": "Загрузка сетки…",
+  "1ffbd1df60d7bf17": "Файл сетки больше 4 МБ",
+  "66eb7b0793462512": "Это не сетка Polyzonia",
+  "19af19bf5e95dc67": "Играть в веб-сборку",
+  "d1bd9f7696d3eb6a": "Проверка игрового сервера…",
+  "c1bb87397170a08a": ["Играть в веб-сборку (", ["shortcut"], ")"],
+  "3e94846abe6b86bc": [
+    "Обновите сервер ",
+    ["app"],
+    " этого окружения, чтобы просматривать пул-реквесты."
+  ],
   "2674db51a3e670ac": "Установите PolyCode на телефон и войдите в T3 Connect, чтобы получать push-уведомления и Live Activities.",
   "c4f4c66a54262cc4": "PolyCode готовит это окружение к защищённому доступу через T3 Connect.",
   "c0e4ac6b2248c4c9": "PolyCode нужен клиент relay, чтобы сделать это окружение доступным через T3 Connect.",
@@ -24665,57 +24685,57 @@
     },
     ". PolyCode передаёт ваш ответ локальному процессу SSH и хранит его в памяти для повторного использования с этим хостом. На диск PolyCode его не записывает."
   ],
-  "e4321c90b4d3d787": "Search changed files",
-  "31df4a33f706d88a": "Unable to load definition source. Refresh the diff and try again.",
+  "e4321c90b4d3d787": "Поиск по изменённым файлам",
+  "31df4a33f706d88a": "Не удалось загрузить исходный код определения. Обновите дифф и повторите попытку.",
   "6410430b97709cb2": "YAML front matter",
   "4c5579a8abbd02b7": "Front matter",
-  "abc8133e43d62179": "Show JSON source",
-  "014b947f46575f0e": "Show mesh preview",
-  "5623a0f113266e5e": "Show L-system view",
-  "15ab7d49c9370535": ["Edit the mesh ", ["name"]],
-  "f26b22ab32ba609f": ["Open the mesh ", ["name"]],
-  "65b7c1dc5e454607": "Not a split mesh's name",
-  "55ceb28f82df8fbf": "Not in this checkout",
-  "14c61fd9800a8fb9": "A mesh of no triangles",
+  "abc8133e43d62179": "Показать исходный JSON",
+  "014b947f46575f0e": "Показать предпросмотр сетки",
+  "5623a0f113266e5e": "Показать вид L-system",
+  "15ab7d49c9370535": ["Редактировать сетку ", ["name"]],
+  "f26b22ab32ba609f": ["Открыть сетку ", ["name"]],
+  "65b7c1dc5e454607": "Это не имя разделённой сетки",
+  "55ceb28f82df8fbf": "Нет в этом чекауте",
+  "14c61fd9800a8fb9": "Сетка без треугольников",
   "c56abd54f1d3eb55": "Открыть",
-  "a6a0dab31b59b2a6": "None. Add entries in the JSON tab.",
-  "b7cb890a8235db06": [["name"], " color"],
-  "dba0ea1eb9e66151": "A mesh of no triangles. Edit it in the JSON tab.",
-  "dcd009601d90e642": "No mesh",
-  "fdd84b7633150ae6": "Rules",
-  "3c372ccfa3c9fa94": "Growth",
-  "c3298922d79ac249": "Branch types",
+  "a6a0dab31b59b2a6": "Нет. Добавьте записи на вкладке JSON.",
+  "b7cb890a8235db06": ["Цвет ", ["name"]],
+  "dba0ea1eb9e66151": "Сетка без треугольников. Измените её на вкладке JSON.",
+  "dcd009601d90e642": "Нет сетки",
+  "fdd84b7633150ae6": "Правила",
+  "3c372ccfa3c9fa94": "Рост",
+  "c3298922d79ac249": "Типы ветвей",
   "7d408877c043bdfc": "JSON",
-  "16eec7ee1df71dec": "The mesh would make the file no L-system.",
-  "679e40a73761412a": "An L-system is a JSON object.",
-  "734b30abea0442d9": "An L-system has a list of ruleContexts.",
-  "75e75196344e0fcc": "Each of its ruleContexts needs a rule text.",
-  "60d4b58b97169564": "It holds a key twice.",
-  "cd8c6fe2d70069a4": ["Could not save: ", ["error"]],
-  "8c38ac3316c3daae": "Not saved: the file changed on disk",
+  "16eec7ee1df71dec": "С этой сеткой файл перестал бы быть L-system.",
+  "679e40a73761412a": "L-system — это объект JSON.",
+  "734b30abea0442d9": "У L-system есть список ruleContexts.",
+  "75e75196344e0fcc": "Каждому из его ruleContexts нужен текст правила.",
+  "60d4b58b97169564": "В нём дважды встречается один ключ.",
+  "cd8c6fe2d70069a4": ["Не удалось сохранить: ", ["error"]],
+  "8c38ac3316c3daae": "Не сохранено: файл изменился на диске",
   "448002cbfa68e4ab": "Сохранено",
-  "63d107bf0667d24e": "Finding the plants that grow this L-system…",
-  "4adb7322e73f247b": ["Not grown: ", ["reason"]],
-  "9bcdb4be027fc49c": ["The growth failed (", ["command"], "): ", ["reason"]],
-  "ca3797f215a657b5": "Grown from your unsaved edits.",
-  "b5a9e4adbeefcd05": "Unsaved edits",
-  "6a9fbfa9afcef2fa": "Plant",
-  "2945d978d411fc7f": "Host plant",
-  "dc0e8fbca71ff42b": "No host",
-  "e91558c7c04da587": "Seed",
-  "992ee745b31e037b": "Generations",
-  "81dd0f769df545d5": "Grow again",
-  "af8cea2fbcdb6b00": ["Drawn in ", ["ms"], " ms"],
-  "d4a898721009c8ae": [["plant"], " at generation ", ["generation"]],
-  "5c7b598821d72f6d": "Growing with the engine…",
-  "1c1e1e08a4a0af68": "Generation",
-  "32bf89499c8103b7": ["Generation ", ["generation"], " (the plant died)"],
-  "203f737bfbb56191": ["Generation ", ["generation"]],
-  "06bea3319b8bc9b1": ["Generation ", ["generation"], " (grows no more)"],
+  "63d107bf0667d24e": "Поиск растений, которые растут по этому L-system…",
+  "4adb7322e73f247b": ["Не выросло: ", ["reason"]],
+  "9bcdb4be027fc49c": ["Не удалось вырастить (", ["command"], "): ", ["reason"]],
+  "ca3797f215a657b5": "Выращено из ваших несохранённых правок.",
+  "b5a9e4adbeefcd05": "Несохранённые правки",
+  "6a9fbfa9afcef2fa": "Растение",
+  "2945d978d411fc7f": "Растение-хозяин",
+  "dc0e8fbca71ff42b": "Нет хозяина",
+  "e91558c7c04da587": "Зерно",
+  "992ee745b31e037b": "Поколения",
+  "81dd0f769df545d5": "Вырастить заново",
+  "af8cea2fbcdb6b00": ["Нарисовано за ", ["ms"], " мс"],
+  "d4a898721009c8ae": [["plant"], ", поколение ", ["generation"]],
+  "5c7b598821d72f6d": "Растёт с помощью движка…",
+  "1c1e1e08a4a0af68": "Поколение",
+  "32bf89499c8103b7": ["Поколение ", ["generation"], " (растение погибло)"],
+  "203f737bfbb56191": ["Поколение ", ["generation"]],
+  "06bea3319b8bc9b1": ["Поколение ", ["generation"], " (больше не растёт)"],
   "cf5db64e8a003f4d": [
-    "Generation ",
+    "Поколение ",
     ["generation"],
-    " (the render's time ran out before ",
+    " (время отрисовки истекло раньше, чем дошло до ",
     ["asked"],
     ")"
   ],
@@ -24724,8 +24744,10 @@
       "segments",
       "plural",
       {
-        "one": [["segments"], " segment"],
-        "other": [["segments"], " segments"]
+        "few": [["segments"], " сегмента"],
+        "many": [["segments"], " сегментов"],
+        "one": [["segments"], " сегмент"],
+        "other": [["segments"], " сегмента"]
       }
     ],
     ", ",
@@ -24733,8 +24755,10 @@
       "branches",
       "plural",
       {
-        "one": [["branches"], " branch"],
-        "other": [["branches"], " branches"]
+        "few": [["branches"], " ветви"],
+        "many": [["branches"], " ветвей"],
+        "one": [["branches"], " ветвь"],
+        "other": [["branches"], " ветви"]
       }
     ],
     ", ",
@@ -24742,8 +24766,10 @@
       "leaves",
       "plural",
       {
-        "one": [["leaves"], " leaf"],
-        "other": [["leaves"], " leaves"]
+        "few": [["leaves"], " листа"],
+        "many": [["leaves"], " листьев"],
+        "one": [["leaves"], " лист"],
+        "other": [["leaves"], " листа"]
       }
     ],
     ", ",
@@ -24751,53 +24777,57 @@
       "flowers",
       "plural",
       {
-        "one": [["flowers"], " flower"],
-        "other": [["flowers"], " flowers"]
+        "few": [["flowers"], " цветка"],
+        "many": [["flowers"], " цветков"],
+        "one": [["flowers"], " цветок"],
+        "other": [["flowers"], " цветка"]
       }
     ],
-    ", ",
-    ["fruit"],
-    " fruit"
+    ", плодов: ",
+    ["fruit"]
   ],
   "b14a433153f487bc": [
+    "ширина ",
     ["width"],
-    " cm wide, ",
+    " см, высота ",
     ["height"],
-    " cm tall, roots ",
+    " см, корни на глубину ",
     ["depth"],
-    " cm deep"
+    " см"
   ],
-  "171b0a2fe6f23bb9": "Back to the branch types",
+  "171b0a2fe6f23bb9": "Назад к типам ветвей",
   "75397023910eaf46": "Сохранить",
-  "fab345848779ef3c": "The mesh's edits reach the plant when the mesh is saved.",
-  "d0e6d90982325813": "The L-system's parts",
-  "7be091195562648a": ["Rule context ", ["number"]],
-  "7b675076efd4134b": [["species"], "'s own mesh:"],
-  "ed8fedccc7c0f134": ["Branch type ", ["number"]],
-  "dcdfbb6c1ee8b14b": "The L-system's JSON",
-  "a21f5823b95e8b09": ["Not grown, it is no L-system yet: ", ["error"]],
-  "e484e3e7a37af58d": "Move vertices",
-  "037fdd1a30bf01b9": "Colour triangles",
-  "90ddac44b0b786cf": "Move joints",
-  "2769d6a0e985419c": "Triangle colour",
-  "b6402512295accdc": ["Apply to ", ["count"]],
-  "f76a2d881228b8b8": "Apply colour",
-  "beb5e887d05e6b3a": "Redo",
+  "fab345848779ef3c": "Правки сетки попадут в растение после сохранения сетки.",
+  "d0e6d90982325813": "Части L-system",
+  "7be091195562648a": ["Контекст правил ", ["number"]],
+  "7b675076efd4134b": ["Собственная сетка ", ["species"], ":"],
+  "ed8fedccc7c0f134": ["Тип ветви ", ["number"]],
+  "dcdfbb6c1ee8b14b": "JSON L-system",
+  "a21f5823b95e8b09": ["Не выросло: это ещё не L-system: ", ["error"]],
+  "e484e3e7a37af58d": "Двигать вершины",
+  "037fdd1a30bf01b9": "Раскрасить треугольники",
+  "90ddac44b0b786cf": "Двигать суставы",
+  "2769d6a0e985419c": "Цвет треугольника",
+  "b6402512295accdc": ["Применить к ", ["count"]],
+  "f76a2d881228b8b8": "Применить цвет",
+  "beb5e887d05e6b3a": "Повторить",
   "a292d27b01bbad36": "Сохранить",
-  "1552968c815ad5eb": "The file changed on disk. Reloading drops your unsaved edits. Keeping them means the next save replaces the change on disk.",
-  "3de08fdf6e07de4c": "Reload from disk",
-  "ffabb1ff16b27895": "Keep my edits",
-  "2b901d62afc5f799": "Checking the mesh…",
-  "553d2b1eb24c1bdc": ["The mesh check did not finish (", ["command"], "): ", ["reason"]],
-  "ec5750ad158ad6a6": ["Not checked: ", ["reason"]],
+  "1552968c815ad5eb": "Файл изменился на диске. При перезагрузке ваши несохранённые правки пропадут. Если оставить их, следующее сохранение заменит изменение на диске.",
+  "3de08fdf6e07de4c": "Перезагрузить с диска",
+  "ffabb1ff16b27895": "Оставить мои правки",
+  "2b901d62afc5f799": "Проверка сетки…",
+  "553d2b1eb24c1bdc": ["Проверка сетки не завершилась (", ["command"], "): ", ["reason"]],
+  "ec5750ad158ad6a6": ["Не проверено: ", ["reason"]],
   "dec109e15776766a": [
-    "Checking again. Last check: ",
+    "Повторная проверка. Последняя проверка: ",
     [
       "errors",
       "plural",
       {
-        "one": [["errors"], " error"],
-        "other": [["errors"], " errors"]
+        "few": [["errors"], " ошибки"],
+        "many": [["errors"], " ошибок"],
+        "one": [["errors"], " ошибка"],
+        "other": [["errors"], " ошибки"]
       }
     ],
     ", ",
@@ -24805,8 +24835,10 @@
       "warnings",
       "plural",
       {
-        "one": [["warnings"], " warning"],
-        "other": [["warnings"], " warnings"]
+        "few": [["warnings"], " предупреждения"],
+        "many": [["warnings"], " предупреждений"],
+        "one": [["warnings"], " предупреждение"],
+        "other": [["warnings"], " предупреждения"]
       }
     ],
     ", ",
@@ -24814,19 +24846,23 @@
       "notes",
       "plural",
       {
-        "one": [["notes"], " note"],
-        "other": [["notes"], " notes"]
+        "few": [["notes"], " заметки"],
+        "many": [["notes"], " заметок"],
+        "one": [["notes"], " заметка"],
+        "other": [["notes"], " заметки"]
       }
     ]
   ],
   "1c4afc787a67b318": [
-    "Mesh check: ",
+    "Проверка сетки: ",
     [
       "errors",
       "plural",
       {
-        "one": [["errors"], " error"],
-        "other": [["errors"], " errors"]
+        "few": [["errors"], " ошибки"],
+        "many": [["errors"], " ошибок"],
+        "one": [["errors"], " ошибка"],
+        "other": [["errors"], " ошибки"]
       }
     ],
     ", ",
@@ -24834,8 +24870,10 @@
       "warnings",
       "plural",
       {
-        "one": [["warnings"], " warning"],
-        "other": [["warnings"], " warnings"]
+        "few": [["warnings"], " предупреждения"],
+        "many": [["warnings"], " предупреждений"],
+        "one": [["warnings"], " предупреждение"],
+        "other": [["warnings"], " предупреждения"]
       }
     ],
     ", ",
@@ -24843,27 +24881,31 @@
       "notes",
       "plural",
       {
-        "one": [["notes"], " note"],
-        "other": [["notes"], " notes"]
+        "few": [["notes"], " заметки"],
+        "many": [["notes"], " заметок"],
+        "one": [["notes"], " заметка"],
+        "other": [["notes"], " заметки"]
       }
     ]
   ],
   "427425c25d197ce2": "Сохранено",
   "3845aaa0148481de": "Изменить",
-  "12f2dd7b2393d348": "Vertices",
-  "e2674702fb3f1629": "Joints",
-  "bc9fc984ccd797cc": "Inverse kinematics",
+  "12f2dd7b2393d348": "Вершины",
+  "e2674702fb3f1629": "Суставы",
+  "bc9fc984ccd797cc": "Обратная кинематика",
   "48e7d37745e2c8f9": "IK",
-  "b2f478975713911e": "Reset pose",
-  "2ac8231e92fa71f9": "Fit",
-  "7794459d82dd6891": "Save edits",
+  "b2f478975713911e": "Сбросить позу",
+  "2ac8231e92fa71f9": "Вписать",
+  "7794459d82dd6891": "Сохранить правки",
   "b2e7a18d94e49c86": [
     [
       "vertices",
       "plural",
       {
-        "one": [["vertices"], " vertex"],
-        "other": [["vertices"], " vertices"]
+        "few": [["vertices"], " вершины"],
+        "many": [["vertices"], " вершин"],
+        "one": [["vertices"], " вершина"],
+        "other": [["vertices"], " вершины"]
       }
     ],
     " · ",
@@ -24871,50 +24913,52 @@
       "triangles",
       "plural",
       {
-        "one": [["triangles"], " triangle"],
-        "other": [["triangles"], " triangles"]
+        "few": [["triangles"], " треугольника"],
+        "many": [["triangles"], " треугольников"],
+        "one": [["triangles"], " треугольник"],
+        "other": [["triangles"], " треугольника"]
       }
     ]
   ],
   "64c7466fb0260058": [
-    "Mesh editor. Drag vertices or joints, click triangles to select them. ",
+    "Редактор сетки. Перетаскивайте вершины или суставы, щёлкайте треугольники, чтобы выбрать их. ",
     ["command"],
-    "-Z undoes, ",
+    "-Z отменяет, ",
     ["command"],
-    "-S saves."
+    "-S сохраняет."
   ],
-  "a4d32311839407cf": "Mesh preview. Drag joints to pose, drag background to pan, scroll to zoom. Select a joint and use arrow keys to pose. Escape resets.",
-  "46baf9f0807d54fb": "Drag the background to pan",
-  "735a555ac3b9a25e": ["Joint ", ["index"]],
-  "6533841d62e0a0a3": "Drag joints to pose",
-  "d8409f538b5592ac": "No skinning weights",
-  "7a90c079864b6a38": "Drag square IK handles to bend limbs",
-  "a14c07a2faee5ef3": "Drag background to pan",
-  "7d2f25edfb7bfcc8": "Scroll to zoom",
-  "e41f4fc8991b1b0d": "Edit to change the mesh",
-  "53dd9efd293d7576": "Preview only",
-  "fa3a65412b96574e": "Drag a vertex to move it with the vertices on the same spot",
-  "7bbd4542b32d2091": "Grey vertices are decals and follow their triangle",
-  "445bfc132246cddb": "Click a triangle to select it",
-  "44d8c80b1c3b47e4": "Shift-click adds or removes",
-  "9b2215e1c3e009f5": "Shift-drag selects an area",
-  "01a1df9d158cb3b8": [["alt"], "-click takes its colour"],
-  "08bff520a0c2b36a": "Drag a joint to move its rest position",
-  "aa3bce8b7015417d": "Shift-drag moves its children too",
-  "9ccd9545e6fd231e": "Outline",
-  "b13759a5e81c79b4": "Filter symbols",
+  "a4d32311839407cf": "Предпросмотр сетки. Перетаскивайте суставы, чтобы менять позу, перетаскивайте фон для сдвига, прокручивайте для масштаба. Выберите сустав и меняйте позу стрелками. Escape сбрасывает.",
+  "46baf9f0807d54fb": "Перетащите фон, чтобы сдвинуть вид",
+  "735a555ac3b9a25e": ["Сустав ", ["index"]],
+  "6533841d62e0a0a3": "Перетаскивайте суставы, чтобы менять позу",
+  "d8409f538b5592ac": "Нет весов скиннинга",
+  "7a90c079864b6a38": "Перетаскивайте квадратные IK-маркеры, чтобы сгибать конечности",
+  "a14c07a2faee5ef3": "Перетащите фон для сдвига",
+  "7d2f25edfb7bfcc8": "Прокрутите для масштабирования",
+  "e41f4fc8991b1b0d": "Редактируйте, чтобы изменить сетку",
+  "53dd9efd293d7576": "Только предпросмотр",
+  "fa3a65412b96574e": "Перетащите вершину, чтобы сдвинуть её вместе с вершинами в той же точке",
+  "7bbd4542b32d2091": "Серые вершины — это декали, они следуют за своим треугольником",
+  "445bfc132246cddb": "Щёлкните треугольник, чтобы выбрать его",
+  "44d8c80b1c3b47e4": "Shift + щелчок добавляет или убирает",
+  "9b2215e1c3e009f5": "Shift + перетаскивание выделяет область",
+  "01a1df9d158cb3b8": [["alt"], " + щелчок берёт её цвет"],
+  "08bff520a0c2b36a": "Перетащите сустав, чтобы сдвинуть его позицию покоя",
+  "aa3bce8b7015417d": "Shift + перетаскивание двигает и дочерние",
+  "9ccd9545e6fd231e": "Структура",
+  "b13759a5e81c79b4": "Фильтр символов",
   "26397f57054a529f": "Структура",
   "1cf75a1a5665a3db": "Нет подходящих символов",
-  "cbb45924d334fbb5": "No unique source/header counterpart found",
-  "40207fc07d8f4cfa": "Unable to open source/header counterpart",
+  "cbb45924d334fbb5": "Не найден однозначный парный файл (исходник/заголовок)",
+  "40207fc07d8f4cfa": "Не удалось открыть парный файл (исходник/заголовок)",
   "d187df6df0178a0d": "PolyCode не удалось подтвердить эту рабочую область.",
   "ccb1b600c46a340c": "Приложение PolyCode для iPhone и Android",
   "9963c20baa23fa28": "Используйте PolyCode на телефоне",
-  "69851af6d5b5eb3f": ["Preview is only available in the ", ["app"], " desktop app."],
+  "69851af6d5b5eb3f": ["Предпросмотр доступен только в десктопном приложении ", ["app"], "."],
   "267b8920a286832f": "Обновите серверы PolyCode, чтобы просматривать пул-реквесты.",
-  "1135f3bca8fd228e": "Show a native notification when an agent finishes a turn or asks a question, including while it keeps working. Click it to open the thread.",
-  "be482a79a8838618": "Reset agent notifications to default",
-  "bab06643e05ab9d1": "Agent notifications",
+  "1135f3bca8fd228e": "Показывать системное уведомление, когда агент завершает ход или задаёт вопрос, в том числе пока он продолжает работать. Нажмите на него, чтобы открыть тред.",
+  "be482a79a8838618": "Сбросить уведомления агентов по умолчанию",
+  "bab06643e05ab9d1": "Уведомления агентов",
   "18e7461755131950": "Доступ всё ещё нужен. Если вы только что его разрешили, закройте и снова откройте PolyCode, затем повторите импорт.",
   "9c06e8db6ff7456e": "Если доступ не обновился после разрешения, закройте и снова откройте PolyCode, затем повторите импорт.",
   "4114bf73ce5ab735": [
@@ -24974,27 +25018,28 @@
   "198b66b324d5af89": "Входит в состав PolyCode. Скачивать ничего не нужно.",
   "e3bb120432dfcefb": "Перетащите файлы .json PolyCode или VS Code",
   "6e9b917a18311390": "Этот провайдер установлен, но отключён для новых сеансов в PolyCode.",
-  "c42c5971bd3d37f9": "macOS native desktop alert done finished completion agent notification question input async",
+  "c42c5971bd3d37f9": "macOS системное нативное десктоп оповещение готово завершено завершение агент уведомление вопрос ввод асинхронно",
   "3ad4893385e51174": "Главная PolyCode",
-  "a3e4646cd97fa380": [["title"], ", Flag: ", ["reason"]],
-  "97d169df42076271": ["Flag: ", ["reason"]],
-  "76fe50249102a5bd": "Nest",
-  "3d615a5654967a70": [["provider"], " · no usage limit data yet"],
+  "a3e4646cd97fa380": [["title"], ", флажок: ", ["reason"]],
+  "97d169df42076271": ["Флажок: ", ["reason"]],
+  "76fe50249102a5bd": "Вложить",
+  "3d615a5654967a70": [["provider"], " · данных о лимитах использования пока нет"],
   "92c36f1d9a5b64bd": [
+    "У ",
     ["count"],
-    " of ",
+    " из ",
     ["total"],
-    " accounts have quota · best: ",
+    " аккаунтов есть квота · лучший: ",
     ["account"],
     ", ",
     ["percent"],
     "%"
   ],
-  "5ba539b85e01876f": "No account has quota left",
-  "82ec5844a645f920": "No data",
-  "55a0f9efc3506455": [["percent"], "% left · ", ["resetsIn"]],
-  "dc2dba10a4ff852d": [["percent"], "% left"],
-  "0ad98a7fdc6e6ff7": [["left"], "% left (", ["used"], "% used)"],
-  "1ad78dedfaa45886": [["provider"], ": ", ["percent"], "% left in total across all plans"],
-  "8309e2dcb300b7c4": [["provider"], ": no usage limit data yet"]
+  "5ba539b85e01876f": "Ни у одного аккаунта не осталось квоты",
+  "82ec5844a645f920": "Нет данных",
+  "55a0f9efc3506455": ["Осталось ", ["percent"], "% · ", ["resetsIn"]],
+  "dc2dba10a4ff852d": ["Осталось ", ["percent"], "%"],
+  "0ad98a7fdc6e6ff7": ["Осталось ", ["left"], "% (использовано ", ["used"], "%)"],
+  "1ad78dedfaa45886": [["provider"], ": всего осталось ", ["percent"], "% по всем тарифам"],
+  "8309e2dcb300b7c4": [["provider"], ": данных о лимитах использования пока нет"]
 }

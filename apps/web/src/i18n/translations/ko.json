@@ -21873,8 +21873,7 @@
       "count",
       "plural",
       {
-        "one": ["Watching ", ["count"], " command"],
-        "other": ["Watching ", ["count"], " commands"]
+        "other": ["명령 ", ["count"], "개 감시 중"]
       }
     ]
   ],
@@ -21883,8 +21882,7 @@
       "count",
       "plural",
       {
-        "one": ["Tried to watch ", ["count"], " command"],
-        "other": ["Tried to watch ", ["count"], " commands"]
+        "other": ["명령 ", ["count"], "개 감시를 시도함"]
       }
     ]
   ],
@@ -21893,8 +21891,7 @@
       "count",
       "plural",
       {
-        "one": ["Stopped watching ", ["count"], " command"],
-        "other": ["Stopped watching ", ["count"], " commands"]
+        "other": ["명령 ", ["count"], "개 감시를 중지함"]
       }
     ]
   ],
@@ -21903,8 +21900,7 @@
       "count",
       "plural",
       {
-        "one": ["Tried to stop watching ", ["count"], " command"],
-        "other": ["Tried to stop watching ", ["count"], " commands"]
+        "other": ["명령 ", ["count"], "개 감시 중지를 시도함"]
       }
     ]
   ],
@@ -21913,8 +21909,7 @@
       "count",
       "plural",
       {
-        "one": ["Listed command watches ", ["count"], " time"],
-        "other": ["Listed command watches ", ["count"], " times"]
+        "other": ["명령 감시 목록을 ", ["count"], "번 표시함"]
       }
     ]
   ],
@@ -21923,8 +21918,7 @@
       "count",
       "plural",
       {
-        "one": ["Tried to list command watches ", ["count"], " time"],
-        "other": ["Tried to list command watches ", ["count"], " times"]
+        "other": ["명령 감시 목록 표시를 ", ["count"], "번 시도함"]
       }
     ]
   ],
@@ -21936,9 +21930,9 @@
     ["arch"],
     "에 릴레이 클라이언트를 자동으로 설치할 수 없습니다."
   ],
-  "915ed1d38a5aeb4b": "Large diffs show one file at a time from the file tree",
+  "915ed1d38a5aeb4b": "큰 변경 사항은 파일 트리에서 파일을 하나씩 표시합니다",
   "66a9913429f0f0c7": "에이전트는 내 컴퓨터에서 실행됩니다. 먼저 그 컴퓨터에서 PolyCode를 시작하세요.",
-  "3e14513227a303ea": ["Browser previews are only available in the ", ["app"], " desktop app."],
+  "3e14513227a303ea": ["브라우저 미리 보기는 ", ["app"], " 데스크톱 앱에서만 사용할 수 있습니다."],
   "448692fc1d9b74e1": [
     ["servers"],
     "의 PolyCode 데스크톱 앱을 업데이트할까요? 해당 머신에서 앱이 닫히고 다시 실행됩니다."
@@ -21949,15 +21943,15 @@
   ],
   "d01cbbcbbb3545c6": "위로 이동",
   "020d18c320e5dd3f": "아래로 이동",
-  "8731711799fdeb5f": "Show nested threads",
-  "7c485f9cded8b968": "Hide nested threads",
-  "d7fe17b9382c0ac7": "Nested thread needs attention",
-  "8b967a5b73ac9c9e": "Nested thread failed",
-  "8f803d6314c2d830": "Nested thread working",
-  "88739144c2a4892c": "Nested thread done",
-  "70a5dd54449a078e": "Failed to ungroup thread",
-  "29b2f86ad3a7f43e": "Failed to group thread",
-  "f5c1d2b0d7f4cc20": "Clear flag",
+  "8731711799fdeb5f": "중첩 스레드 표시",
+  "7c485f9cded8b968": "중첩 스레드 숨기기",
+  "d7fe17b9382c0ac7": "중첩 스레드에 확인이 필요함",
+  "8b967a5b73ac9c9e": "중첩 스레드 실패",
+  "8f803d6314c2d830": "중첩 스레드 작업 중",
+  "88739144c2a4892c": "중첩 스레드 완료",
+  "70a5dd54449a078e": "스레드 그룹 해제에 실패했습니다",
+  "29b2f86ad3a7f43e": "스레드 그룹화에 실패했습니다",
+  "f5c1d2b0d7f4cc20": "플래그 해제",
   "7a537f9db18967ef": "이 Mac은 Apple Silicon을 사용하지만 PolyCode는 아직 Rosetta에서 Intel 빌드로 실행 중입니다. 사용 가능한 업데이트를 다운로드하여 네이티브 Apple Silicon 빌드로 전환하세요.",
   "0da194fa1d3fbdd9": "이 Mac은 Apple Silicon을 사용하지만 PolyCode는 아직 Rosetta에서 Intel 빌드로 실행 중입니다. 다운로드한 Apple Silicon 빌드를 설치하려면 다시 시작하세요.",
   "6036de343a6c9b22": "이 Mac은 Apple Silicon을 사용하지만 PolyCode는 아직 Rosetta에서 Intel 빌드로 실행 중입니다. 다음 앱 업데이트 때 네이티브 Apple Silicon 빌드로 교체됩니다.",
@@ -21967,21 +21961,21 @@
     "을(를) 설치하고 PolyCode를 다시 시작할까요?\n\n실행 중인 작업은 모두 중단됩니다. 계속하기 전에 준비가 되었는지 확인하세요."
   ],
   "7eab7ac1ffd830a0": "업데이트를 설치하고 PolyCode를 다시 시작할까요?\n\n실행 중인 작업은 모두 중단됩니다. 계속하기 전에 준비가 되었는지 확인하세요.",
-  "7d7ac887e18608c0": "Move to top level",
-  "7a50be44dbf47f29": "Move under",
-  "b7f926ebc7b5dd6b": "Show under",
-  "bfe87d83229caeba": "No definition found",
-  "2dbbc5c155258385": "Unable to open definition",
+  "7d7ac887e18608c0": "최상위로 이동",
+  "7a50be44dbf47f29": "다음 아래로 이동",
+  "b7f926ebc7b5dd6b": "다음 아래에 표시",
+  "bfe87d83229caeba": "정의를 찾을 수 없음",
+  "2dbbc5c155258385": "정의를 열 수 없음",
   "2e143779dfac6353": "PolyCode에서 프로젝트를 추가할 수 없습니다.",
   "c24df2fa1391f2af": "앱 내 미리 보기를 사용하려면 데스크톱 앱에서 PolyCode를 여세요.",
-  "271dc41cb772cc29": "Mesh",
-  "c28e46f4bc7ab86c": "Loading mesh…",
-  "1ffbd1df60d7bf17": "Mesh file is over 4 MB",
-  "66eb7b0793462512": "Not a Polyzonia mesh",
-  "19af19bf5e95dc67": "Play web build",
-  "d1bd9f7696d3eb6a": "Checking the play server…",
-  "c1bb87397170a08a": ["Play web build (", ["shortcut"], ")"],
-  "3e94846abe6b86bc": ["Update this environment's ", ["app"], " server to browse pull requests."],
+  "271dc41cb772cc29": "메시",
+  "c28e46f4bc7ab86c": "메시를 불러오는 중…",
+  "1ffbd1df60d7bf17": "메시 파일이 4MB를 초과합니다",
+  "66eb7b0793462512": "Polyzonia 메시가 아닙니다",
+  "19af19bf5e95dc67": "웹 빌드 플레이",
+  "d1bd9f7696d3eb6a": "플레이 서버 확인 중…",
+  "c1bb87397170a08a": ["웹 빌드 플레이(", ["shortcut"], ")"],
+  "3e94846abe6b86bc": ["풀 리퀘스트를 둘러보려면 이 환경의 ", ["app"], " 서버를 업데이트하세요."],
   "2674db51a3e670ac": "휴대폰에 PolyCode를 설치하고 T3 Connect에 로그인하면 푸시 알림과 실시간 현황을 받을 수 있습니다.",
   "c4f4c66a54262cc4": "PolyCode가 T3 Connect를 통한 보안 액세스를 위해 이 환경을 준비하고 있습니다.",
   "c0e4ac6b2248c4c9": "이 환경을 T3 Connect로 사용하려면 PolyCode에 릴레이 클라이언트가 필요합니다.",
@@ -22006,67 +22000,65 @@
     },
     "에 필요한 비밀번호 또는 확인 코드를 입력하세요. PolyCode는 입력값을 로컬 SSH 프로세스에 전달하고 이 호스트에 다시 사용하도록 메모리에 보관합니다. 디스크에는 기록하지 않습니다."
   ],
-  "e4321c90b4d3d787": "Search changed files",
-  "31df4a33f706d88a": "Unable to load definition source. Refresh the diff and try again.",
-  "6410430b97709cb2": "YAML front matter",
-  "4c5579a8abbd02b7": "Front matter",
-  "abc8133e43d62179": "Show JSON source",
-  "014b947f46575f0e": "Show mesh preview",
-  "5623a0f113266e5e": "Show L-system view",
-  "15ab7d49c9370535": ["Edit the mesh ", ["name"]],
-  "f26b22ab32ba609f": ["Open the mesh ", ["name"]],
-  "65b7c1dc5e454607": "Not a split mesh's name",
-  "55ceb28f82df8fbf": "Not in this checkout",
-  "14c61fd9800a8fb9": "A mesh of no triangles",
+  "e4321c90b4d3d787": "변경된 파일 검색",
+  "31df4a33f706d88a": "정의 소스를 불러올 수 없습니다. 변경 사항을 새로 고친 후 다시 시도하세요.",
+  "6410430b97709cb2": "YAML 프런트 매터",
+  "4c5579a8abbd02b7": "프런트 매터",
+  "abc8133e43d62179": "JSON 소스 표시",
+  "014b947f46575f0e": "메시 미리 보기 표시",
+  "5623a0f113266e5e": "L-system 보기 표시",
+  "15ab7d49c9370535": ["메시 ", ["name"], " 편집"],
+  "f26b22ab32ba609f": ["메시 ", ["name"], " 열기"],
+  "65b7c1dc5e454607": "분할 메시의 이름이 아닙니다",
+  "55ceb28f82df8fbf": "이 체크아웃에 없음",
+  "14c61fd9800a8fb9": "삼각형이 없는 메시",
   "c56abd54f1d3eb55": "열기",
-  "a6a0dab31b59b2a6": "None. Add entries in the JSON tab.",
-  "b7cb890a8235db06": [["name"], " color"],
-  "dba0ea1eb9e66151": "A mesh of no triangles. Edit it in the JSON tab.",
-  "dcd009601d90e642": "No mesh",
-  "fdd84b7633150ae6": "Rules",
-  "3c372ccfa3c9fa94": "Growth",
-  "c3298922d79ac249": "Branch types",
+  "a6a0dab31b59b2a6": "없음. JSON 탭에서 항목을 추가하세요.",
+  "b7cb890a8235db06": [["name"], " 색상"],
+  "dba0ea1eb9e66151": "삼각형이 없는 메시입니다. JSON 탭에서 편집하세요.",
+  "dcd009601d90e642": "메시 없음",
+  "fdd84b7633150ae6": "규칙",
+  "3c372ccfa3c9fa94": "성장",
+  "c3298922d79ac249": "가지 유형",
   "7d408877c043bdfc": "JSON",
-  "16eec7ee1df71dec": "The mesh would make the file no L-system.",
-  "679e40a73761412a": "An L-system is a JSON object.",
-  "734b30abea0442d9": "An L-system has a list of ruleContexts.",
-  "75e75196344e0fcc": "Each of its ruleContexts needs a rule text.",
-  "60d4b58b97169564": "It holds a key twice.",
-  "cd8c6fe2d70069a4": ["Could not save: ", ["error"]],
-  "8c38ac3316c3daae": "Not saved: the file changed on disk",
+  "16eec7ee1df71dec": "이 메시를 적용하면 파일이 L-system이 아니게 됩니다.",
+  "679e40a73761412a": "L-system은 JSON 객체입니다.",
+  "734b30abea0442d9": "L-system에는 ruleContexts 목록이 있습니다.",
+  "75e75196344e0fcc": "각 ruleContexts에는 규칙 텍스트가 필요합니다.",
+  "60d4b58b97169564": "같은 키가 두 번 들어 있습니다.",
+  "cd8c6fe2d70069a4": ["저장할 수 없음: ", ["error"]],
+  "8c38ac3316c3daae": "저장되지 않음: 디스크에서 파일이 변경되었습니다",
   "448002cbfa68e4ab": "저장됨",
-  "63d107bf0667d24e": "Finding the plants that grow this L-system…",
-  "4adb7322e73f247b": ["Not grown: ", ["reason"]],
-  "9bcdb4be027fc49c": ["The growth failed (", ["command"], "): ", ["reason"]],
-  "ca3797f215a657b5": "Grown from your unsaved edits.",
-  "b5a9e4adbeefcd05": "Unsaved edits",
-  "6a9fbfa9afcef2fa": "Plant",
-  "2945d978d411fc7f": "Host plant",
-  "dc0e8fbca71ff42b": "No host",
-  "e91558c7c04da587": "Seed",
-  "992ee745b31e037b": "Generations",
-  "81dd0f769df545d5": "Grow again",
-  "af8cea2fbcdb6b00": ["Drawn in ", ["ms"], " ms"],
-  "d4a898721009c8ae": [["plant"], " at generation ", ["generation"]],
-  "5c7b598821d72f6d": "Growing with the engine…",
-  "1c1e1e08a4a0af68": "Generation",
-  "32bf89499c8103b7": ["Generation ", ["generation"], " (the plant died)"],
-  "203f737bfbb56191": ["Generation ", ["generation"]],
-  "06bea3319b8bc9b1": ["Generation ", ["generation"], " (grows no more)"],
+  "63d107bf0667d24e": "이 L-system으로 자라는 식물을 찾는 중…",
+  "4adb7322e73f247b": ["자라지 않음: ", ["reason"]],
+  "9bcdb4be027fc49c": ["성장에 실패했습니다(", ["command"], "): ", ["reason"]],
+  "ca3797f215a657b5": "저장하지 않은 편집 내용으로 자랐습니다.",
+  "b5a9e4adbeefcd05": "저장되지 않은 편집",
+  "6a9fbfa9afcef2fa": "식물",
+  "2945d978d411fc7f": "숙주 식물",
+  "dc0e8fbca71ff42b": "숙주 없음",
+  "e91558c7c04da587": "시드",
+  "992ee745b31e037b": "세대",
+  "81dd0f769df545d5": "다시 키우기",
+  "af8cea2fbcdb6b00": [["ms"], "ms 만에 그림"],
+  "d4a898721009c8ae": [["plant"], ", ", ["generation"], "세대"],
+  "5c7b598821d72f6d": "엔진으로 자라는 중…",
+  "1c1e1e08a4a0af68": "세대",
+  "32bf89499c8103b7": [["generation"], "세대(식물이 죽음)"],
+  "203f737bfbb56191": [["generation"], "세대"],
+  "06bea3319b8bc9b1": [["generation"], "세대(더 이상 자라지 않음)"],
   "cf5db64e8a003f4d": [
-    "Generation ",
     ["generation"],
-    " (the render's time ran out before ",
+    "세대(",
     ["asked"],
-    ")"
+    "에 도달하기 전에 렌더링 시간이 초과됨)"
   ],
   "79949ebf99b42a65": [
     [
       "segments",
       "plural",
       {
-        "one": [["segments"], " segment"],
-        "other": [["segments"], " segments"]
+        "other": ["세그먼트 ", ["segments"], "개"]
       }
     ],
     ", ",
@@ -22074,8 +22066,7 @@
       "branches",
       "plural",
       {
-        "one": [["branches"], " branch"],
-        "other": [["branches"], " branches"]
+        "other": ["가지 ", ["branches"], "개"]
       }
     ],
     ", ",
@@ -22083,8 +22074,7 @@
       "leaves",
       "plural",
       {
-        "one": [["leaves"], " leaf"],
-        "other": [["leaves"], " leaves"]
+        "other": ["잎 ", ["leaves"], "개"]
       }
     ],
     ", ",
@@ -22092,53 +22082,52 @@
       "flowers",
       "plural",
       {
-        "one": [["flowers"], " flower"],
-        "other": [["flowers"], " flowers"]
+        "other": ["꽃 ", ["flowers"], "개"]
       }
     ],
-    ", ",
+    ", 열매 ",
     ["fruit"],
-    " fruit"
+    "개"
   ],
   "b14a433153f487bc": [
+    "너비 ",
     ["width"],
-    " cm wide, ",
+    "cm, 높이 ",
     ["height"],
-    " cm tall, roots ",
+    "cm, 뿌리 깊이 ",
     ["depth"],
-    " cm deep"
+    "cm"
   ],
-  "171b0a2fe6f23bb9": "Back to the branch types",
+  "171b0a2fe6f23bb9": "가지 유형으로 돌아가기",
   "75397023910eaf46": "저장",
-  "fab345848779ef3c": "The mesh's edits reach the plant when the mesh is saved.",
-  "d0e6d90982325813": "The L-system's parts",
-  "7be091195562648a": ["Rule context ", ["number"]],
-  "7b675076efd4134b": [["species"], "'s own mesh:"],
-  "ed8fedccc7c0f134": ["Branch type ", ["number"]],
-  "dcdfbb6c1ee8b14b": "The L-system's JSON",
-  "a21f5823b95e8b09": ["Not grown, it is no L-system yet: ", ["error"]],
-  "e484e3e7a37af58d": "Move vertices",
-  "037fdd1a30bf01b9": "Colour triangles",
-  "90ddac44b0b786cf": "Move joints",
-  "2769d6a0e985419c": "Triangle colour",
-  "b6402512295accdc": ["Apply to ", ["count"]],
-  "f76a2d881228b8b8": "Apply colour",
-  "beb5e887d05e6b3a": "Redo",
+  "fab345848779ef3c": "메시를 저장하면 메시 편집 내용이 식물에 반영됩니다.",
+  "d0e6d90982325813": "L-system의 구성 요소",
+  "7be091195562648a": ["규칙 컨텍스트 ", ["number"]],
+  "7b675076efd4134b": [["species"], "의 자체 메시:"],
+  "ed8fedccc7c0f134": ["가지 유형 ", ["number"]],
+  "dcdfbb6c1ee8b14b": "L-system의 JSON",
+  "a21f5823b95e8b09": ["자라지 않음. 아직 L-system이 아닙니다: ", ["error"]],
+  "e484e3e7a37af58d": "정점 이동",
+  "037fdd1a30bf01b9": "삼각형 색칠",
+  "90ddac44b0b786cf": "관절 이동",
+  "2769d6a0e985419c": "삼각형 색상",
+  "b6402512295accdc": [["count"], "개에 적용"],
+  "f76a2d881228b8b8": "색상 적용",
+  "beb5e887d05e6b3a": "다시 실행",
   "a292d27b01bbad36": "저장",
-  "1552968c815ad5eb": "The file changed on disk. Reloading drops your unsaved edits. Keeping them means the next save replaces the change on disk.",
-  "3de08fdf6e07de4c": "Reload from disk",
-  "ffabb1ff16b27895": "Keep my edits",
-  "2b901d62afc5f799": "Checking the mesh…",
-  "553d2b1eb24c1bdc": ["The mesh check did not finish (", ["command"], "): ", ["reason"]],
-  "ec5750ad158ad6a6": ["Not checked: ", ["reason"]],
+  "1552968c815ad5eb": "디스크에서 파일이 변경되었습니다. 다시 불러오면 저장하지 않은 편집 내용이 사라집니다. 편집 내용을 유지하면 다음 저장 때 디스크의 변경 내용이 대체됩니다.",
+  "3de08fdf6e07de4c": "디스크에서 다시 불러오기",
+  "ffabb1ff16b27895": "내 편집 내용 유지",
+  "2b901d62afc5f799": "메시 확인 중…",
+  "553d2b1eb24c1bdc": ["메시 확인이 끝나지 않았습니다(", ["command"], "): ", ["reason"]],
+  "ec5750ad158ad6a6": ["확인되지 않음: ", ["reason"]],
   "dec109e15776766a": [
-    "Checking again. Last check: ",
+    "다시 확인하는 중. 지난 확인: ",
     [
       "errors",
       "plural",
       {
-        "one": [["errors"], " error"],
-        "other": [["errors"], " errors"]
+        "other": ["오류 ", ["errors"], "개"]
       }
     ],
     ", ",
@@ -22146,8 +22135,7 @@
       "warnings",
       "plural",
       {
-        "one": [["warnings"], " warning"],
-        "other": [["warnings"], " warnings"]
+        "other": ["경고 ", ["warnings"], "개"]
       }
     ],
     ", ",
@@ -22155,19 +22143,17 @@
       "notes",
       "plural",
       {
-        "one": [["notes"], " note"],
-        "other": [["notes"], " notes"]
+        "other": ["참고 ", ["notes"], "개"]
       }
     ]
   ],
   "1c4afc787a67b318": [
-    "Mesh check: ",
+    "메시 확인: ",
     [
       "errors",
       "plural",
       {
-        "one": [["errors"], " error"],
-        "other": [["errors"], " errors"]
+        "other": ["오류 ", ["errors"], "개"]
       }
     ],
     ", ",
@@ -22175,8 +22161,7 @@
       "warnings",
       "plural",
       {
-        "one": [["warnings"], " warning"],
-        "other": [["warnings"], " warnings"]
+        "other": ["경고 ", ["warnings"], "개"]
       }
     ],
     ", ",
@@ -22184,27 +22169,25 @@
       "notes",
       "plural",
       {
-        "one": [["notes"], " note"],
-        "other": [["notes"], " notes"]
+        "other": ["참고 ", ["notes"], "개"]
       }
     ]
   ],
   "427425c25d197ce2": "저장됨",
   "3845aaa0148481de": "편집",
-  "12f2dd7b2393d348": "Vertices",
-  "e2674702fb3f1629": "Joints",
-  "bc9fc984ccd797cc": "Inverse kinematics",
+  "12f2dd7b2393d348": "정점",
+  "e2674702fb3f1629": "관절",
+  "bc9fc984ccd797cc": "역운동학",
   "48e7d37745e2c8f9": "IK",
-  "b2f478975713911e": "Reset pose",
-  "2ac8231e92fa71f9": "Fit",
-  "7794459d82dd6891": "Save edits",
+  "b2f478975713911e": "포즈 재설정",
+  "2ac8231e92fa71f9": "맞춤",
+  "7794459d82dd6891": "편집 내용 저장",
   "b2e7a18d94e49c86": [
     [
       "vertices",
       "plural",
       {
-        "one": [["vertices"], " vertex"],
-        "other": [["vertices"], " vertices"]
+        "other": ["정점 ", ["vertices"], "개"]
       }
     ],
     " · ",
@@ -22212,50 +22195,49 @@
       "triangles",
       "plural",
       {
-        "one": [["triangles"], " triangle"],
-        "other": [["triangles"], " triangles"]
+        "other": ["삼각형 ", ["triangles"], "개"]
       }
     ]
   ],
   "64c7466fb0260058": [
-    "Mesh editor. Drag vertices or joints, click triangles to select them. ",
+    "메시 편집기입니다. 정점이나 관절을 드래그하고, 삼각형을 클릭해 선택하세요. ",
     ["command"],
-    "-Z undoes, ",
+    "-Z는 실행 취소, ",
     ["command"],
-    "-S saves."
+    "-S는 저장입니다."
   ],
-  "a4d32311839407cf": "Mesh preview. Drag joints to pose, drag background to pan, scroll to zoom. Select a joint and use arrow keys to pose. Escape resets.",
-  "46baf9f0807d54fb": "Drag the background to pan",
-  "735a555ac3b9a25e": ["Joint ", ["index"]],
-  "6533841d62e0a0a3": "Drag joints to pose",
-  "d8409f538b5592ac": "No skinning weights",
-  "7a90c079864b6a38": "Drag square IK handles to bend limbs",
-  "a14c07a2faee5ef3": "Drag background to pan",
-  "7d2f25edfb7bfcc8": "Scroll to zoom",
-  "e41f4fc8991b1b0d": "Edit to change the mesh",
-  "53dd9efd293d7576": "Preview only",
-  "fa3a65412b96574e": "Drag a vertex to move it with the vertices on the same spot",
-  "7bbd4542b32d2091": "Grey vertices are decals and follow their triangle",
-  "445bfc132246cddb": "Click a triangle to select it",
-  "44d8c80b1c3b47e4": "Shift-click adds or removes",
-  "9b2215e1c3e009f5": "Shift-drag selects an area",
-  "01a1df9d158cb3b8": [["alt"], "-click takes its colour"],
-  "08bff520a0c2b36a": "Drag a joint to move its rest position",
-  "aa3bce8b7015417d": "Shift-drag moves its children too",
-  "9ccd9545e6fd231e": "Outline",
-  "b13759a5e81c79b4": "Filter symbols",
+  "a4d32311839407cf": "메시 미리 보기입니다. 관절을 드래그해 포즈를 잡고, 배경을 드래그해 이동하고, 스크롤해 확대/축소하세요. 관절을 선택하고 화살표 키로도 포즈를 잡을 수 있습니다. Escape를 누르면 초기화됩니다.",
+  "46baf9f0807d54fb": "배경을 드래그해 이동",
+  "735a555ac3b9a25e": ["관절 ", ["index"]],
+  "6533841d62e0a0a3": "관절을 드래그해 포즈 잡기",
+  "d8409f538b5592ac": "스키닝 가중치 없음",
+  "7a90c079864b6a38": "사각형 IK 핸들을 드래그해 팔다리를 구부리기",
+  "a14c07a2faee5ef3": "배경을 드래그해 이동",
+  "7d2f25edfb7bfcc8": "스크롤해 확대/축소",
+  "e41f4fc8991b1b0d": "편집해 메시 변경",
+  "53dd9efd293d7576": "미리 보기 전용",
+  "fa3a65412b96574e": "정점을 드래그하면 같은 위치에 있는 정점들과 함께 이동합니다",
+  "7bbd4542b32d2091": "회색 정점은 데칼이며 해당 삼각형을 따라갑니다",
+  "445bfc132246cddb": "삼각형을 클릭해 선택",
+  "44d8c80b1c3b47e4": "Shift + 클릭으로 추가 또는 제거",
+  "9b2215e1c3e009f5": "Shift + 드래그로 영역 선택",
+  "01a1df9d158cb3b8": [["alt"], " + 클릭으로 해당 색상 가져오기"],
+  "08bff520a0c2b36a": "관절을 드래그해 기본 위치 이동",
+  "aa3bce8b7015417d": "Shift + 드래그로 하위 항목도 함께 이동",
+  "9ccd9545e6fd231e": "개요",
+  "b13759a5e81c79b4": "기호 필터링",
   "26397f57054a529f": "개요",
   "1cf75a1a5665a3db": "일치하는 기호 없음",
-  "cbb45924d334fbb5": "No unique source/header counterpart found",
-  "40207fc07d8f4cfa": "Unable to open source/header counterpart",
+  "cbb45924d334fbb5": "고유한 소스/헤더 짝을 찾을 수 없음",
+  "40207fc07d8f4cfa": "소스/헤더 짝을 열 수 없음",
   "d187df6df0178a0d": "PolyCode에서 이 작업 영역을 확인할 수 없습니다.",
   "ccb1b600c46a340c": "iPhone 및 Android용 PolyCode 앱",
   "9963c20baa23fa28": "휴대폰에서 PolyCode 사용",
-  "69851af6d5b5eb3f": ["Preview is only available in the ", ["app"], " desktop app."],
+  "69851af6d5b5eb3f": ["미리 보기는 ", ["app"], " 데스크톱 앱에서만 사용할 수 있습니다."],
   "267b8920a286832f": "풀 리퀘스트를 탐색하려면 PolyCode 서버를 업데이트하세요.",
-  "1135f3bca8fd228e": "Show a native notification when an agent finishes a turn or asks a question, including while it keeps working. Click it to open the thread.",
-  "be482a79a8838618": "Reset agent notifications to default",
-  "bab06643e05ab9d1": "Agent notifications",
+  "1135f3bca8fd228e": "에이전트가 턴을 마치거나 질문할 때, 작업을 계속하는 중에도 네이티브 알림을 표시합니다. 알림을 클릭하면 스레드가 열립니다.",
+  "be482a79a8838618": "에이전트 알림을 기본값으로 재설정",
+  "bab06643e05ab9d1": "에이전트 알림",
   "18e7461755131950": "아직 액세스 권한이 필요합니다. 방금 허용했다면 PolyCode를 종료했다가 다시 연 후 가져오기를 다시 시도하세요.",
   "9c06e8db6ff7456e": "허용한 후에도 액세스가 업데이트되지 않으면 PolyCode를 종료했다가 다시 연 후 가져오기를 다시 시도하세요.",
   "4114bf73ce5ab735": [
@@ -22316,27 +22298,28 @@
   "198b66b324d5af89": "PolyCode에 포함되어 있습니다. 다운로드할 필요가 없습니다.",
   "e3bb120432dfcefb": "PolyCode 또는 VS Code .json 파일을 끌어다 놓으세요",
   "6e9b917a18311390": "이 제공자는 설치되어 있지만 PolyCode의 새 세션에서는 사용 안 함으로 설정되어 있습니다.",
-  "c42c5971bd3d37f9": "macOS native desktop alert done finished completion agent notification question input async",
+  "c42c5971bd3d37f9": "macOS 네이티브 데스크톱 알림 완료 끝남 에이전트 질문 입력 비동기",
   "3ad4893385e51174": "PolyCode 홈",
-  "a3e4646cd97fa380": [["title"], ", Flag: ", ["reason"]],
-  "97d169df42076271": ["Flag: ", ["reason"]],
-  "76fe50249102a5bd": "Nest",
-  "3d615a5654967a70": [["provider"], " · no usage limit data yet"],
+  "a3e4646cd97fa380": [["title"], ", 플래그: ", ["reason"]],
+  "97d169df42076271": ["플래그: ", ["reason"]],
+  "76fe50249102a5bd": "중첩",
+  "3d615a5654967a70": [["provider"], " · 아직 사용량 한도 데이터 없음"],
   "92c36f1d9a5b64bd": [
-    ["count"],
-    " of ",
+    "계정 ",
     ["total"],
-    " accounts have quota · best: ",
+    "개 중 ",
+    ["count"],
+    "개에 할당량 남음 · 최고: ",
     ["account"],
     ", ",
     ["percent"],
     "%"
   ],
-  "5ba539b85e01876f": "No account has quota left",
-  "82ec5844a645f920": "No data",
-  "55a0f9efc3506455": [["percent"], "% left · ", ["resetsIn"]],
-  "dc2dba10a4ff852d": [["percent"], "% left"],
-  "0ad98a7fdc6e6ff7": [["left"], "% left (", ["used"], "% used)"],
-  "1ad78dedfaa45886": [["provider"], ": ", ["percent"], "% left in total across all plans"],
-  "8309e2dcb300b7c4": [["provider"], ": no usage limit data yet"]
+  "5ba539b85e01876f": "할당량이 남은 계정이 없음",
+  "82ec5844a645f920": "데이터 없음",
+  "55a0f9efc3506455": [["percent"], "% 남음 · ", ["resetsIn"]],
+  "dc2dba10a4ff852d": [["percent"], "% 남음"],
+  "0ad98a7fdc6e6ff7": [["left"], "% 남음(", ["used"], "% 사용)"],
+  "1ad78dedfaa45886": [["provider"], ": 모든 요금제 합산 ", ["percent"], "% 남음"],
+  "8309e2dcb300b7c4": [["provider"], ": 아직 사용량 한도 데이터 없음"]
 }
