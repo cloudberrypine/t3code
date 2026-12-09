@@ -33,8 +33,10 @@ function presentation(overrides: {
             checkedAt: overrides.checkedAt,
             windows: [
               {
-                kind: "session",
-                label: "Session",
+                // The fork shows only Claude's weekly allowance (selectUsageLimitWindows).
+                id: "seven_day",
+                kind: "weekly",
+                label: "Weekly",
                 usedPercent: overrides.remainingUsedPercent,
                 ...(overrides.resetsAt ? { resetsAt: overrides.resetsAt } : {}),
               },

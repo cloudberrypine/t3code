@@ -889,8 +889,10 @@ describe("sidebar thread card layout", () => {
         </div>
       </SidebarProvider>,
     );
-    const working = screen.getByRole("button", { name: "Working 1" });
-    if (working.element().getAttribute("aria-expanded") !== "true") await userEvent.click(working);
+    // The fork's computer blocks hold working threads when two computers are connected.
+    const shelf = screen.getByRole("button", { name: "Working 1" });
+    const working = environments === 1 ? shelf.element() : shelf.query();
+    if (working && working.getAttribute("aria-expanded") !== "true") await userEvent.click(working);
     for (const state of states) {
       await expect.element(screen.getByText(thread(state).title).first()).toBeVisible();
     }
