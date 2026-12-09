@@ -1,16 +1,8 @@
 #!/usr/bin/env node
 // Replaces the installed local fork build once no T3 thread has an active run.
-// See docs/local-fork.md. Usage:
-//   node scripts/local-install.mjs (--app <PolyCode.app> | --zip <artifact.zip>)
-//     --version <build version> [--commit <sha prefix>] [--dry-run] [--max-wait-minutes N] [--launchd]
-// --signing-identity overrides the default codesign identity (each Mac has its own).
-// --launchd resubmits this command under launchd so it survives T3 quitting.
-// --db-backup <dir | host:dir> backs up ~/.t3/userdata/statev2.sqlite after T3 has quit and
-// before the swap (a new build may migrate the database; a rollback needs the old one).
-// --thread-purge dry-run|purge asks the next server start to plan, or plan and run, the
-// settled-thread purge (apps/server/src/persistence/ThreadPurge.ts). purge needs
-// --db-backup; --thread-purge-plan <plan.json> limits it to a reviewed plan.
-// --restart-only does that without installing: wait, quit, back up, request, relaunch.
+//   node scripts/local-install.mjs (--app <PolyCode.app> | --zip <artifact.zip>) --version <v>
+// Options (--commit, --launchd, --db-backup, --signing-identity, --thread-purge, --restart-only,
+// --dry-run, --max-wait-minutes): docs/local-fork.md.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
@@ -56,7 +48,6 @@ const FEATURE_MARKERS = [
   "Overlay the line numbers without extending the button into the code.",
   "WaitUntil",
   "AwaitAny",
-  "replaceActiveFile",
   "background-color: light-dark(#d6e5f7, #374c68)",
 ];
 const TOOLS = {
