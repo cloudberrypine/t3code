@@ -1,17 +1,7 @@
-/**
- * Requests to an environment's play routes made with the client's own session
- * (fork-only; see ../polyzoniaPlay.ts and apps/server/src/play/PlayProxy.ts).
- * Bearer, DPoP and cookie connections all authenticate as they do for the
- * HTTP API.
- *
- * - Play tickets: a client that opens a play page in its own web view signs
- *   that view in with a fresh ticket instead of spending the one in a posted
- *   link, which belongs to the phone's browser it was minted for. The proxy
- *   mints for operate sessions.
- * - The play server's repository: threads of that repository get a
- *   "Play web build" action. It is checked on every connect and reconnect, and
- *   again shortly while the play server does not answer.
- */
+// Fork: play-route requests made with the client's own session (see ../polyzoniaPlay.ts and the
+// server's PlayProxy.ts). A web view signs in with a fresh ticket, never the posted link's, which
+// belongs to the phone browser it was minted for. The play server's repository is re-checked on
+// every connect, and shortly while the play server does not answer.
 import type { EnvironmentId } from "@t3tools/contracts";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -111,7 +101,7 @@ const ABSENT: PlayServerCheck = { _tag: "Absent" };
 const UNREACHABLE: PlayServerCheck = { _tag: "Unreachable" };
 
 /** Asks the environment which repository its play server serves (`/play/__health`). */
-export const checkPlayServer = Effect.fn("clientRuntime.state.checkPlayServer")(
+const checkPlayServer = Effect.fn("clientRuntime.state.checkPlayServer")(
   function* (input: { readonly prepared: PreparedConnection }) {
     const httpClient = yield* HttpClient.HttpClient;
     const signer = yield* Effect.serviceOption(ManagedRelay.ManagedRelayDpopSigner);

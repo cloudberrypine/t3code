@@ -4,6 +4,7 @@ import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, describe, it } from "@effect/vitest";
 import {
   EventId,
@@ -40,7 +41,10 @@ import {
 const stores = Layer.mergeAll(
   SqlitePersistence.layerMemory,
   EventStore.layer.pipe(Layer.provideMerge(SqlitePersistence.layerMemory)),
-  ProjectionStore.layer.pipe(Layer.provideMerge(SqlitePersistence.layerMemory)),
+  ProjectionStore.layer.pipe(
+    Layer.provideMerge(SqlitePersistence.layerMemory),
+    Layer.provide(NodeCrypto.layerDigest),
+  ),
 );
 
 const providerInstanceId = ProviderInstanceId.make("codex");

@@ -60,11 +60,8 @@ export function sidebarRingLabel(
   const lead =
     ring.remaining !== null
       ? resolve(
-          msg("{provider}: {percent}% left in total across all plans", {
-            provider,
-            percent: ring.remaining,
-          }),
+          msg`${{ provider }}: ${{ percent: ring.remaining }}% left in total across all plans`,
         )
-      : resolve(msg("{provider}: no usage limit data yet", { provider }));
+      : resolve(msg`${{ provider }}: no usage limit data yet`);
   return [lead, ...plans].join(". ");
 }

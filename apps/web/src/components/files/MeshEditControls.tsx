@@ -1,5 +1,5 @@
 import type { PolyzoniaMeshValidateResult } from "@t3tools/contracts";
-import { msg, useGT, useMessages } from "gt-react";
+import { msg, part, plural, useGT, useMessages } from "gt-react";
 import { Redo2Icon, Undo2Icon } from "lucide-react";
 import { useState } from "react";
 
@@ -57,7 +57,7 @@ export function MeshEditToolbar(props: {
         <>
           <input
             type="color"
-            aria-label={gt("Triangle colour")}
+            aria-label={gt`Triangle colour`}
             className="ml-1 h-6 w-8 cursor-pointer rounded border border-border bg-transparent p-0"
             value={props.color}
             onChange={(event) => props.onColorChange(event.target.value)}
@@ -69,15 +69,15 @@ export function MeshEditToolbar(props: {
             disabled={props.selectedCount === 0}
           >
             {props.selectedCount > 1
-              ? gt("Apply to {count}", { count: props.selectedCount })
-              : gt("Apply colour")}
+              ? gt`Apply to ${{ count: props.selectedCount }}`
+              : gt`Apply colour`}
           </Button>
         </>
       )}
       <Button
         size="icon-xs"
         variant="ghost"
-        aria-label={gt("Undo")}
+        aria-label={gt`Undo`}
         onClick={props.onUndo}
         disabled={!props.canUndo}
       >
@@ -86,7 +86,7 @@ export function MeshEditToolbar(props: {
       <Button
         size="icon-xs"
         variant="ghost"
-        aria-label={gt("Redo")}
+        aria-label={gt`Redo`}
         onClick={props.onRedo}
         disabled={!props.canRedo}
       >
@@ -97,7 +97,7 @@ export function MeshEditToolbar(props: {
         onClick={props.onSave}
         disabled={!props.canSave || !props.dirty || props.saving}
       >
-        {props.saving ? gt("Saving…") : gt("Save", { $context: "verb, writes the mesh file" })}
+        {props.saving ? gt`Saving…` : gt({ context: "verb, writes the mesh file" })`Save`}
       </Button>
       {props.status && (
         <span
@@ -119,15 +119,13 @@ export function MeshConflictBanner(props: { onReload: () => void; onKeep: () => 
       className="flex flex-wrap items-center gap-2 border-b border-warning/40 bg-warning/10 px-3 py-1.5 text-xs"
     >
       <span className="min-w-0 flex-1">
-        {gt(
-          "The file changed on disk. Reloading drops your unsaved edits. Keeping them means the next save replaces the change on disk.",
-        )}
+        {gt`The file changed on disk. Reloading drops your unsaved edits. Keeping them means the next save replaces the change on disk.`}
       </span>
       <Button size="sm" variant="outline" onClick={props.onReload}>
-        {gt("Reload from disk")}
+        {gt`Reload from disk`}
       </Button>
       <Button size="sm" variant="ghost" onClick={props.onKeep}>
-        {gt("Keep my edits")}
+        {gt`Keep my edits`}
       </Button>
     </div>
   );
@@ -149,7 +147,7 @@ export function MeshValidationPanel(props: {
   if (props.running && !validation)
     return (
       <div className="shrink-0 border-t border-border/60 px-3 py-1.5 text-2xs text-muted-foreground">
-        {gt("Checking the mesh…")}
+        {gt`Checking the mesh…`}
       </div>
     );
   if (!validation) return null;
@@ -160,11 +158,8 @@ export function MeshValidationPanel(props: {
         className={`shrink-0 whitespace-pre-wrap border-t border-border/60 px-3 py-1.5 text-2xs ${validation.status === "failed" ? "text-warning" : "text-muted-foreground"}`}
       >
         {validation.status === "failed"
-          ? gt("The mesh check did not finish ({command}): {reason}", {
-              command: validation.command,
-              reason: validation.reason,
-            })
-          : gt("Not checked: {reason}", { reason: validation.reason })}
+          ? gt`The mesh check did not finish (${{ command: validation.command }}): ${{ reason: validation.reason }}`
+          : gt`Not checked: ${{ reason: validation.reason }}`}
       </div>
     );
   const count = (severity: "error" | "warning" | "note") =>
@@ -182,14 +177,8 @@ export function MeshValidationPanel(props: {
       >
         <span className={errors ? SEVERITY_CLASS.error : warnings ? SEVERITY_CLASS.warning : ""}>
           {props.running
-            ? gt(
-                "Checking again. Last check: {errors, plural, one {{errors} error} other {{errors} errors}}, {warnings, plural, one {{warnings} warning} other {{warnings} warnings}}, {notes, plural, one {{notes} note} other {{notes} notes}}",
-                { errors, warnings, notes },
-              )
-            : gt(
-                "Mesh check: {errors, plural, one {{errors} error} other {{errors} errors}}, {warnings, plural, one {{warnings} warning} other {{warnings} warnings}}, {notes, plural, one {{notes} note} other {{notes} notes}}",
-                { errors, warnings, notes },
-              )}
+            ? gt`Checking again. Last check: ${plural({ errors }, { one: part`${{ errors }} error`, other: part`${{ errors }} errors` })}, ${plural({ warnings }, { one: part`${{ warnings }} warning`, other: part`${{ warnings }} warnings` })}, ${plural({ notes }, { one: part`${{ notes }} note`, other: part`${{ notes }} notes` })}`
+            : gt`Mesh check: ${plural({ errors }, { one: part`${{ errors }} error`, other: part`${{ errors }} errors` })}, ${plural({ warnings }, { one: part`${{ warnings }} warning`, other: part`${{ warnings }} warnings` })}, ${plural({ notes }, { one: part`${{ notes }} note`, other: part`${{ notes }} notes` })}`}
         </span>
       </button>
       {open && (

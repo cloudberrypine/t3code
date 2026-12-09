@@ -18,9 +18,8 @@ import type { ThreadActionMenuState } from "./threadActionMenu.logic";
 import { cn } from "~/lib/utils";
 import {
   hasUnseenCompletion,
-  resolveSidebarThreadStatus,
-  resolveThreadLastVisitedAt,
-} from "./Sidebar.logic";
+  resolveThreadListStatus,
+} from "@t3tools/client-runtime/state/thread-status";
 
 // Threads shown under another thread (see client-runtime's threadNesting.ts).
 // Children render inside their parent's row, so they move with it while the
@@ -44,13 +43,13 @@ export interface SidebarThreadGroup {
 
 function childGroupStatus(child: EnvironmentThreadShell): ThreadGroupStatus | null {
   if (child.attention) return "attention";
-  const status = resolveSidebarThreadStatus(child);
+  const status = resolveThreadListStatus(child);
   if (status === "approval" || status === "input") return "attention";
   if (status === "failed" || status === "limited") return "failed";
   if (status === "working" || status === "waiting") return "working";
   return hasUnseenCompletion({
     ...child,
-    lastVisitedAt: resolveThreadLastVisitedAt(child.lastVisitedAt, undefined),
+    lastVisitedAt: child.lastVisitedAt ?? undefined,
   })
     ? "done"
     : null;
@@ -193,7 +192,7 @@ export function SidebarThreadGroupToggle(props: {
     <button
       type="button"
       aria-expanded={!group.collapsed}
-      aria-label={group.collapsed ? gt("Show nested threads") : gt("Hide nested threads")}
+      aria-label={group.collapsed ? gt`Show nested threads` : gt`Hide nested threads`}
       // The row is a drag source and a button of its own.
       onPointerDown={(event) => event.stopPropagation()}
       onClick={(event) => {
@@ -214,12 +213,12 @@ export function SidebarThreadGroupToggle(props: {
               role="img"
               aria-label={
                 group.status === "attention"
-                  ? gt("Nested thread needs attention")
+                  ? gt`Nested thread needs attention`
                   : group.status === "failed"
-                    ? gt("Nested thread failed")
+                    ? gt`Nested thread failed`
                     : group.status === "working"
-                      ? gt("Nested thread working")
-                      : gt("Nested thread done")
+                      ? gt`Nested thread working`
+                      : gt`Nested thread done`
               }
               className={cn("size-1.5 rounded-full", groupStatusClassName[group.status])}
             />

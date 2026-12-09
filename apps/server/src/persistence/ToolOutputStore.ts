@@ -1,14 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off - hashing needs node:crypto.
-/**
- * Bulky tool output is stored once in `tool_outputs`, as JSON keyed by its
- * SHA-256. Turn item rows and turn-item events keep a preview in `output` and
- * an `outputRef`, so the event log and the projection share one copy and
- * thread reads skip the full text. Reads that show or forward the output
- * (detail reads, handoff history, agent thread reads) restore it.
- *
- * Content is never dropped: rows are only rewritten to a preview after their
- * full text is stored, and only when restoring reproduces the row exactly.
- */
+// Bulky tool output is stored once in `tool_outputs`, keyed by its SHA-256; turn items and events
+// keep a preview plus an `outputRef`, and reads that show or forward the output restore it.
+// Rows become previews only after the full text is stored and restoring reproduces them exactly.
 import * as NodeCrypto from "node:crypto";
 
 import type { OrchestrationV2ToolOutputRef, OrchestrationV2TurnItem } from "@t3tools/contracts";
@@ -25,7 +18,7 @@ export const TOOL_OUTPUT_INLINE_CHARS = 4_096;
 export const TOOL_OUTPUT_PREVIEW_HEAD_CHARS = 1_024;
 export const TOOL_OUTPUT_PREVIEW_TAIL_CHARS = 512;
 /** Clients judge inline command output by this prefix (see WireProjection). */
-export const TOOL_OUTPUT_FAILURE_SCAN_CHARS = 32_768;
+const TOOL_OUTPUT_FAILURE_SCAN_CHARS = 32_768;
 const RESTORE_CHUNK = 500;
 
 export const ensureToolOutputSchema = Effect.fn("ensureToolOutputSchema")(function* (
@@ -130,7 +123,7 @@ function planDynamicOutput(value: unknown): ToolOutputPlan<unknown> | undefined 
  * reference's preview keeps the reference. One whose output was replaced since
  * (a re-emitted copy of a read item) drops it and is planned from the new output.
  */
-export function externalizeToolOutput(item: OrchestrationV2TurnItem): {
+function externalizeToolOutput(item: OrchestrationV2TurnItem): {
   readonly item: OrchestrationV2TurnItem;
   readonly stored?: StoredToolOutput;
 } {
@@ -229,9 +222,6 @@ export const restoreToolOutputs = Effect.fn("restoreToolOutputs")(function* <
     return json === undefined ? item : (withOutput(item, json) as T);
   });
 });
-
-// ---------------------------------------------------------------------------
-// Backfill of rows written before the store existed.
 
 /**
  * The stored form of one turn item JSON payload, or undefined to leave the row

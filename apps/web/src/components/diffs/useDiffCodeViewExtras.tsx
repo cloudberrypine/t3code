@@ -129,7 +129,7 @@ export function useDiffCodeViewExtras<LAnnotation>({
     true,
     navigationSelection,
   );
-  const loadErrorTitle = gt("Unable to load definition source. Refresh the diff and try again.");
+  const loadErrorTitle = gt`Unable to load definition source. Refresh the diff and try again.`;
   const navigation = createDiffDefinitionNavigation(navigate, loadDiffFiles, () =>
     toastManager.add(stackedThreadToast({ type: "error", title: loadErrorTitle })),
   );

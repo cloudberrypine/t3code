@@ -2,7 +2,7 @@ import { assert, describe, it } from "@effect/vitest";
 
 import {
   T3_CODE_ORCHESTRATION_INSTRUCTIONS,
-  T3_CODE_ORCHESTRATION_SECTIONS,
+  t3CodeOrchestrationSections,
 } from "./orchestrationInstructions.ts";
 import { T3_CODE_LOCAL_ORCHESTRATION_SECTION } from "./localOrchestrationInstructions.ts";
 
@@ -18,7 +18,8 @@ describe("PolyCode orchestration instructions", () => {
   });
 
   it("keeps the local section within Codex's per-entry limit", () => {
-    assert.include(T3_CODE_ORCHESTRATION_SECTIONS, T3_CODE_LOCAL_ORCHESTRATION_SECTION);
+    assert.include(t3CodeOrchestrationSections(), T3_CODE_LOCAL_ORCHESTRATION_SECTION);
+    assert.include(t3CodeOrchestrationSections(false), T3_CODE_LOCAL_ORCHESTRATION_SECTION);
     assert.isBelow(new TextEncoder().encode(T3_CODE_LOCAL_ORCHESTRATION_SECTION).length, 4000);
   });
 });

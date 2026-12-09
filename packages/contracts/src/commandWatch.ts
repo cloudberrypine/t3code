@@ -6,7 +6,7 @@ import * as Schema from "effect/Schema";
 
 import { IsoDateTime, ThreadId, TrimmedNonEmptyString } from "./baseSchemas.ts";
 
-export const COMMAND_WATCH_LABEL_MAX_LENGTH = 40;
+const COMMAND_WATCH_LABEL_MAX_LENGTH = 40;
 
 export const CommandWatchLabel = TrimmedNonEmptyString.check(
   Schema.isMaxLength(COMMAND_WATCH_LABEL_MAX_LENGTH),

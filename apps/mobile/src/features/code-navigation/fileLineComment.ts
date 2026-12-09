@@ -1,4 +1,7 @@
 import { fileReviewCommentFields } from "@t3tools/shared/fileReviewComment";
+import { msg } from "gt-react-native";
+
+import { m } from "../../i18n/messages";
 
 import type { ReviewRenderableLineRow } from "../review/reviewModel";
 import type { ReviewCommentTarget } from "../review/reviewCommentSelection";
@@ -12,7 +15,7 @@ export function fileLineCommentTarget(
   return {
     source: "file",
     sectionId: `file:${filePath}`,
-    sectionTitle: "File comment",
+    sectionTitle: m(msg("File comment")),
     filePath,
     lines: lines.map((content, index): ReviewRenderableLineRow => ({
       kind: "line",
@@ -20,6 +23,8 @@ export function fileLineCommentTarget(
       change: "context",
       oldLineNumber: index + 1,
       newLineNumber: index + 1,
+      oldPosition: index + 1,
+      newPosition: index + 1,
       content,
       additionTokenIndex: null,
       deletionTokenIndex: null,

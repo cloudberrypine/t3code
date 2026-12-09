@@ -2939,34 +2939,6 @@ export function behaviourOutline(path: string, source: string): BehaviourOutline
 // Uses: from a library's state or fn back to where programs call it.
 
 /**
- * The library state or fn whose declaration's name is at `offset`: `state WalkToMate(` or
- * `bool due()` in `library Mating { }`. Null elsewhere.
- */
-export function behaviourLibraryDeclaration(
-  source: string,
-  offset: number,
-): { unit: string; name: string; line: number } | null {
-  if (isFlatBehaviour(source)) return null;
-  const code = codeOf(source);
-  const at = code.findIndex((token) => token.start <= offset && offset < token.end);
-  const token = code[at];
-  if (token?.kind !== "name" || !isOp(code[at + 1], "(")) return null;
-  let found: { unit: string; name: string; line: number } | null = null;
-  walkScopes(
-    code,
-    () => {},
-    (header, kind, scope) => {
-      if (found || (kind !== "state" && kind !== "fn") || isHandlerHeader(header)) return;
-      if (!header.includes(token) || header[header.indexOf(token) + 1] !== code[at + 1]) return;
-      const unit = scope.parent;
-      if (unit?.kind === "unit" && isWord(unit.header[0], "library"))
-        found = { unit: scope.unit, name: token.text, line: token.line };
-    },
-  );
-  return found;
-}
-
-/**
  * The name declared at `offset`, for find references: its bare name (`Params` and `Object` for
  * a unit's `params {` and `memory {`), its line, its unit, and whether only its own file can
  * name it (a variable, a state's parameter). Null when `offset` is no declaration's name.

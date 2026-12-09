@@ -11,7 +11,7 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 
 /** Stderr lines kept for the exit report. */
-export const STDERR_TAIL_LINES = 10;
+const STDERR_TAIL_LINES = 10;
 /** Output with no line break for this long is cut into lines, so it cannot pile up unread. */
 export const MAX_LINE_LENGTH = 4096;
 /** How long output may go on after the command exits (something it left running holds it). */

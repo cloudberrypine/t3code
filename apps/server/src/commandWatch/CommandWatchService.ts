@@ -1,12 +1,7 @@
-/**
- * Fork: command watches (`watch_command`). The server runs a thread's long-lived command and
- * wakes the thread with what it prints, so agents need no time-limited monitor of their own.
- *
- * Watches are kept in `<state dir>/command-watches.json` rather than in the thread projection:
- * they are process supervision, not conversation history, and a separate file keeps upstream's
- * orchestrator and migrations untouched. `migrate-dev-db` copies only the database, so a dev
- * server never runs the user's watch commands.
- */
+// Fork: `watch_command` runs a thread's long-lived command and wakes the thread with its output.
+// Watches live in `<state dir>/command-watches.json`, not the projection: they are process
+// supervision, the file keeps upstream's orchestrator and migrations untouched, and
+// `migrate-dev-db` copies only the database, so a dev server never runs the user's watches.
 import {
   CommandId,
   CommandWatch,
@@ -51,7 +46,7 @@ import {
 } from "./commandWatchMessages.ts";
 
 /** Lines arriving this close together wake the thread once. */
-export const COMMAND_WATCH_BATCH_WINDOW_MS = 1_500;
+const COMMAND_WATCH_BATCH_WINDOW_MS = 1_500;
 const FLOOD_WINDOW_MS = 60_000;
 const STATE_FILE = "command-watches.json";
 
@@ -264,8 +259,8 @@ export const makeWith = Effect.fn("CommandWatchService.makeWith")(function* (
   });
 
   /** One run of a watch's command, until it exits, floods, pauses or is stopped. */
-  const runOnce = (entry: Entry) =>
-    Effect.gen(function* () {
+  const runOnce = Effect.fn("CommandWatchService.runOnce")(
+    function* (entry: Entry) {
       const { label, command, cwd } = entry.stored;
       const queue = yield* Queue.unbounded<QueuedOutput>();
       const recent: Array<number> = [];
@@ -311,15 +306,18 @@ export const makeWith = Effect.fn("CommandWatchService.makeWith")(function* (
         yield* deliverEnd(entry, report);
         return;
       }
-    }).pipe(
-      Effect.scoped,
-      Effect.catchCause(
-        logFailure("command watch failed", {
-          threadId: entry.stored.threadId,
-          label: entry.stored.label,
-        }),
+    },
+    Effect.scoped,
+    (effect, entry) =>
+      effect.pipe(
+        Effect.catchCause(
+          logFailure("command watch failed", {
+            threadId: entry.stored.threadId,
+            label: entry.stored.label,
+          }),
+        ),
       ),
-    );
+  );
 
   // Runs start under the lock's uninterruptible region; the run itself must stay stoppable.
   const startRun = (entry: Entry) =>
@@ -544,7 +542,7 @@ export const commandWatchWake = (input: {
 
 const failed = (message: string) => (cause: unknown) => new CommandWatchError({ message, cause });
 
-export const make = Effect.gen(function* () {
+const make = Effect.gen(function* () {
   const engine = yield* Orchestrator.OrchestratorV2;
   const config = yield* ServerConfig.ServerConfig;
   const processes = yield* CommandWatchProcess.CommandWatchProcess;

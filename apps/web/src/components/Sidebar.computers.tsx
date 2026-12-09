@@ -15,7 +15,7 @@ import { useLocalStorage } from "../hooks/useLocalStorage";
 import { readLocalApi } from "../localApi";
 import { useSidebarEnvironments } from "../state/environments";
 import { cn } from "~/lib/utils";
-import { hasUnseenCompletion, resolveThreadLastVisitedAt } from "./Sidebar.logic";
+import { hasUnseenCompletion } from "@t3tools/client-runtime/state/thread-status";
 
 // Local (PolyCode): with more than one computer, the pinned, active and working
 // rows are grouped by computer, in an order the user picks. The snoozed and
@@ -89,7 +89,7 @@ function computerRollUpStatus(threads: readonly EnvironmentThreadShell[]) {
         threadAttentionStatus(thread) ??
         (hasUnseenCompletion({
           ...thread,
-          lastVisitedAt: resolveThreadLastVisitedAt(thread.lastVisitedAt, undefined),
+          lastVisitedAt: thread.lastVisitedAt ?? undefined,
         })
           ? "done"
           : null),
@@ -126,8 +126,8 @@ export function SidebarComputerBlock(props: {
           void api.contextMenu
             .show(
               [
-                { id: "up", label: gt("Move up"), disabled: props.isFirst },
-                { id: "down", label: gt("Move down"), disabled: props.isLast },
+                { id: "up", label: gt`Move up`, disabled: props.isFirst },
+                { id: "down", label: gt`Move down`, disabled: props.isLast },
               ],
               { x: event.clientX, y: event.clientY },
             )

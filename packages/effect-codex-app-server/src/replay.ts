@@ -278,6 +278,10 @@ function normalizeThreadRequest(frame: unknown, ignoredConfigKeys: ReadonlySet<s
   const { cwd: _cwd, model: _model, config, ...params } = record.params as Record<string, unknown>;
   // Older recordings relied on the app-server default for thread load requests.
   if (params.approvalPolicy === "never") delete params.approvalPolicy;
+  // Older recordings omitted the source for ordinary threads.
+  if (record.method === "thread/start" && params.threadSource === "user") {
+    delete params.threadSource;
+  }
   if (typeof config !== "object" || config === null) return { ...record, params };
   const owned = Object.fromEntries(
     Object.entries(config as Record<string, unknown>).filter(

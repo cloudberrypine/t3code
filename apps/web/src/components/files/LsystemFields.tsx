@@ -238,7 +238,7 @@ function MeshButton(props: {
   return (
     <button
       type="button"
-      aria-label={gt("Edit the mesh {name}", { name: props.caption ?? props.name })}
+      aria-label={gt`Edit the mesh ${{ name: props.caption ?? props.name }}`}
       className="flex w-fit flex-col items-center gap-0.5 rounded border border-border/60 bg-background p-1 text-muted-foreground hover:border-ring hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:outline-none"
       onClick={() => props.actions.openMesh(props.path)}
     >
@@ -278,7 +278,7 @@ function SplitMesh(props: {
     return (
       <button
         type="button"
-        aria-label={gt("Open the mesh {name}", { name: props.caption ?? props.name })}
+        aria-label={gt`Open the mesh ${{ name: props.caption ?? props.name }}`}
         disabled={!openMeshFile}
         className="flex w-fit shrink-0 flex-col items-center gap-0.5 rounded border border-border/60 bg-background p-1 text-muted-foreground hover:border-ring hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:outline-none"
         onClick={() => openMeshFile?.(filePath)}
@@ -289,24 +289,24 @@ function SplitMesh(props: {
     );
   const status = !isSplitMeshName(props.name) ? (
     <span className="shrink-0 text-destructive">
-      {gt("Not a split mesh's name", { $context: "an L-system's inlineFile, Plant/File.json" })}
+      {gt({ context: "an L-system's inlineFile, Plant/File.json" })`Not a split mesh's name`}
     </span>
   ) : !splitMeshes ? (
     <MeshFileLink filePath={filePath} actions={props.actions} />
   ) : text === null ? (
     <span className="shrink-0 text-muted-foreground">
-      {gt("Not in this checkout", { $context: "a mesh file the L-system names" })}
+      {gt({ context: "a mesh file the L-system names" })`Not in this checkout`}
     </span>
   ) : text === undefined ? null : (
     <span className="flex shrink-0 items-center gap-2 text-muted-foreground">
-      {gt("A mesh of no triangles", { $context: "a mesh file with nothing to draw" })}
+      {gt({ context: "a mesh file with nothing to draw" })`A mesh of no triangles`}
       {openMeshFile && (
         <button
           type="button"
           className="text-primary underline-offset-2 hover:underline"
           onClick={() => openMeshFile(filePath)}
         >
-          {gt("Open", { $context: "open a mesh file" })}
+          {gt({ context: "open a mesh file" })`Open`}
         </button>
       )}
     </span>
@@ -329,7 +329,7 @@ function MeshFileLink(props: { filePath: string; actions: FieldActions }) {
   if (meshFiles && !meshFiles.has(props.filePath))
     return (
       <span className="shrink-0 text-muted-foreground">
-        {gt("Not in this checkout", { $context: "a mesh file the L-system names" })}
+        {gt({ context: "a mesh file the L-system names" })`Not in this checkout`}
       </span>
     );
   if (!openMeshFile) return null;
@@ -339,7 +339,7 @@ function MeshFileLink(props: { filePath: string; actions: FieldActions }) {
       className="shrink-0 text-primary underline-offset-2 hover:underline"
       onClick={() => openMeshFile(props.filePath)}
     >
-      {gt("Open", { $context: "open a mesh file" })}
+      {gt({ context: "open a mesh file" })`Open`}
     </button>
   );
 }
@@ -463,7 +463,7 @@ function Field(props: { name: string; field: LsystemField; context: FieldsContex
     if (!field.items.length)
       return row(
         <span className="text-muted-foreground">
-          {gt("None. Add entries in the JSON tab.", { $context: "an empty list in a file" })}
+          {gt({ context: "an empty list in a file" })`None. Add entries in the JSON tab.`}
         </span>,
       );
     return (
@@ -483,7 +483,7 @@ function Field(props: { name: string; field: LsystemField; context: FieldsContex
       <span className="flex min-w-0 items-center gap-1">
         <input
           type="color"
-          aria-label={gt("{name} color", { name })}
+          aria-label={gt`${{ name }} color`}
           className="h-6 w-8 shrink-0 cursor-pointer rounded border border-input bg-background p-0"
           value={`#${channel(x!)}${channel(y!)}${channel(z!)}`}
           onChange={(event) => {
@@ -535,8 +535,8 @@ function Field(props: { name: string; field: LsystemField; context: FieldsContex
       ) : (
         <span className="text-muted-foreground">
           {meshCount(field)
-            ? gt("A mesh of no triangles. Edit it in the JSON tab.")
-            : gt("No mesh", { $context: "an L-system's empty mesh" })}
+            ? gt`A mesh of no triangles. Edit it in the JSON tab.`
+            : gt({ context: "an L-system's empty mesh" })`No mesh`}
         </span>
       ),
     );

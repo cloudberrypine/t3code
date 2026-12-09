@@ -1,14 +1,7 @@
 // @effect-diagnostics nodeBuiltinImport:off - disk space and worktree checks run before services exist.
-/**
- * Deletes settled threads from the state database and gives the space back.
- *
- * It runs once per request, at server startup, before the server serves
- * anything: the installer writes `thread-purge-request.json` after it has quit
- * T3 Code and backed up the database. Threads kept: not settled, pinned, with
- * an active or queued run or pending effects, bound to a scheduled task or a
- * command watch, listed in `thread-purge-keep.json`, and every ancestor of a
- * kept thread (subagent lineage, sidebar nesting and subagent rows).
- */
+// Deletes settled threads and returns the space, once per installer request at startup, before
+// serving. Kept: unsettled, pinned, busy, scheduled, watched, listed in `thread-purge-keep.json`,
+// and every ancestor of a kept thread (subagent lineage, sidebar nesting and subagent rows).
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFS from "node:fs";
 import * as NodePath from "node:path";
@@ -317,7 +310,7 @@ const PURGE_CHUNK = 200;
  * another process unsettled, pinned or gave work since planning stays.
  * Returns the threads it purged.
  */
-export const purgeThreadChunk = Effect.fn("purgeThreadChunk")(function* (
+const purgeThreadChunk = Effect.fn("purgeThreadChunk")(function* (
   sql: SqlClient.SqlClient,
   threadIds: ReadonlyArray<string>,
   tables: ReadonlyArray<string>,
@@ -399,7 +392,7 @@ export const purgeThreadChunk = Effect.fn("purgeThreadChunk")(function* (
 });
 
 /** Stored tool outputs no remaining turn item or event references. */
-export const pruneToolOutputs = Effect.fn("pruneToolOutputs")(function* (sql: SqlClient.SqlClient) {
+const pruneToolOutputs = Effect.fn("pruneToolOutputs")(function* (sql: SqlClient.SqlClient) {
   if (!(yield* tableExists(sql, "tool_outputs"))) return 0;
   const rows = yield* sql<{ readonly removed: number }>`
       DELETE FROM tool_outputs WHERE output_id NOT IN (
@@ -470,7 +463,7 @@ function fileBytes(path: string): number {
 }
 
 /** Space VACUUM needs beyond the data it keeps: a temporary copy and the WAL it rewrites. */
-export const VACUUM_MARGIN_BYTES = 1024 ** 3;
+const VACUUM_MARGIN_BYTES = 1024 ** 3;
 
 /**
  * Rebuilds the file without its free pages. VACUUM writes a temporary copy and
@@ -478,7 +471,7 @@ export const VACUUM_MARGIN_BYTES = 1024 ** 3;
  * holds the old blocks, so it needs three times the kept data free (plus a
  * margin); without that it is skipped.
  */
-export const vacuumIfRoom = Effect.fn("vacuumIfRoom")(function* (
+const vacuumIfRoom = Effect.fn("vacuumIfRoom")(function* (
   sql: SqlClient.SqlClient,
   dbPath: string,
 ) {
@@ -551,18 +544,10 @@ export function readKeepThreadIds(
   return [...stringList(keep.keepThreadIds), ...watchThreadIds];
 }
 
-/**
- * Runs a pending request. `"mode": "dry-run"` (the default) only writes the
- * plan. `"mode": "purge"` writes the same plan, then deletes, and needs the
- * request to name the database backup taken before it. `"approvedPlan"` (a
- * plan file from an earlier dry run) limits the purge to the threads it lists. Both need the keep
- * file. The request is removed once handled; an interrupted purge leaves it,
- * so the purge runs again at the next start.
- */
 /** A request older than this was not written by the restart that reads it. */
-export const THREAD_PURGE_REQUEST_MAX_AGE_MS = 60 * 60 * 1000;
+const THREAD_PURGE_REQUEST_MAX_AGE_MS = 60 * 60 * 1000;
 /** A purge needs this much free disk to start (deletes go through the WAL). */
-export const THREAD_PURGE_MIN_FREE_BYTES = 2 * 1024 ** 3;
+const THREAD_PURGE_MIN_FREE_BYTES = 2 * 1024 ** 3;
 
 function approvedIdsFrom(plan: Record<string, unknown>): ReadonlySet<string> {
   return new Set(
@@ -575,16 +560,10 @@ function approvedIdsFrom(plan: Record<string, unknown>): ReadonlySet<string> {
 }
 
 /**
- * Runs a pending request once. `"mode": "dry-run"` (the default) only writes
- * the plan. `"mode": "purge"` writes the same plan, then deletes; it needs the
- * request to name the database backup taken before it. `"approvedPlan"` (a plan
- * file from an earlier dry run) limits it to the threads that plan lists.
- *
- * Every outcome consumes the request, so none lingers for a later build: done
- * removes it, a rejected one (stale, malformed, or missing its keep file, backup,
- * plan or disk space) becomes `.rejected`, and a failure becomes `.failed`.
- * The outcome is in the result file. Only a process killed mid-purge leaves the
- * request, and the next start, within the hour, finishes it.
+ * Runs a pending request once: `dry-run` (default) writes the plan; `purge` also deletes and needs
+ * the request to name its database backup; `approvedPlan` limits it to that plan's threads.
+ * Every outcome consumes the request (removed, `.rejected` or `.failed`) except a killed purge,
+ * which the next start within the hour finishes.
  */
 export const runRequestedThreadPurge = Effect.fn("runRequestedThreadPurge")(function* (
   sql: SqlClient.SqlClient,

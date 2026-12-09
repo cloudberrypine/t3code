@@ -3,6 +3,7 @@ import { memo, useMemo, useState } from "react";
 import { getFiletypeFromFileName } from "@pierre/diffs/utils/getFiletypeFromFileName";
 import { isBehaviourPath } from "@t3tools/shared/behaviour";
 import { ScrollView, StyleSheet, Text as NativeText, View, type ColorValue } from "react-native";
+import { isUserAuthoredReviewComment } from "@t3tools/shared/reviewCommentFormat";
 import { SelectableMarkdownText } from "../../native/SelectableMarkdownText";
 import { useMarkdownPreviewStyles } from "../files/FileMarkdownPreview";
 import { AppText as Text } from "../../components/ui/AppText";
@@ -20,7 +21,6 @@ import {
   reviewCommentDiffText,
 } from "./nativeReviewDiffAdapter";
 import { buildReviewParsedDiff } from "./reviewModel";
-import { REVIEW_MONO_FONT_FAMILY } from "./reviewDiffRendering";
 import type { ReviewInlineComment } from "./reviewCommentSelection";
 import { useMarkdownCodeHighlight } from "../threads/markdownCodeHighlightState";
 
@@ -172,6 +172,7 @@ export const ReviewCommentCard = memo(function ReviewCommentCard(props: {
         <View className="px-3 py-3">
           <SelectableMarkdownText
             markdown={props.comment.text}
+            userMessage={isUserAuthoredReviewComment(props.comment)}
             textStyle={markdownStyles.nativeTextStyle}
           />
         </View>
@@ -214,7 +215,6 @@ export const ReviewCommentCard = memo(function ReviewCommentCard(props: {
             className="font-mono"
             style={{
               color: props.colors.text,
-              fontFamily: REVIEW_MONO_FONT_FAMILY,
               fontSize: codeSurface.fontSize,
               lineHeight: codeSurface.rowHeight,
             }}

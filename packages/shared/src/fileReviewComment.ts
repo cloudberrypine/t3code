@@ -43,7 +43,7 @@ export function fileReviewCommentFields(input: {
   };
 }
 
-export function fileReviewCommentFenceLanguage(filePath: string): string {
+function fileReviewCommentFenceLanguage(filePath: string): string {
   const normalizedPath = filePath.replaceAll("\\", "/");
   const fileName = normalizedPath.slice(normalizedPath.lastIndexOf("/") + 1).toLowerCase();
   const extensionIndex = fileName.lastIndexOf(".");

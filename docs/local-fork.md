@@ -43,7 +43,7 @@ builds and installs) is in [POLYCODE.md](../POLYCODE.md).
 Our custom features: Polyzonia mesh JSON previews (vertices, joints, skinning, IK handles,
 animation playback and scrubbing); AngelScript syntax and semantic highlighting with
 source/API/C++ navigation; caret-based reference highlighting; automatic file refresh after disk
-changes; file clicks replacing the active tab, with Alt/Option-click opening a new tab; comment
+changes; Alt/Option-click opening a file in a kept tab (a plain click follows upstream's preview tab); comment
 buttons overlaying line numbers without shifting code; diff search, navigation, scroll memory,
 filtered statistics, and a selected diff mode that survives updates and reopening; Markdown front
 matter; usage adjustments; desktop completion and question notifications; generated-image
@@ -88,6 +88,24 @@ preview the followers in `threadLifecycle.ts`. The grouping rule is
 their parent's row element rather than as sortable items, so the pinned and active orders stay
 top-level lists. The drag preview in `Sidebar.drag.ts` measures card height from the shortest card
 for that reason.
+
+Upstream added its own Labs "Thread groups" (#51000, off by default): flat named groups that span
+projects and machines, with group-wide actions on a heading but no settle or snooze follow-through.
+They are a different model, so both ship. Our menu item to leave a nest is **Move to top level**,
+so it never reads like upstream's **Remove from group**. With several computers, upstream's group
+headings do not appear inside our computer sections. If upstream's groups mature to cover how
+nesting is used, dropping nesting would remove one of the fork's largest merge surfaces.
+
+## Usage limits
+
+Upstream reads Antigravity's limits with `agy usage`. The fork changes three things around it:
+every surface hides Antigravity's shared Claude/GPT bucket and Claude's non-weekly windows
+(`selectUsageLimitWindows` in `packages/shared/src/usageLimits.ts`), because Claude and GPT run
+through their own providers here; Google sign-ins launch with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE`
+so they land in the instance profile, not the system keychain (`antigravityAuthSupport.ts`); and
+readings carry a Google-account fingerprint. When several sources report one account, the
+freshest reading wins and older readings only add window kinds it lacks: sources name the same
+window differently, such as a hub's `secondary` and Codex's `weekly`.
 
 ## Mobile code navigation, line comments and citations
 
@@ -334,7 +352,7 @@ Dependencies are installed with `vp install`; pnpm is not on PATH in agent shell
 
 ```sh
 T3CODE_BUILD_CACHE=1 vp run dist:desktop:artifact --platform mac --target dir --arch arm64 \
-  --build-version <0.1.12-nightly.YYYYMMDD.NNNN+local.YYYYMMDD.label.N> --output-dir release/<unique-build-folder>
+  --build-version <upstream nightly version>+local.YYYYMMDD.label.N> --output-dir release/<unique-build-folder>
 ```
 
 This leaves `release/<folder>/mac-arm64/PolyCode.app`. `--target zip` still produces a ZIP,

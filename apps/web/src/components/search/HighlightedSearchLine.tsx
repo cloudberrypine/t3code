@@ -21,7 +21,7 @@ import type { ProjectContentMatch } from "@t3tools/contracts";
 import { memo, Suspense, use, type CSSProperties } from "react";
 
 import { ANGELSCRIPT_SYNTAX_LANGUAGE } from "~/lib/angelScriptSyntax";
-import { resolveDiffThemeName } from "~/lib/diffRendering";
+import { useDiffThemeName, type DiffThemeName } from "~/lib/diffRendering";
 import { getSyntaxHighlighterPromise } from "~/lib/syntaxHighlighting";
 
 import { RenderErrorBoundary } from "../RenderErrorBoundary";
@@ -148,11 +148,10 @@ function firstLineTokens(
   highlighter: Awaited<ReturnType<typeof getSyntaxHighlighterPromise>>,
   line: string,
   language: string,
-  theme: "light" | "dark",
+  theme: DiffThemeName,
 ) {
   try {
-    return highlighter.codeToTokens(line, { lang: language, theme: resolveDiffThemeName(theme) })
-      .tokens[0];
+    return highlighter.codeToTokens(line, { lang: language, theme }).tokens[0];
   } catch {
     return undefined;
   }
@@ -177,8 +176,9 @@ function SyntaxHighlightedTokens(props: {
   readonly ranges: ReadonlyArray<Range>;
   readonly theme: "light" | "dark";
 }) {
+  const theme = useDiffThemeName(props.theme);
   const highlighter = use(getSyntaxHighlighterPromise(props.language));
-  const tokens = firstLineTokens(highlighter, props.line, props.language, props.theme);
+  const tokens = firstLineTokens(highlighter, props.line, props.language, theme);
   // Polyzonia: the behaviour language is plain text to the highlighter and coloured here; a
   // line that waits keeps its gutter stripe in the results too.
   const behaviour = props.behaviour ? analyzeBehaviour(props.line) : null;

@@ -72,21 +72,21 @@ export function PlayWebBuildControl(props: {
             size="xs"
             variant="ghost"
             part="row"
-            aria-label={gt("Play web build")}
+            aria-label={gt`Play web build`}
             disabled={playWebBuild.loading}
             {...(playWebBuild.loading ? {} : { onClick: playWebBuild.play })}
           />
         }
       >
         <PlayIcon className={THREAD_DETAILS_PANEL_ICON_CLASS} />
-        <span className="truncate">{gt("Play web build")}</span>
+        <span className="truncate">{gt`Play web build`}</span>
       </TooltipTrigger>
       <TooltipPopup side="top">
         {playWebBuild.loading
-          ? gt("Checking the play server…")
+          ? gt`Checking the play server…`
           : shortcutLabel
-            ? gt("Play web build ({shortcut})", { shortcut: shortcutLabel })
-            : gt("Play web build")}
+            ? gt`Play web build (${{ shortcut: shortcutLabel }})`
+            : gt`Play web build`}
       </TooltipPopup>
     </Tooltip>
   );

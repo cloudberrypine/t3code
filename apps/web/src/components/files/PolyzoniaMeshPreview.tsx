@@ -19,7 +19,7 @@ import {
   recolorMeshTriangles,
   type MeshTriangleRef,
 } from "@t3tools/client-runtime/polyzonia-mesh-edit";
-import { useGT } from "gt-react";
+import { part, plural, useGT } from "gt-react";
 import { MinusIcon, PlusIcon } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { Toggle } from "~/components/ui/toggle";
@@ -135,16 +135,16 @@ function EditableMeshPreview({
       .catch((cause: unknown): MeshSaveOutcome => ({ status: "error", message: String(cause) }));
     setSaving(false);
     if (outcome.status === "error") {
-      setStatus({ text: gt("Could not save: {error}", { error: outcome.message }), error: true });
+      setStatus({ text: gt`Could not save: ${{ error: outcome.message }}`, error: true });
       return;
     }
     if (outcome.status === "changed") {
       update((latest) => saveRefused(latest, outcome.contents));
-      setStatus({ text: gt("Not saved: the file changed on disk"), error: true });
+      setStatus({ text: gt`Not saved: the file changed on disk`, error: true });
       return;
     }
     update((latest) => savedEdit(latest, text, snapshot));
-    setStatus({ text: gt("Saved", { $context: "the mesh file was written" }), error: false });
+    setStatus({ text: gt({ context: "the mesh file was written" })`Saved`, error: false });
     const { validate } = editor;
     if (!validate) return;
     setValidating(true);
@@ -211,17 +211,17 @@ function editHints(tool: MeshEditTool, gt: ReturnType<typeof useGT>): string[] {
   const { alt } = modifier();
   if (tool === "vertex")
     return [
-      gt("Drag a vertex to move it with the vertices on the same spot"),
-      gt("Grey vertices are decals and follow their triangle"),
+      gt`Drag a vertex to move it with the vertices on the same spot`,
+      gt`Grey vertices are decals and follow their triangle`,
     ];
   if (tool === "triangle")
     return [
-      gt("Click a triangle to select it"),
-      gt("Shift-click adds or removes"),
-      gt("Shift-drag selects an area"),
-      gt("{alt}-click takes its colour", { alt }),
+      gt`Click a triangle to select it`,
+      gt`Shift-click adds or removes`,
+      gt`Shift-drag selects an area`,
+      gt`${{ alt }}-click takes its colour`,
     ];
-  return [gt("Drag a joint to move its rest position"), gt("Shift-drag moves its children too")];
+  return [gt`Drag a joint to move its rest position`, gt`Shift-drag moves its children too`];
 }
 
 function hexColor(color: { readonly x: number; readonly y: number; readonly z: number }) {
@@ -494,7 +494,7 @@ function MeshPreviewSurface({
     : edit.status?.error
       ? edit.status
       : dirty && !edit.saving
-        ? { text: gt("Unsaved edits"), error: false }
+        ? { text: gt`Unsaved edits`, error: false }
         : edit.status;
 
   const pointerDown = (event: React.PointerEvent<HTMLCanvasElement>) => {
@@ -763,13 +763,13 @@ function MeshPreviewSurface({
       <div className="flex flex-wrap items-center gap-1 border-b border-border/60 px-3 py-1.5">
         {edit && (
           <Toggle size="sm" pressed={editing} onPressedChange={setEditMode}>
-            {gt("Edit", { $context: "verb, turns on mesh editing" })}
+            {gt({ context: "verb, turns on mesh editing" })`Edit`}
           </Toggle>
         )}
         {!editMode && (
           <>
             <Toggle size="sm" pressed={showVertices} onPressedChange={setShowVertices}>
-              {gt("Vertices", { $context: "toggle, shows a mesh's vertices" })}
+              {gt({ context: "toggle, shows a mesh's vertices" })`Vertices`}
             </Toggle>
             <Toggle
               size="sm"
@@ -777,7 +777,7 @@ function MeshPreviewSurface({
               onPressedChange={setShowJoints}
               disabled={!mesh.joints.length}
             >
-              {gt("Joints", { $context: "toggle, shows a mesh's skeleton" })}
+              {gt({ context: "toggle, shows a mesh's skeleton" })`Joints`}
             </Toggle>
             {mesh.ikHandles.length > 0 && (
               <Toggle
@@ -785,9 +785,9 @@ function MeshPreviewSurface({
                 pressed={ikEnabled}
                 onPressedChange={setIkEnabled}
                 disabled={!mesh.canSkin || animation.clip !== null}
-                aria-label={gt("Inverse kinematics")}
+                aria-label={gt`Inverse kinematics`}
               >
-                {gt("IK", { $context: "short for inverse kinematics" })}
+                {gt({ context: "short for inverse kinematics" })`IK`}
               </Toggle>
             )}
             <Button
@@ -796,17 +796,17 @@ function MeshPreviewSurface({
               onClick={reset}
               disabled={!mesh.canSkin && !animation.clip}
             >
-              {gt("Reset pose")}
+              {gt`Reset pose`}
             </Button>
           </>
         )}
         <Button size="sm" variant="ghost" onClick={fitView}>
-          {gt("Fit", { $context: "verb, fits the mesh in the view" })}
+          {gt({ context: "verb, fits the mesh in the view" })`Fit`}
         </Button>
         <Button
           size="icon-xs"
           variant="ghost"
-          aria-label={gt("Zoom out")}
+          aria-label={gt`Zoom out`}
           onClick={() => camera.zoomBy(1 / 1.25)}
         >
           <MinusIcon />
@@ -814,21 +814,18 @@ function MeshPreviewSurface({
         <Button
           size="icon-xs"
           variant="ghost"
-          aria-label={gt("Zoom in")}
+          aria-label={gt`Zoom in`}
           onClick={() => camera.zoomBy(1.25)}
         >
           <PlusIcon />
         </Button>
         {edit && !editMode && dirty && (
           <Button size="sm" onClick={edit.save} disabled={!edit.canSave || edit.saving}>
-            {edit.saving ? gt("Saving…") : gt("Save edits")}
+            {edit.saving ? gt`Saving…` : gt`Save edits`}
           </Button>
         )}
         <span className="ml-auto text-2xs text-muted-foreground">
-          {gt(
-            "{vertices, plural, one {{vertices} vertex} other {{vertices} vertices}} · {triangles, plural, one {{triangles} triangle} other {{triangles} triangles}}",
-            { vertices: mesh.vertices.length, triangles: colors.length },
-          )}
+          {gt`${plural({ vertices: mesh.vertices.length }, { one: part`${{ vertices: mesh.vertices.length }} vertex`, other: part`${{ vertices: mesh.vertices.length }} vertices` })} · ${plural({ triangles: colors.length }, { one: part`${{ triangles: colors.length }} triangle`, other: part`${{ triangles: colors.length }} triangles` })}`}
         </span>
       </div>
       {editMode && (
@@ -868,13 +865,8 @@ function MeshPreviewSurface({
           tabIndex={0}
           aria-label={
             editMode
-              ? gt(
-                  "Mesh editor. Drag vertices or joints, click triangles to select them. {command}-Z undoes, {command}-S saves.",
-                  { command: modifier().command },
-                )
-              : gt(
-                  "Mesh preview. Drag joints to pose, drag background to pan, scroll to zoom. Select a joint and use arrow keys to pose. Escape resets.",
-                )
+              ? gt`Mesh editor. Drag vertices or joints, click triangles to select them. ${{ command: modifier().command }}-Z undoes, ${{ command: modifier().command }}-S saves.`
+              : gt`Mesh preview. Drag joints to pose, drag background to pan, scroll to zoom. Select a joint and use arrow keys to pose. Escape resets.`
           }
           onPointerDown={pointerDown}
           onPointerMove={pointerMove}
@@ -889,20 +881,20 @@ function MeshPreviewSurface({
       {edit && <MeshValidationPanel validation={edit.validation} running={edit.validating} />}
       <div className="shrink-0 border-t border-border/60 px-3 py-1.5 text-2xs text-muted-foreground">
         {(editMode
-          ? [...editHints(tool, gt), gt("Drag the background to pan")]
+          ? [...editHints(tool, gt), gt`Drag the background to pan`]
           : [
               selected !== null && pose[selected]
-                ? pose[selected]!.name || gt("Joint {index}", { index: selected })
+                ? pose[selected]!.name || gt`Joint ${{ index: selected }}`
                 : null,
               mesh.canSkin
-                ? gt("Drag joints to pose")
+                ? gt`Drag joints to pose`
                 : mesh.joints.length
-                  ? gt("No skinning weights")
+                  ? gt`No skinning weights`
                   : null,
-              ikEndJoints.size > 0 ? gt("Drag square IK handles to bend limbs") : null,
-              gt("Drag background to pan"),
-              wheelZoom ? gt("Scroll to zoom") : null,
-              edit ? gt("Edit to change the mesh") : gt("Preview only"),
+              ikEndJoints.size > 0 ? gt`Drag square IK handles to bend limbs` : null,
+              gt`Drag background to pan`,
+              wheelZoom ? gt`Scroll to zoom` : null,
+              edit ? gt`Edit to change the mesh` : gt`Preview only`,
             ]
         )
           .filter((hint) => hint !== null)
