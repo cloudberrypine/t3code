@@ -1577,10 +1577,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   );
   const { outlines, groupOutlines, groupOutlinesByGroup, toggleGroup, orderedThreadKeys } =
     useSidebarOutlines({
+      // Computer blocks render their rows directly, so their sections get no group outlines.
       sections: [
-        ["pinned", pinnedThreads],
-        ["active", projectFolders === null ? activeThreads : []],
-        ["working", workingShelfExpanded ? visibleWorkingThreads : []],
+        ["pinned", computerSections === null ? pinnedThreads : []],
+        ["active", projectFolders === null && computerSections === null ? activeThreads : []],
+        ["working", workingShelfExpanded && computerSections === null ? visibleWorkingThreads : []],
         ["snoozed", snoozedShelfExpanded ? visibleSnoozedThreads : []],
         ["settled", settledShelfExpanded ? renderedSettledThreads : []],
       ],
