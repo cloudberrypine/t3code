@@ -67,6 +67,9 @@ For example `0.1.12-nightly.20261122.5071+local.20261130.clean.1`. The upstream 
 nightly `polyzonia` is based on. `+local` keeps automatic updates off, so the fork's features stay.
 Every build gets a new version.
 
+The global `vp` must match the repo's `vite-plus` (`vp upgrade <version>`); an older one fails the
+build with "No usable pnpm was found on PATH".
+
 ## Installs
 
 Install only when Anton says yes in the current conversation. A yes for one build is not a yes for

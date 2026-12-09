@@ -382,10 +382,11 @@ November 2026 M5 got `0.1.12-nightly.20261122.5071+local.20261122.polycode.1`; M
 
 ## Windows x64 build and install (Win1)
 
-Use a short clone path, `C:\pz\t3code`, on branch `polyzonia`. Install Vite+ 1.0.0
-(`$env:VP_VERSION = '1.0.0'` before running the official `https://vite.plus/ps1` installer).
-Use its managed Node 24 (the repo requires `^24.13.1`) and the repo's pnpm 11.10.0.
-Win1 resolved Node 24.22.2 with Vite+ 1.0.0 and stable Rust 1.99.1. Install stable Rust through
+Use a short clone path, `C:\pz\t3code`, on branch `polyzonia`. The per-user Vite+ must match the
+repo's `vite-plus` (1.9.0 as of December 2026); upgrade an existing one with `vp upgrade <version>`.
+Over `ssh -n` the official `https://vite.plus/ps1` installer stops at its replace prompt unless
+`$env:VP_SELF_SETUP_REPLACE_EXISTING = '1'` is set next to `VP_VERSION`. Vite+ picks Node from
+`engines.node` (26.14.0) and the repo's pnpm (12.26.0) on its own. Install stable Rust through
 rustup with host and target `x86_64-pc-windows-msvc`, Python 3, and Visual Studio C++
 with a Windows SDK and `Microsoft.VisualStudio.Component.VC.Runtimes.x86.x64.Spectre`.
 Do not reboot automatically if an installer requests one.
@@ -394,8 +395,6 @@ Do not reboot automatically if an installer requests one.
 git clone --branch polyzonia git@github.com:cloudberrypine/t3code.git C:\pz\t3code
 Set-Location C:\pz\t3code
 git config core.longpaths true
-vp env default 24.13.1
-vp env install
 vp install --frozen-lockfile
 vp run dist:desktop:win:x64 --build-version 0.0.46+local.20261029.polycode.win1 --output-dir release/win1
 ```
@@ -415,11 +414,12 @@ Win1's installer is `release/win1/T3-Code-0.0.46-x64.exe` (the filename drops lo
 metadata). It installs `%LOCALAPPDATA%\Programs\t3code\PolyCode.exe` and the **PolyCode**
 Start menu shortcut. The installed `resources/app.asar` package retains the full local version.
 
-From M5, always use `ssh -n anton@win1`. PowerShell 5.1 drops empty native arguments,
+From M5, always use `ssh -n anton@win1`. PowerShell 5.1 rejects `&&` (chain with `;`), drops empty native arguments,
 and native stderr can appear as `NativeCommandError` even on success, so check exit codes.
 On Win1, children started directly from SSH can die when SSH disconnects. Run long steps
 through a temporary scheduled task as the logged-in user, with `cmd.exe` redirecting stdout
-and stderr to a log, then poll the log and task result over SSH. On a laptop, set
+and stderr to a log (quote the whole `/c` argument once more, `/c ""C:\x.cmd" > "C:\x.log" 2>&1"`,
+or cmd strips the quotes and the task silently does nothing), then poll the log and task result over SSH. On a laptop, set
 `New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries`
 for these tasks, otherwise unplugging it terminates the build. Remove the tasks afterward.
 Keep Win1's clone build-only. Commit documentation and push from M5.
