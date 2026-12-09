@@ -5681,6 +5681,8 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
             projectId: command.projectId,
             worktreePath: command.worktreePath,
             ...(workspaceChanged ? { branch: null, branchPullRequest: null, updatedAt: now } : {}),
+            // Nesting stays within a project.
+            ...(command.projectId !== thread.projectId ? { sidebarParentThreadId: null } : {}),
           };
         case "thread.metadata.update": {
           const previousRecovery =
@@ -6341,7 +6343,10 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       }
     }
 
-    if (command.type === "thread.archive") {
+    if (
+      command.type === "thread.archive" ||
+      (command.type === "thread.workspace.move" && command.projectId !== thread.projectId)
+    ) {
       yield* reattachSidebarChildren(command, thread, events, now);
     }
 

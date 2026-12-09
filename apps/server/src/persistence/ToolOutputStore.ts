@@ -12,6 +12,7 @@ import * as Effect from "effect/Effect";
 import * as Schedule from "effect/Schedule";
 import * as SqlClient from "effect/sql/SqlClient";
 import type { SqlError } from "effect/sql/SqlError";
+import { stripUnservedToolOutputImageBytes } from "../orchestration-v2/toolOutputImageBytes.ts";
 
 /** Output up to this many UTF-16 code units stays inline in the item. */
 export const TOOL_OUTPUT_INLINE_CHARS = 4_096;
@@ -94,7 +95,10 @@ function planCommandOutput(text: string): ToolOutputPlan<string> | undefined {
   };
 }
 
-function planDynamicOutput(value: unknown): ToolOutputPlan<unknown> | undefined {
+function planDynamicOutput(
+  value: unknown,
+  toolName: string | null,
+): ToolOutputPlan<unknown> | undefined {
   if (value === undefined || (typeof value === "string" && value.trim() === "")) return undefined;
   let json: string | undefined;
   try {
@@ -105,7 +109,7 @@ function planDynamicOutput(value: unknown): ToolOutputPlan<unknown> | undefined 
   if (json === undefined || json.length <= TOOL_OUTPUT_INLINE_CHARS) return undefined;
   const stored = storedOutput(json);
   // The compact form is all the timeline derives from a dynamic tool's output.
-  const preview = compactDynamicToolOutput(value) ?? {};
+  const preview = compactDynamicToolOutput(value, toolName) ?? {};
   return {
     ...stored,
     preview,
@@ -143,7 +147,7 @@ function externalizeToolOutput(item: OrchestrationV2TurnItem): {
       if (outputRef !== undefined && previewId(rest.output) === outputRef.previewId) {
         return { item };
       }
-      const plan = planDynamicOutput(rest.output);
+      const plan = planDynamicOutput(rest.output, rest.toolName);
       return plan === undefined
         ? { item: rest }
         : { item: { ...rest, output: plan.preview, outputRef: plan.ref }, stored: plan };
@@ -219,7 +223,10 @@ export const restoreToolOutputs = Effect.fn("restoreToolOutputs")(function* <
     const id = outputRefOf(item)?.id;
     const json = id === undefined ? undefined : outputs.get(id);
     // withOutput keeps the item's variant, so the element type is unchanged.
-    return json === undefined ? item : (withOutput(item, json) as T);
+    // Stored before ingest stripped unserved image bytes (migration 133), so strip them here.
+    return json === undefined
+      ? item
+      : (stripUnservedToolOutputImageBytes(withOutput(item, json)) as T);
   });
 });
 
@@ -244,7 +251,10 @@ export function externalizePayloadJson(
     record.type === "command_execution" && typeof record.output === "string"
       ? planCommandOutput(record.output)
       : record.type === "dynamic_tool"
-        ? planDynamicOutput(record.output)
+        ? planDynamicOutput(
+            record.output,
+            typeof record.toolName === "string" ? record.toolName : null,
+          )
         : undefined;
   if (plan === undefined || JSON.stringify(record) !== json) return undefined;
   const payload = JSON.stringify({ ...record, output: plan.preview, outputRef: plan.ref });

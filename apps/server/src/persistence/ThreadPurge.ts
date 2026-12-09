@@ -33,6 +33,9 @@ const ACTIVE_RUN_STATUSES = ["queued", "preparing", "starting", "running", "wait
 const SPECIAL_THREAD_TABLES = new Set([
   "orchestration_v2_projection_provider_sessions",
   "scheduled_tasks",
+  // Records that only point at a thread: a workflow run's step history and agent feedback.
+  "workflow_steps",
+  "agent_feedback",
 ]);
 
 export type ThreadKeepReason =

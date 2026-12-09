@@ -11565,6 +11565,20 @@ it.layer(layerScratchPromotionTest)("turning a No project thread into a project"
       });
       const { folder, createThread } = yield* setup("workspace-move");
       const threadId = yield* createThread("main", folder);
+      // Nesting stays within a project: the moved thread leaves its parent and its child moves up.
+      const parentId = yield* createThread("parent", folder);
+      const childId = yield* createThread("child", folder);
+      for (const [nested, sidebarParentThreadId] of [
+        [threadId, parentId],
+        [childId, threadId],
+      ] as const) {
+        yield* orchestrator.dispatch({
+          type: "thread.sidebar-parent.set",
+          commandId: CommandId.make(`move-thread-nest-${nested}`),
+          threadId: nested,
+          sidebarParentThreadId,
+        });
+      }
       const { task } = yield* tasks.upsert({
         id: ScheduledTaskId.make("move-thread-bound"),
         title: "Bound",
@@ -11587,6 +11601,8 @@ it.layer(layerScratchPromotionTest)("turning a No project thread into a project"
       assert.equal(shell?.id, threadId);
       assert.equal(shell?.projectId, newProjectId);
       assert.isNull(shell?.worktreePath);
+      assert.isNull(shell?.sidebarParentThreadId);
+      assert.equal((yield* shellOf(childId))?.sidebarParentThreadId, parentId);
       const saved = (yield* tasks.list()).tasks.find((candidate) => candidate.id === task.id);
       assert.equal(saved?.threadId, threadId);
       assert.equal(saved?.projectId, newProjectId);

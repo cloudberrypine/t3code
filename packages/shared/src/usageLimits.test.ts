@@ -4,6 +4,7 @@ import {
   ProviderDriverKind,
   ProviderInstanceId,
   type ServerProvider,
+  type ServerProviderUsageWindow,
   UsageLimitSourceId,
 } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
@@ -263,6 +264,34 @@ describe("pools", () => {
       ],
     });
     expect(accounts[0]?.limits.windows[0]?.usedPercent).toBe(55);
+  });
+
+  it("fills a window kind the freshest reading lacks from that kind's newest reading", () => {
+    const codex = ProviderDriverKind.make("codex");
+    const reading = (at: string, windows: ReadonlyArray<ServerProviderUsageWindow>) =>
+      provider({
+        driver: codex,
+        instanceId: ProviderInstanceId.make("codex"),
+        auth: { status: "authenticated", email: "same@example.com" },
+        usageLimits: { checkedAt: at, windows },
+      });
+    const session = { ...window, id: "primary", kind: "session", usedPercent: 5 } as const;
+    const input = new Map(
+      [
+        reading("2026-09-03T12:00:00.000Z", [session]),
+        reading("2026-09-03T11:00:00.000Z", [{ ...weekly, id: "weekly", usedPercent: 20 }]),
+        reading("2026-09-03T11:30:00.000Z", [{ ...weekly, id: "secondary", usedPercent: 70 }]),
+      ].map((native, index) => [
+        EnvironmentId.make(`env-${index}`),
+        { entry: { target: { label: `Machine ${index}` } }, serverConfig: { providers: [native] } },
+      ]),
+    );
+    const accounts = collectLimitAccounts(input);
+    expect(accounts).toHaveLength(1);
+    expect(accounts[0]?.limits.windows.map((entry) => [entry.id, entry.usedPercent])).toEqual([
+      ["primary", 5],
+      ["secondary", 70],
+    ]);
   });
 
   it("merges OpenCode Go limits from machines with the same API key", () => {

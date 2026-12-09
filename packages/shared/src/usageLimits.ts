@@ -398,6 +398,26 @@ export function instanceLimitAccounts(
     });
 }
 
+// Sources name the same window differently (`weekly` vs a hub's `secondary`), so older readings
+// only fill in kinds the freshest reading lacks, each kind from its newest reading.
+function mergedWindows(
+  freshest: LimitAccount,
+  readings: Iterable<{ checkedAt: number; window: ServerProviderUsageWindow }>,
+): ServerProviderUsageWindow[] {
+  const own = freshest.limits.windows;
+  const byKind = new Map<string, { checkedAt: number; windows: ServerProviderUsageWindow[] }>();
+  for (const { checkedAt, window } of readings) {
+    if (own.some((candidate) => candidate.kind === window.kind)) continue;
+    const current = byKind.get(window.kind);
+    if (!current || checkedAt > current.checkedAt) {
+      byKind.set(window.kind, { checkedAt, windows: [window] });
+    } else if (checkedAt === current.checkedAt) {
+      current.windows.push(window);
+    }
+  }
+  return [...own, ...[...byKind.values()].flatMap((entry) => entry.windows)];
+}
+
 function mergeLimitAccounts(presentations: LimitPresentations) {
   const accounts = new Map<string, LimitAccount>();
   const creditSources = new Map<string, LimitAccount>();
@@ -407,7 +427,12 @@ function mergeLimitAccounts(presentations: LimitPresentations) {
     Map<string, { checkedAt: number; window: ServerProviderUsageWindow }>
   >();
   const planSources = new Map<string, LimitAccount>();
+  const freshestSources = new Map<string, LimitAccount>();
   const merge = (key: string, next: LimitAccount) => {
+    const freshest = freshestSources.get(key);
+    if (!freshest || Date.parse(next.limits.checkedAt) > Date.parse(freshest.limits.checkedAt)) {
+      freshestSources.set(key, next);
+    }
     // Older servers and different sources can report fewer windows.
     // Keep the original timestamp per window so a third snapshot can update it.
     let windows = windowSources.get(key);
@@ -483,14 +508,7 @@ function mergeLimitAccounts(presentations: LimitPresentations) {
         (creditSource ? creditSource.redeem : (winner.redeem ?? previous.redeem ?? next.redeem)),
       limits: {
         ...winner.limits,
-        // Sources name the same window differently (`weekly` vs a hub's `secondary`), so older
-        // readings only fill in kinds the freshest reading lacks.
-        windows: [
-          ...winner.limits.windows,
-          ...[...windows.values()]
-            .map((entry) => entry.window)
-            .filter((window) => !winner.limits.windows.some((own) => own.kind === window.kind)),
-        ],
+        windows: mergedWindows(freshestSources.get(key)!, windows.values()),
         ...(creditSource?.limits.resetCredits
           ? { resetCredits: creditSource.limits.resetCredits }
           : { resetCredits: undefined }),

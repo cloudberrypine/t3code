@@ -758,8 +758,8 @@ type SidebarThreadRowProps = {
   onUnpin: (threadRef: ScopedThreadRef) => void;
   onAcknowledgeWoke: (threadRef: ScopedThreadRef, visitedAt: string) => void;
   onFileDropThreads?: ((threadRef: ScopedThreadRef, files: File[]) => void) | undefined;
-  // Local: threads shown under this one (Sidebar.nesting.tsx). Cards only: the
-  // settled and snoozed shelves never hold groups.
+  // Local: threads shown under this one (Sidebar.nesting.tsx). The settled and snoozed shelves
+  // never hold them.
   group?: SidebarThreadGroup | undefined;
   onToggleGroup?: ((threadKey: string) => void) | undefined;
   childRows?: ReactNode;
@@ -1911,6 +1911,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               </span>
             )}
             {outline && shows("projectIcon") ? projectFavicon : null}
+            {props.group ? (
+              <SidebarThreadGroupToggle
+                group={props.group}
+                onToggle={() => props.onToggleGroup?.(threadKey)}
+              />
+            ) : null}
             <ThreadFlagMark attention={thread.attention} />
             {draftIndicator}
             <ThreadComputerLabel label={props.computerLabel} />
